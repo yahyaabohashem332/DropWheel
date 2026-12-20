@@ -35,7 +35,7 @@ public sealed class ReframeWindow : MediaToolWindow
         _preview.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(8) });
         _preview.Children.Add(_frame);
         _preview.Children.Add(_overlay);
-        Body.Children.Add(_preview);
+        Body.Children.Add(Growing(_preview));
         _mode = Segments([(ReframeMode.Follow, "Follow"), (ReframeMode.Centre, "Middle"), (ReframeMode.Blurred, "Whole picture")], ReframeMode.Follow);
         _size = Segments([(1080, "1080 × 1920"), (720, "720 × 1280")], 1080);
         Body.Children.Add(Row("Tall window", _mode, 110, 0));

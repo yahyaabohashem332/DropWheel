@@ -119,7 +119,7 @@ public sealed partial class GuideWindow : ToolWindow
             right.Children.Add(_listScroll);
             Grid.SetColumn(right, 1);
             columns.Children.Add(right);
-            Body.Children.Add(columns);
+            Body.Children.Add(Growing(columns));
         }
 
         _typing = new DispatcherTimer(TimeSpan.FromMilliseconds(180), DispatcherPriority.Input, (_, _) => { _typing!.Stop(); Filter(); }, Dispatcher);
@@ -216,7 +216,12 @@ public sealed partial class GuideWindow : ToolWindow
         _expanded = key;
         Refold();
         if (_rows.TryGetValue(key, out var row))
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => row.BringIntoView(new Rect(0, 0, 1, 1)));
+            // The list scrolls to it, and not the window as well: that stays at its top.
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (_listScroll.IsAncestorOf(row))
+                    _listScroll.ScrollToVerticalOffset(_listScroll.VerticalOffset + row.TranslatePoint(new Point(), _listScroll).Y);
+            });
     }
 
     // ---------- an entry ----------

@@ -124,7 +124,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _preview.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(10) });
         _preview.Children.Add(_frame);
         _preview.Children.Add(_overlay);
-        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = _preview, Margin = new Thickness(0, 0, 0, 12) });
+        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(_preview), Margin = new Thickness(0, 0, 0, 12) });
         _count = Segments([(3, "3"), (5, "5"), (8, "8")], 5);
         _length = Segments([(ShortLength.Quick, "Up to 30 s"), (ShortLength.Standard, "30–60 s"), (ShortLength.Long, "60–90 s")], ShortLength.Standard);
         _shape = Segments([(ShortShape.Tall, "Tall 9:16"), (ShortShape.Square, "Square"), (ShortShape.Original, "As filmed")], ShortShape.Tall);
@@ -198,7 +198,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _review.Children.Add(Text("Best first. Play one to check it, change a title, untick any you don't want.", "Petal.Caption").WithMarginT(4));
         _player.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(10) });
         AttachPlayer(_player);
-        _review.Children.Add(_player);
+        _review.Children.Add(Growing(_player));
         _review.Children.Add(new ScrollViewer { MaxHeight = 430, Margin = new Thickness(0, 10, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list });
         _more.Click += (_, _) => ShowMore();
         _review.Children.Add(_more);

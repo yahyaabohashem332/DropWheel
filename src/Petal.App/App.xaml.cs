@@ -64,6 +64,18 @@ public partial class App : Application
             return;
         }
 
+        if (args.Length >= 3 && args[0] == "--check-sizes")
+        {
+            ThemeResources.Install(this);
+            Dispatcher.BeginInvoke(async () =>
+            {
+                try { await DesignSnapshots.RunSizesAsync(args); }
+                catch (Exception ex) { File.WriteAllText(Path.Combine(args[1], "error.txt"), ex.ToString()); }
+                Shutdown();
+            });
+            return;
+        }
+
         if (args.Length >= 3 && args[0] == "--snapshot-circle")
         {
             ThemeResources.Install(this);

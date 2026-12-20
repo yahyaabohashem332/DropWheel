@@ -188,7 +188,7 @@ internal sealed class CommandPalette : Window
 
         _list.BorderThickness = new Thickness(0);
         _list.Background = Brushes.Transparent;
-        _list.MaxHeight = 430;
+        _list.MaxHeight = LongestList;
         _list.Padding = new Thickness(6, 4, 6, 8);
         _list.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
@@ -253,13 +253,18 @@ internal sealed class CommandPalette : Window
 
     private static FrameworkElement ToolWindowIcon(string icon, double size) => Tools.ToolWindow.ThemedIcon(icon, size, "Petal.TextSecondary");
 
+    private const double LongestList = 430;
+
     /// <summary>In the upper middle of the screen the pointer is on.</summary>
     private void Place()
     {
         var monitor = Screen.ScreenNative.UnderPointer();
         double s = monitor.Scale;
         Left = (monitor.Work.Left + monitor.Work.Width / 2.0) / s - ActualWidth / 2;
-        Top = monitor.Work.Top / s + monitor.Work.Height / s * 0.16;
+        double height = monitor.Work.Height / s;
+        Top = monitor.Work.Top / s + height * 0.16;
+        // Down to the bottom of a small screen and no further: the list scrolls, the footer stays in sight.
+        _list.MaxHeight = Math.Clamp(height * 0.84 - (ActualHeight - _list.ActualHeight), 120, LongestList);
     }
 
     // ---------- what can be found ----------

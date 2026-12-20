@@ -223,6 +223,21 @@ public sealed class StudyFileWindow : ToolWindow
             columns.Children.Add(left);
             Grid.SetColumn(_partsPanel, 2);
             columns.Children.Add(_partsPanel);
+            // In a window made narrow, one under the other.
+            columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            LeastBodyWidth = 470;
+            columns.SizeChanged += (_, e) =>
+            {
+                bool two = e.NewSize.Width >= 660;
+                if (Grid.GetRow(_partsPanel) == (two ? 0 : 1))
+                    return;
+                columns.ColumnDefinitions[1].Width = new GridLength(two ? 22 : 0);
+                columns.ColumnDefinitions[2].Width = two ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                Grid.SetColumn(_partsPanel, two ? 2 : 0);
+                Grid.SetRow(_partsPanel, two ? 0 : 1);
+                _partsPanel.Margin = new Thickness(0, two ? 0 : 18, 0, 0);
+            };
             _setup.Children.Add(columns);
         }
         _setup.Children.Add(_writer);

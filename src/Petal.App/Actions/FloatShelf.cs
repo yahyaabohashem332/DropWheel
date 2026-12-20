@@ -72,6 +72,8 @@ public sealed class FloatShelf : Window
             e.Handled = true;
         };
         _items.CollectionChanged += (_, _) => Refresh();
+        // More files make it taller.
+        Interop.OnScreen.WhileGrowing(this, unless: () => _tucked);
         // A shelf that is closed has nothing to draw again: it stops listening.
         Action rebuild = () => Dispatcher.BeginInvoke(() => Content = Build());
         Theme.Changed += rebuild;
@@ -94,8 +96,8 @@ public sealed class FloatShelf : Window
             var (_, work, scale) = MonitorAt(new POINT(at.X, at.Y));
             Show();
             UpdateLayout();
-            Left = Math.Clamp(at.X / scale - ActualWidth / 2, work.Left / scale, work.Right / scale - ActualWidth);
-            Top = Math.Clamp(at.Y / scale - ActualHeight - 30, work.Top / scale, work.Bottom / scale - ActualHeight);
+            Left = Math.Max(work.Left / scale, Math.Min(at.X / scale - ActualWidth / 2, work.Right / scale - ActualWidth));
+            Top = Math.Max(work.Top / scale, Math.Min(at.Y / scale - ActualHeight - 30, work.Bottom / scale - ActualHeight));
             var s = new ScaleTransform(0.5, 0.5);
             _card.RenderTransformOrigin = new Point(0.5, 1);
             _card.RenderTransform = s;

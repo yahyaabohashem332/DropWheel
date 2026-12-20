@@ -13,8 +13,24 @@ namespace Petal.App;
 /// "Petal.exe --snapshots &lt;folder&gt; &lt;background image&gt; &lt;files…&gt;" renders the wheel in every
 /// mode, light and dark, to PNG files without touching the screen. Used for design reviews.
 /// </summary>
-internal static class DesignSnapshots
+internal static partial class DesignSnapshots
 {
+    /// <summary>Every tool window, with sample files.</summary>
+    private static List<(string Name, Func<Window> Create)> ToolCases(string data)
+    {
+        var jobs = new Jobs.JobRunner(EngineSetup.CreateConverters());
+        var at = new Input.ScreenPoint(-4000, -4000);
+        string F(string name) => Path.Combine(data, name);
+        return
+        [
+            ("annotate", () => new Tools.Windows.AnnotateWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AnnotatePhoto), F("landscape.jpg"), jobs, at)),
+            ("addbg", () => new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), F("figures.png"), jobs, at)),
+            ("collage", () => new Tools.Windows.CollageWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.CreateCollage), [F("landscape.jpg"), F("figures.png"), F("landscape.jpg")], jobs, at)),
+            ("metadata", () => new Tools.Windows.MetadataWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.Metadata), [F("landscape.jpg")], jobs, at)),
+            .. ExtraToolCases(F, jobs, at),
+        ];
+    }
+
     /// <summary>"Petal.exe --snapshot-tools &lt;folder&gt; &lt;test data folder&gt;" renders each tool window with sample files.</summary>
     public static async Task RunToolsAsync(string[] args)
     {
@@ -23,19 +39,7 @@ internal static class DesignSnapshots
         Directory.CreateDirectory(output);
         _snapshotFolder = output;
         SnapshotData = data;
-        var converters = EngineSetup.CreateConverters();
-        var jobs = new Jobs.JobRunner(converters);
-        var at = new Input.ScreenPoint(-4000, -4000);
-        string F(string name) => Path.Combine(data, name);
-        var cases = new List<(string Name, Func<Window> Create)>
-        {
-            ("annotate", () => new Tools.Windows.AnnotateWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AnnotatePhoto), F("landscape.jpg"), jobs, at)),
-            ("addbg", () => new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), F("figures.png"), jobs, at)),
-            ("collage", () => new Tools.Windows.CollageWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.CreateCollage), [F("landscape.jpg"), F("figures.png"), F("landscape.jpg")], jobs, at)),
-            ("metadata", () => new Tools.Windows.MetadataWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.Metadata), [F("landscape.jpg")], jobs, at)),
-        };
-        foreach (var extra in ExtraToolCases(F, jobs, at))
-            cases.Add(extra);
+        var cases = ToolCases(data);
         var floating = FloatingCases().ToList();
         var only = args.Length > 3 ? args[3] : null;
         foreach (var dark in new[] { false, true })

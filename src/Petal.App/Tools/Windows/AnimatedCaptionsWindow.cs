@@ -58,6 +58,7 @@ public sealed class AnimatedCaptionsWindow : ToolWindow
         _at = at;
         _preview.Children.Add(new Border { Background = Brushes.Black });
         _preview.Children.Add(_frame);
+        Growing(_preview).SizeChanged += (_, _) => ShowSample();
         _preview.Children.Add(_sample);
         Body.Children.Add(new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = _preview });
 

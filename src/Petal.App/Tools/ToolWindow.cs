@@ -17,7 +17,7 @@ namespace Petal.App.Tools;
 /// a close button, the tool's controls, and a footer with Reset on the left and the primary
 /// action on the right. Enter runs the primary action and Esc closes.
 /// </summary>
-public abstract class ToolWindow : Window
+public abstract partial class ToolWindow : Window
 {
     private readonly Grid _layout = new();
     private readonly Border _surface = new();
@@ -27,7 +27,8 @@ public abstract class ToolWindow : Window
     private bool _translucent;
     private bool _full;
     private readonly Grid _header = new() { Height = 44 };
-    private readonly Button _close;
+    private readonly Button _close, _minimize, _maximize;
+    private readonly Grid _titleRow = new();
     private readonly ContentControl _bodyHost = new() { Focusable = false };
     private readonly Border _footerLine;
 
@@ -35,10 +36,10 @@ public abstract class ToolWindow : Window
     {
         IsPage = asPage;
         Title = L.T(title);
-        Width = width;
+        Width = _designWidth = width;
         L.Apply(this);
         SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
+        ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         ShowInTaskbar = true;
         FontFamily = UiFonts.Text;
@@ -51,7 +52,7 @@ public abstract class ToolWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 44,
-            ResizeBorderThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(6),
             GlassFrameThickness = new Thickness(-1),
             CornerRadius = new CornerRadius(8),
             UseAeroCaptionButtons = false,
@@ -67,17 +68,34 @@ public abstract class ToolWindow : Window
         var header = _header;
         _title.Text = L.T(title);
         _title.Style = (Style)Application.Current.FindResource("Petal.Title");
-        _title.HorizontalAlignment = HorizontalAlignment.Center;
         _title.VerticalAlignment = VerticalAlignment.Center;
-        _title.Margin = new Thickness(48, 0, 48, 0);
-        header.Children.Add(_title);
-        var close = IconButton("x", "Close (Esc)", 15);
-        close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Margin = new Thickness(0, 0, 8, 0);
-        close.Click += (_, _) => Close();
-        _close = close;
-        WindowChrome.SetIsHitTestVisibleInChrome(close, true);
-        header.Children.Add(close);
+        _title.TextTrimming = TextTrimming.CharacterEllipsis;
+        // In the middle of the window, or as near to it as the buttons let a long title be.
+        const double start = 14, end = 112;
+        _titleRow.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = start });
+        _titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _titleRow.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = end });
+        Grid.SetColumn(_title, 1);
+        _titleRow.Children.Add(_title);
+        _titleRow.SizeChanged += (_, e) => _title.MaxWidth = Math.Max(0, e.NewSize.Width - start - end);
+        _title.MaxWidth = Math.Max(0, width - start - end);
+        header.Children.Add(_titleRow);
+        _minimize = IconButton("minus", "Minimize", 15);
+        _minimize.Click += (_, _) => WindowState = WindowState.Minimized;
+        _maximize = IconButton("square", "Maximize", 13);
+        _maximize.Click += (_, _) => ToggleMaximized();
+        _close = IconButton("x", "Close (Esc)", 15);
+        _close.Click += (_, _) => Close();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        foreach (var button in new[] { _minimize, _maximize, _close })
+        {
+            button.Margin = new Thickness(2, 0, 0, 0);
+            // Enter and Tab stay with the tool's own controls.
+            button.IsTabStop = button == _close;
+            WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+            buttons.Children.Add(button);
+        }
+        header.Children.Add(buttons);
         _layout.Children.Add(header);
 
         var divider = Divider();
@@ -85,7 +103,7 @@ public abstract class ToolWindow : Window
         _layout.Children.Add(divider);
 
         Body = new StackPanel { Margin = new Thickness(18, 14, 18, 16) };
-        _bodyHost.Content = Body;
+        _bodyHost.Content = _scroller;
         Grid.SetRow(_bodyHost, 2);
         _layout.Children.Add(_bodyHost);
 
@@ -115,6 +133,7 @@ public abstract class ToolWindow : Window
 
         _surface.Child = _layout;
         Content = _surface;
+        PrepareSize();
 
         PreviewKeyDown += (_, e) =>
         {
@@ -132,6 +151,12 @@ public abstract class ToolWindow : Window
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             if (!_full)
                 SetWindowLongPtr(hwnd, GWL_STYLE, (IntPtr)((long)GetWindowLongPtr(hwnd, GWL_STYLE) & ~WS_SYSMENU));
+            Listen(hwnd);
+            // A dialog goes with the window it belongs to.
+            if (Owner is not null && !_full)
+                _minimize.Visibility = Visibility.Collapsed;
+            if (!_full)
+                LimitHeight();
             ApplyTheme();
         };
         Theme.Changed += OnThemeChanged;
@@ -161,7 +186,7 @@ public abstract class ToolWindow : Window
     {
         if (_page is not null)
             return _page;
-        _bodyHost.Content = null;
+        _scroller.Content = null;
         _layout.Children.Remove(_footer);
         Body.Margin = new Thickness(0);
         _footer.Margin = new Thickness(0, 16, 0, 0);
@@ -242,8 +267,7 @@ public abstract class ToolWindow : Window
     protected void BecomeFullWindow(UIElement content)
     {
         _full = true;
-        SizeToContent = SizeToContent.Manual;
-        ResizeMode = ResizeMode.CanResize;
+        FillWindow(content);
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 44,
@@ -254,48 +278,22 @@ public abstract class ToolWindow : Window
         });
         _footer.Visibility = _footerLine.Visibility = Visibility.Collapsed;
         PrimaryButton.IsDefault = false;
-        _bodyHost.Content = content;
         _bodyHost.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         _bodyHost.VerticalContentAlignment = VerticalAlignment.Stretch;
 
         // The name at the start of the bar, the window's buttons at the end.
-        _header.Children.Remove(_title);
+        _titleRow.Children.Remove(_title);
+        _header.Children.Remove(_titleRow);
         var icon = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 22, Height = 22, Source = AppIcon.Large, Margin = new Thickness(0, 0, 10, 0) };
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
         _title.Margin = new Thickness(0);
         _title.Text = Title;
+        _title.MaxWidth = double.PositiveInfinity;
         _title.HorizontalAlignment = HorizontalAlignment.Left;
         _header.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Children = { icon, _title } });
-        var minimize = IconButton("minus", "Minimize", 15);
-        minimize.Click += (_, _) => SystemCommands.MinimizeWindow(this);
-        var maximize = IconButton("square", "Maximize", 13);
-        maximize.Click += (_, _) =>
-        {
-            if (WindowState == WindowState.Maximized)
-                SystemCommands.RestoreWindow(this);
-            else
-                SystemCommands.MaximizeWindow(this);
-        };
-        _header.Children.Remove(_close);
         _close.ToolTip = L.T("Close");
-        _close.Margin = new Thickness(0);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Children = { minimize, maximize, _close } };
-        foreach (var button in new[] { minimize, maximize, _close })
-        {
-            button.Margin = new Thickness(2, 0, 0, 0);
-            WindowChrome.SetIsHitTestVisibleInChrome(button, true);
-        }
-        _header.Children.Add(buttons);
-
-        // A maximized window reaches past the edges of the screen by its frame: the content stays within them.
-        void Fit()
-        {
-            double frame = WindowState == WindowState.Maximized ? Math.Max(0, (SystemParameters.MaximizedPrimaryScreenWidth - SystemParameters.WorkArea.Width) / 2) : 0;
-            _surface.Margin = new Thickness(frame);
-            maximize.ToolTip = L.T(WindowState == WindowState.Maximized ? "Restore" : "Maximize");
-        }
-        StateChanged += (_, _) => Fit();
-        Loaded += (_, _) => Fit();
+        StateChanged += (_, _) => FitMaximized();
+        Loaded += (_, _) => FitMaximized();
     }
 
     /// <summary>Esc closes the window, unless it has a use for the key first (and says so by returning true).</summary>
@@ -333,25 +331,6 @@ public abstract class ToolWindow : Window
         _surface.Background = !_translucent ? Palette.Brush(p.WindowBackground)
             : Backdrop.IsWindows11 ? Palette.Brush(p.IsDark ? Color.FromArgb(0x50, 0x20, 0x20, 0x24) : Color.FromArgb(0x60, 0xFA, 0xFA, 0xFB))
             : Palette.Brush(p.IsDark ? Color.FromArgb(0xCC, 0x24, 0x24, 0x2A) : Color.FromArgb(0xE6, 0xF6, 0xF6, 0xF8));
-    }
-
-    /// <summary>Shows the window centred on a screen point (physical pixels), kept on that monitor.</summary>
-    public void ShowNear(ScreenPoint at)
-    {
-        var (_, work, scale) = MonitorAt(new POINT(at.X, at.Y));
-        Opacity = 1;
-        Show();
-        UpdateLayout();
-        double w = ActualWidth * scale, h = ActualHeight * scale;
-        double x = Math.Clamp(at.X - w / 2, work.Left + 8, work.Right - w - 8);
-        double y = Math.Clamp(at.Y - h / 2, work.Top + 8, work.Bottom - h - 8);
-        Left = x / scale;
-        Top = y / scale;
-        Activate();
-        // Bring to the front even though Explorer had focus during the drag.
-        Topmost = true;
-        Topmost = false;
-        Focus();
     }
 
     // ---------- building blocks ----------
@@ -452,7 +431,7 @@ public abstract class ToolWindow : Window
             Child = child,
         };
         border.SetResourceReference(Border.BackgroundProperty, "Petal.Preview");
-        return border;
+        return Growing(border);
     }
 
     protected static string FileLabel(IReadOnlyList<string> files) =>

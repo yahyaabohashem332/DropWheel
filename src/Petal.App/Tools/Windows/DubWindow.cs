@@ -74,7 +74,7 @@ public sealed class DubWindow : MediaToolWindow
         var picture = new Grid { Height = 150, ClipToBounds = true };
         picture.Children.Add(new Border { Background = Brushes.Black });
         picture.Children.Add(_frame);
-        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = picture, Margin = new Thickness(0, 0, 0, 10) });
+        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(picture), Margin = new Thickness(0, 0, 0, 10) });
         _settings.Children.Add(Text("Each line is said again in the other language, in the voice of the person who said it. The music is taken out; every other sound stays.", "Petal.Caption").WithMarginT(2));
         string home = Dubbing.Languages.Contains(LanguageChoice.Interface) && LanguageChoice.Interface != "en" ? LanguageChoice.Interface : "ar";
         // The interface's language; if that is what the video already speaks, then another (see PrepareAsync's otherwise).
@@ -117,7 +117,7 @@ public sealed class DubWindow : MediaToolWindow
         _review.Children.Add(Text("Check the translations and change any that need it; play a line to hear how it was said.", "Petal.Caption").WithMarginT(4));
         _player.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(10) });
         AttachPlayer(_player);
-        _review.Children.Add(_player);
+        _review.Children.Add(Growing(_player));
         _review.Children.Add(new ScrollViewer { MaxHeight = 440, Margin = new Thickness(0, 10, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list });
         Body.Children.Add(_review);
 

@@ -42,6 +42,8 @@ public sealed class GuideCard : Window
         Title = L.T("DropWheel");
         L.Apply(this);
         Content = Build();
+        // Following the wheel, a longer explanation makes it taller.
+        Interop.OnScreen.WhileGrowing(this);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -100,6 +102,8 @@ public sealed class GuideCard : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         UpdateLayout();
         var (_, work, scale) = MonitorAt(new POINT(wheel.X + wheel.Width / 2, wheel.Y + wheel.Height / 2));
+        _scroll.MaxHeight = Math.Clamp(work.Height / scale - 120, 120, _scroll.MaxHeight);
+        UpdateLayout();
         int w = (int)Math.Round(ActualWidth * scale), h = (int)Math.Round(ActualHeight * scale);
         // The wheel's ring is smaller than its window: sit just outside the ring.
         int inset = (int)(wheel.Width * 0.22);

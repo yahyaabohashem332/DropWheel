@@ -98,6 +98,8 @@ public partial class LocalizationTests
         // 1.12: the made-up lines of an interview Dub is drawn with in the design snapshots (the Arabic ones are written beside them).
         "I'm a very lucky person.", "I'm grateful every day, and I want more people to come up here to space.", "We need some good wings up here.",
         "I would love to go. Can you take me to space?", "I'd look down and say: I'm over Europe, and in twenty seconds I'll be on the West Coast.",
+        // What --check-sizes writes into its report, and the name of a property windows are marked with.
+        "can't be resized", "small screen", "least: no room for the content", "Grows",
         // 1.15: the studio's thread, FFmpeg's filters, the file name's ending, and the made-up notes app its design snapshots show (a screen as it was recorded).
         "Petal studio pointer", ",highpass=f=80,afftdn=nr=12:nf=-40:tn=1", "loudnorm=I=-16:TP=-1.5:LRA=11", "alimiter=limit=0.95", "[out]", ",atempo=2", "Cinematic",
         "Ctrl + S", "Notes — Quarterly plan", "Inbox", "Quarterly plan", "Ideas", "Meeting notes", "Archive",

@@ -107,7 +107,7 @@ public sealed class EditByTextWindow : MediaToolWindow
         var cover = new Grid { Height = 150, ClipToBounds = true };
         cover.Children.Add(new Border { Background = Brushes.Black });
         cover.Children.Add(_cover);
-        _coverBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = cover, Margin = new Thickness(0, 0, 0, 10) };
+        _coverBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(cover), Margin = new Thickness(0, 0, 0, 10) };
         _settings.Children.Add(_coverBox);
         _settings.Children.Add(Text("What was said is written down, each word with its time. Take words out of the text and they are cut out of the picture and the sound.", "Petal.Caption").WithMarginT(2));
         int preferred = Array.FindLastIndex(Models, ModelStore.IsAvailable) is >= 0 and var found ? found : 1;
@@ -140,7 +140,7 @@ public sealed class EditByTextWindow : MediaToolWindow
         _picture.Children.Add(new Border { Background = Brushes.Black });
         _picture.Children.Add(_still);
         AttachPlayer(_picture);
-        _pictureBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = _picture, Margin = new Thickness(0, 0, 0, 10) };
+        _pictureBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(_picture), Margin = new Thickness(0, 0, 0, 10) };
         _editor.Children.Add(_pictureBox);
 
         _play = IconButton("play", "Play the edit (Space)", 16);

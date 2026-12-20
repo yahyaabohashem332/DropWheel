@@ -225,7 +225,7 @@ public sealed class AddBackgroundWindow : SingleImageWindow
     {
         var previewHost = new Border { CornerRadius = new CornerRadius(12), Height = 280, Padding = new Thickness(10), Child = _preview };
         previewHost.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
-        Body.Children.Add(previewHost);
+        Body.Children.Add(Growing(previewHost));
 
         Body.Children.Add(SectionTitle("Background").WithMarginT(14));
         var swatches = new StackPanel();
@@ -398,7 +398,7 @@ public sealed class CollageWindow : ToolWindow
         _at = at;
         var previewHost = new Border { CornerRadius = new CornerRadius(12), Height = 260, Padding = new Thickness(12), Child = _preview };
         previewHost.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
-        Body.Children.Add(previewHost);
+        Body.Children.Add(Growing(previewHost));
 
         _layout = Segments([(CollageLayout.Grid, "Grid"), (CollageLayout.Row, "Row"), (CollageLayout.Column, "Column"), (CollageLayout.Featured, "Featured")], CollageLayout.Grid);
         Body.Children.Add(Row("Style", _layout, 100, 14));

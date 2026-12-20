@@ -45,7 +45,7 @@ public sealed class OrganizePdfWindow : ToolWindow
         var gridHost = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Height = 380 };
         gridHost.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
         gridHost.Child = new ScrollViewer { Content = _grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Body.Children.Add(gridHost);
+        Body.Children.Add(Growing(gridHost));
         Body.Children.Add(_uniform);
         Body.Children.Add(Text("Pages are scaled proportionally to match the narrowest page; their heights may still differ.", "Petal.Caption").WithMarginT(4));
         Body.Children.Add(Text("Drag pages to reorder. Hover a page to rotate, duplicate or remove it.", "Petal.Caption").WithMarginT(8));

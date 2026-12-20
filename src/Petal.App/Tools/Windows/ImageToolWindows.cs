@@ -43,7 +43,7 @@ public sealed class CropImageWindow : ToolWindow
         if (!batch)
         {
             var panel = new Border { Height = 320, Child = _crop };
-            Body.Children.Add(panel);
+            Body.Children.Add(Growing(panel));
         }
         else
         {

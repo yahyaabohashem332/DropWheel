@@ -340,9 +340,12 @@ public sealed class VisualizerWindow : AudioToolWindow
     private readonly Grid _imageRow;
     private string? _imagePath;
 
+    private readonly Grid _stage = new() { Height = 220 };
+
     public VisualizerWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool, files, jobs, at)
     {
-        var stage = new Grid { Height = 220 };
+        var stage = Growing(_stage);
+        stage.SizeChanged += (_, _) => FitFrame();
         var content = new Grid();
         content.Children.Add(_still);
         content.Children.Add(_wave);
@@ -374,12 +377,18 @@ public sealed class VisualizerWindow : AudioToolWindow
 
     protected override async Task OnMediaReadyAsync(MediaInfo info) => _wave.Peaks = await Peaks.LoadAsync(File, 120);
 
-    private void Sync()
+    /// <summary>The picture's shape, as large as the stage has room for.</summary>
+    private void FitFrame()
     {
         var (w, h) = AudioTools.VisualizerSize(_shape.Value);
-        double scale = Math.Min(360.0 / w, 210.0 / h);
+        double scale = Math.Min(Math.Max(360, _stage.ActualWidth - 4) / w, (_stage.Height - 10) / h);
         _frame.Width = w * scale;
         _frame.Height = h * scale;
+    }
+
+    private void Sync()
+    {
+        FitFrame();
         bool still = _style.Value == VisualizerStyle.StillImage;
         _wave.Visibility = still ? Visibility.Collapsed : Visibility.Visible;
         _still.Visibility = still ? Visibility.Visible : Visibility.Collapsed;

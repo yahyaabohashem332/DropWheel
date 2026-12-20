@@ -36,8 +36,17 @@ internal sealed class StudioWindow : ToolWindow
 
     private static readonly double PreviewWidth = Math.Round(PreviewHeight * 1.773);
 
-    private readonly StudioPreview _preview = new() { Width = PreviewWidth, Height = PreviewHeight };
+    /// <summary>The smallest the picture gets when the window is made small, before the window scrolls.</summary>
+    private const double LeastPreviewWidth = 400, LeastPreviewHeight = 225;
+
+    /// <summary>The buttons and the timeline under the picture.</summary>
+    private const double UnderPreview = 196;
+
+    private readonly StudioPreview _preview = new();
     private readonly StudioTimeline _timeline = new();
+    private readonly Grid _host = new(), _stage = new();
+    private readonly ColumnDefinition _stageColumn = new() { MinWidth = LeastPreviewWidth };
+    private readonly ScrollViewer _look = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly StackPanel _inspector = new() { Margin = new Thickness(0, 0, 10, 0) };
     private readonly TextBlock _time = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0), FontFamily = UiFonts.Mono, FontSize = 12.5, FlowDirection = FlowDirection.LeftToRight };
     private readonly Button _play;
@@ -97,18 +106,19 @@ internal sealed class StudioWindow : ToolWindow
         _loadingText.Margin = new Thickness(0, 12, 0, 0);
         _loadingText.TextAlignment = TextAlignment.Center;
         _loading.Children.Add(_loadingText);
-        var host = new Grid { Height = PreviewHeight + 196 };
-        host.Children.Add(_work);
-        host.Children.Add(_loading);
+        _host.Children.Add(_work);
+        _host.Children.Add(_loading);
         _work.Visibility = Visibility.Hidden;
-        Body.Children.Add(host);
+        Body.Children.Add(_host);
+        LeastBodyWidth = LeastPreviewWidth + InspectorWidth + 52;
+        SizePreview(PreviewHeight);
 
         // The picture and the look beside it.
         var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PreviewWidth) });
+        top.ColumnDefinitions.Add(_stageColumn);
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(InspectorWidth) });
-        var stage = new Grid { Width = PreviewWidth, Height = PreviewHeight };
+        var stage = _stage;
         var frame = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = _preview };
         frame.SetResourceReference(Border.BackgroundProperty, "Petal.Preview");
         stage.Children.Add(frame);
@@ -118,9 +128,9 @@ internal sealed class StudioWindow : ToolWindow
         _exporting.Child = new StackPanel { Children = { _exportText, _exportTrack } };
         stage.Children.Add(_exporting);
         top.Children.Add(stage);
-        var scroll = new ScrollViewer { Content = _inspector, Height = PreviewHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetColumn(scroll, 2);
-        top.Children.Add(scroll);
+        _look.Content = _inspector;
+        Grid.SetColumn(_look, 2);
+        top.Children.Add(_look);
         var stack = new StackPanel();
         stack.Children.Add(top);
 
@@ -145,6 +155,9 @@ internal sealed class StudioWindow : ToolWindow
         transport.Children.Add(right);
         stack.Children.Add(transport);
         _timeline.Margin = new Thickness(-12, 8, -12, 0);
+        _timeline.SetValue(UsesWheelProperty, true);
+        // It has the keyboard from the start: on a small screen the window still opens at its top.
+        _timeline.RequestBringIntoView += (_, e) => e.Handled = true;
         stack.Children.Add(_timeline);
         _work.Children.Add(stack);
 
@@ -228,6 +241,16 @@ internal sealed class StudioWindow : ToolWindow
             _art?.Dispose();
         };
     }
+
+    private void SizePreview(double height)
+    {
+        _stage.Height = _look.Height = height;
+        _host.Height = height + UnderPreview;
+    }
+
+    /// <summary>In a window the user sized, the picture takes whatever the buttons and the timeline leave.</summary>
+    protected override void OnRoom(double height, bool sized) =>
+        SizePreview(sized ? Math.Max(LeastPreviewHeight, Math.Floor(height - UnderPreview)) : PreviewHeight);
 
     private Button Action(string icon, string text, string tip, Action run)
     {
