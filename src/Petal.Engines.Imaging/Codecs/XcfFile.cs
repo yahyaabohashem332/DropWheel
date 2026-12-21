@@ -11,7 +11,7 @@ namespace Petal.Engines.Imaging;
 /// </summary>
 internal static class XcfFile
 {
-    private const int PropEnd = 0, PropOpacity = 6, PropVisible = 8, PropFloatOpacity = 33;
+    private const int PropEnd = 0, PropOpacity = 6, PropMode = 7, PropVisible = 8, PropFloatOpacity = 33;
 
     public static MagickImage Load(string path)
     {
@@ -26,10 +26,10 @@ internal static class XcfFile
         {
             for (int i = 0; i < layers.Count; i++)
             {
-                var (visible, opacity) = shown[layers.Count - 1 - i];
+                var (visible, opacity, mode) = shown[layers.Count - 1 - i];
                 var layer = (MagickImage)layers[i];
-                // The file's own word on what shows.
-                layer.Compose = visible ? CompositeOperator.Over : CompositeOperator.No;
+                // The file's own word on what shows, and how it goes over what is below.
+                layer.Compose = visible ? Blend(mode) : CompositeOperator.No;
                 if (visible && opacity < 0.999)
                 {
                     layer.Alpha(AlphaAction.Set);
@@ -42,12 +42,31 @@ internal static class XcfFile
         {
             if (layer.Compose == CompositeOperator.No)
                 continue;
-            canvas.Composite(layer, layer.Page.X, layer.Page.Y, CompositeOperator.Over);
+            canvas.Composite(layer, layer.Page.X, layer.Page.Y, shown is not null && shown.Count == layers.Count ? layer.Compose : CompositeOperator.Over);
         }
         var result = (MagickImage)canvas.Clone();
         result.ResetPage();
         return result;
     }
+
+    /// <summary>GIMP's layer modes, the old ones (to 22) and GIMP 2.10's (from 23), as ImageMagick's; Normal for the rare ones.</summary>
+    internal static CompositeOperator Blend(int mode) => mode switch
+    {
+        3 or 30 => CompositeOperator.Multiply,
+        4 or 31 => CompositeOperator.Screen,
+        5 or 23 => CompositeOperator.Overlay,
+        6 or 32 => CompositeOperator.Difference,
+        7 or 33 => CompositeOperator.LinearDodge,
+        9 or 35 => CompositeOperator.Darken,
+        10 or 36 => CompositeOperator.Lighten,
+        16 or 42 => CompositeOperator.ColorDodge,
+        17 or 43 => CompositeOperator.ColorBurn,
+        18 or 44 => CompositeOperator.HardLight,
+        19 or 45 => CompositeOperator.SoftLight,
+        52 => CompositeOperator.Exclusion,
+        53 => CompositeOperator.LinearBurn,
+        _ => CompositeOperator.Over,
+    };
 
     /// <summary>The canvas's width and height from the file's header.</summary>
     private static (int Width, int Height)? CanvasSize(byte[] b)
@@ -62,10 +81,10 @@ internal static class XcfFile
     private static int HeaderEnd(byte[] b) => b.Length > 14 && Encoding.ASCII.GetString(b, 0, 9) == "gimp xcf " ? 14 : -1;
 
     /// <summary>
-    /// Each layer's visibility and opacity, top layer first, or null when the file can't be followed (another
+    /// Each layer's visibility, opacity and mode, top layer first, or null when the file can't be followed (another
     /// layout, a broken pointer): then the layers are shown as ImageMagick gives them.
     /// </summary>
-    internal static List<(bool Visible, double Opacity)>? Layers(byte[] b)
+    internal static List<(bool Visible, double Opacity, int Mode)>? Layers(byte[] b)
     {
         try
         {
@@ -90,7 +109,7 @@ internal static class XcfFile
                 if (pointers.Count > 10_000)
                     return null;
             }
-            var layers = new List<(bool, double)>();
+            var layers = new List<(bool, double, int)>();
             foreach (var pointer in pointers)
             {
                 int p = checked((int)pointer) + 12; // width, height, type
@@ -98,6 +117,7 @@ internal static class XcfFile
                 p += 4 + nameLength;
                 bool visible = true;
                 double opacity = 1;
+                int mode = 0;
                 while (true)
                 {
                     int type = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(p));
@@ -107,13 +127,15 @@ internal static class XcfFile
                         break;
                     if (type == PropVisible && length >= 4)
                         visible = BinaryPrimitives.ReadInt32BigEndian(data) != 0;
+                    else if (type == PropMode && length >= 4)
+                        mode = BinaryPrimitives.ReadInt32BigEndian(data);
                     else if (type == PropOpacity && length >= 4)
                         opacity = BinaryPrimitives.ReadInt32BigEndian(data) / 255.0;
                     else if (type == PropFloatOpacity && length >= 4)
                         opacity = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32BigEndian(data));
                     p += 8 + length;
                 }
-                layers.Add((visible, opacity));
+                layers.Add((visible, opacity, mode));
             }
             return layers;
         }

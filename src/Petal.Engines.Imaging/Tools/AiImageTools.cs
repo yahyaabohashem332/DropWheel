@@ -15,6 +15,9 @@ internal sealed class OnnxModel
     private InferenceSession _session;
     private readonly string _path;
 
+    /// <summary>Held for reading by whoever runs the session, so it is never let go in the middle of a run.</summary>
+    private readonly ReaderWriterLockSlim _inUse = new();
+
     private OnnxModel(string path, bool allowGpu)
     {
         _path = path;
@@ -24,15 +27,25 @@ internal sealed class OnnxModel
     /// <summary>True when inference runs on the graphics card.</summary>
     public bool OnGpu { get; private set; }
 
-    public string InputName => _session.InputMetadata.Keys.First();
-    public string OutputName => _session.OutputMetadata.Keys.First();
 
     /// <param name="allowGpu">
     /// False for large models: on 6 GB cards BiRefNet runs DirectML out of memory and can reset the
     /// graphics driver, which flickers the whole screen. The processor is slower but always works.
     /// </param>
-    public static OnnxModel Get(string path, bool allowGpu) =>
-        Cache.GetOrAdd(path, p => new Lazy<OnnxModel>(() => new OnnxModel(p, allowGpu))).Value;
+    public static OnnxModel Get(string path, bool allowGpu)
+    {
+        var model = Cache.GetOrAdd(path, p => new Lazy<OnnxModel>(() => new OnnxModel(p, allowGpu)));
+        try
+        {
+            return model.Value;
+        }
+        catch
+        {
+            // A Lazy gives the same failure for ever; the next try may find the file free, or the memory.
+            Cache.TryRemove(KeyValuePair.Create(path, model));
+            throw;
+        }
+    }
 
     private static (InferenceSession, bool) Create(string path, bool gpu)
     {
@@ -68,12 +81,13 @@ internal sealed class OnnxModel
     {
         try
         {
-            return RunOn(_session, input, shape);
+            return RunOnce(input, shape);
         }
         catch (OnnxRuntimeException) when (OnGpu)
         {
             // Some drivers fail at run time; fall back to the processor for good.
-            lock (this)
+            _inUse.EnterWriteLock();
+            try
             {
                 if (OnGpu)
                 {
@@ -82,16 +96,28 @@ internal sealed class OnnxModel
                     old.Dispose();
                 }
             }
-            return RunOn(_session, input, shape);
+            finally
+            {
+                _inUse.ExitWriteLock();
+            }
+            return RunOnce(input, shape);
         }
     }
 
-    private float[] RunOn(InferenceSession session, float[] input, long[] shape)
+    private float[] RunOnce(float[] input, long[] shape)
     {
-        using var tensor = OrtValue.CreateTensorValueFromMemory(input, shape);
-        using var run = new RunOptions();
-        using var outputs = session.Run(run, [InputName], [tensor], [OutputName]);
-        return outputs[0].GetTensorDataAsSpan<float>().ToArray();
+        _inUse.EnterReadLock();
+        try
+        {
+            using var tensor = OrtValue.CreateTensorValueFromMemory(input, shape);
+            using var run = new RunOptions();
+            using var outputs = _session.Run(run, [_session.InputMetadata.Keys.First()], [tensor], [_session.OutputMetadata.Keys.First()]);
+            return outputs[0].GetTensorDataAsSpan<float>().ToArray();
+        }
+        finally
+        {
+            _inUse.ExitReadLock();
+        }
     }
 }
 
@@ -311,6 +337,9 @@ public static class AiUpscaler
             enlarged.Alpha(AlphaAction.Set);
             enlarged.Composite(alpha, CompositeOperator.CopyAlpha);
         }
+        // The same colours need the same profile, and the date and place are the same picture's.
+        MetadataHygiene.CopyProfiles(image, enlarged, includeColorProfile: image.GetColorProfile()?.ColorSpace == ColorSpace.sRGB);
+        enlarged.Density = image.Density;
         return enlarged;
     }
 

@@ -64,6 +64,9 @@ internal sealed record ImageWriteOptions
 
     /// <summary>For PDF output: store pixels as JPEG instead of lossless Flate.</summary>
     public bool PdfPreferJpeg { get; init; }
+
+    /// <summary>For TIFF output: pages that follow the image, written with the same settings.</summary>
+    public IReadOnlyList<MagickImage>? MorePages { get; init; }
 }
 
 /// <summary>Encodes a decoded image to any output format Petal supports.</summary>
@@ -214,7 +217,31 @@ internal static class ImageWriter
                 // invalid for the palette TIFFs ImageMagick writes for few-colour images.
                 bool predict = mode != TiffMode.Jpeg && image.ClassType != ClassType.Pseudo;
                 image.Settings.SetDefine(MagickFormat.Tiff, "predictor", predict ? "2" : "1");
-                WriteTiff(image.ToByteArray(MagickFormat.Tiff), image.GetExifProfile()?.ToByteArray(), output);
+                if (options.MorePages is not { Count: > 0 } more)
+                {
+                    WriteTiff(image.ToByteArray(MagickFormat.Tiff), image.GetExifProfile()?.ToByteArray(), output);
+                    break;
+                }
+                // Every page in one file, with the first page's settings; a page of a few colours or with transparency
+                // takes the safe ones for all.
+                using (var pages = new MagickImageCollection())
+                {
+                    pages.Add(image.Clone());
+                    foreach (var page in more)
+                    {
+                        var copy = (MagickImage)page.Clone();
+                        if (!options.KeepMetadata)
+                            MetadataHygiene.Strip(copy, options.KeepColorProfile);
+                        pages.Add(copy);
+                    }
+                    bool alpha = pages.Any(p => p.HasAlpha), pseudo = pages.Any(p => p.ClassType == ClassType.Pseudo);
+                    var first = (MagickImage)pages[0];
+                    first.Settings.Compression = mode == TiffMode.Jpeg && alpha ? CompressionMethod.Zip : first.Settings.Compression;
+                    first.Settings.SetDefine(MagickFormat.Tiff, "predictor", predict && !pseudo ? "2" : "1");
+                    using var bytes = new MemoryStream();
+                    pages.Write(bytes, MagickFormat.Tiff);
+                    WriteTiff(bytes.ToArray(), image.GetExifProfile()?.ToByteArray(), output);
+                }
                 break;
 
             case "bmp":

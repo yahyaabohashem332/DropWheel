@@ -27,6 +27,9 @@ internal sealed record LoadOptions
     /// <summary>Resolution Illustrator and EPS drawings are rendered at.</summary>
     public int DrawingDpi { get; init; } = 300;
 
+    /// <summary>Which page of a TIFF, from 0 (see <see cref="ImageLoader.Pages"/>).</summary>
+    public int Page { get; init; }
+
     /// <summary>Without Ghostscript, an EPS may give its small built-in preview instead of failing (for searching, not converting).</summary>
     public bool AllowEpsPreview { get; init; }
 }
@@ -65,7 +68,7 @@ internal static class ImageLoader
             using var stream = OpenRead(path);
             image = new MagickImage(stream, CreateReadSettings(path, format, options));
             // ImageMagick keeps a TIFF's EXIF only as loose properties; rebuild a real profile.
-            if (format == F.Tiff && image.GetExifProfile() is null && Metadata.TiffExif.Extract(stream) is { } exif)
+            if (format == F.Tiff && options.Page == 0 && image.GetExifProfile() is null && Metadata.TiffExif.Extract(stream) is { } exif)
                 image.SetProfile(new ExifProfile(exif));
         }
 
@@ -78,6 +81,25 @@ internal static class ImageLoader
         {
             image.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>The pages of a TIFF, as numbers for <see cref="LoadOptions.Page"/>; for every other picture, the one there is.</summary>
+    public static IReadOnlyList<int> Pages(string path, FileFormat? format)
+    {
+        if (format != F.Tiff)
+            return [0];
+        using (var stream = OpenRead(path))
+            if (Metadata.TiffExif.Pages(stream) is { } pages)
+                return pages;
+        try
+        {
+            // A layout not read here (BigTIFF): each picture in it is a page.
+            return Enumerable.Range(0, Math.Max(1, MagickImageInfo.ReadCollection(path, new MagickReadSettings { Format = MagickFormat.Tiff }).Count())).ToList();
+        }
+        catch (MagickException)
+        {
+            return [0];
         }
     }
 
@@ -95,8 +117,8 @@ internal static class ImageLoader
         }
         else if (format == F.Gif || format == F.Webp || format == F.Tiff || format == F.Avif || format == F.Jxl || format == F.Dds)
         {
-            // Animated WEBP/GIF/JXL, multi-page TIFF and a texture's smaller copies (DDS mipmaps): only the first.
-            settings.FrameIndex = 0;
+            // Animated WEBP/GIF/JXL and a texture's smaller copies (DDS mipmaps): only the first. A TIFF: the page asked for.
+            settings.FrameIndex = format == F.Tiff ? (uint)options.Page : 0;
             settings.FrameCount = 1;
         }
 
@@ -215,6 +237,21 @@ internal static class ImageLoader
                 image.ColorSpace = ColorSpace.sRGB;
                 return;
         }
+    }
+
+    /// <summary>
+    /// Pixels that mean sRGB without a profile beside them. <see cref="ToSrgb"/> leaves a wide-gamut RGB picture (a phone's
+    /// Display P3) as it is, with its profile; whoever takes only the numbers needs them turned.
+    /// </summary>
+    internal static void ToPlainSrgb(MagickImage image)
+    {
+        if (image.GetColorProfile() is { ColorSpace: ColorSpace.sRGB or ColorSpace.RGB } profile)
+        {
+            if (profile.Description?.Contains("sRGB", StringComparison.OrdinalIgnoreCase) != true)
+                image.TransformColorSpace(ColorProfiles.SRGB);
+            image.RemoveProfile("icc");
+        }
+        image.ColorSpace = ColorSpace.sRGB;
     }
 
     /// <summary>Applies EXIF orientation to the pixels and drops the now-stale EXIF thumbnail.</summary>

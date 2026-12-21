@@ -337,7 +337,7 @@ public sealed class ConversionTests(ConversionSamples samples) : IClassFixture<C
     }
 
     [Fact]
-    public async Task MultiPageTiffAndAnimatedWebpUseFirstFrame()
+    public async Task AnimatedWebpUsesFirstFrameAndATiffGivesEveryPage()
     {
         var dir = Fixtures.NewDirectory();
         foreach (var (format, ext) in new[] { (MagickFormat.Tiff, "tiff"), (MagickFormat.WebP, "webp") })
@@ -353,8 +353,10 @@ public sealed class ConversionTests(ConversionSamples samples) : IClassFixture<C
             }
             var from = F.FromPath(path)!;
             var output = Path.Combine(dir, $"first-{ext}.png");
-            await _converter.ConvertAsync(new ConversionJob(path, from, F.Png, output, ConversionSettings.Default), null, default);
-            using var image = new MagickImage(output);
+            var result = await _converter.ConvertAsync(new ConversionJob(path, from, F.Png, output, ConversionSettings.Default), null, default);
+            // A TIFF's pages each become a picture; a moving WebP gives its first frame.
+            Assert.Equal(format == MagickFormat.Tiff ? 2 : 1, result.OutputPaths.Count);
+            using var image = new MagickImage(result.OutputPaths[0]);
             Fixtures.AssertColor(MagickColors.Red, Fixtures.PixelAt(image, 20, 15), 8, ext);
         }
     }
