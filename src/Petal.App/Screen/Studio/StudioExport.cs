@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Petal.Core.Jobs;
 using Petal.Core.Recording;
 using Petal.Core.Util;
 using SkiaSharp;
@@ -17,7 +18,13 @@ namespace Petal.App.Screen.Studio;
 /// </summary>
 internal static class StudioExport
 {
-    public static async Task RenderAsync(StudioProject project, string output, IProgress<double>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// Makes the video and puts it at <paramref name="output"/>, or, when that can't be written, beside it or among the
+    /// recordings; returns where it went. Only with <paramref name="replace"/> (the video saved from this project
+    /// before) does it go over a file already there; otherwise a file that appeared there meanwhile is kept and the
+    /// next free name is taken.
+    /// </summary>
+    public static async Task<string> RenderAsync(StudioProject project, string output, IProgress<double>? progress, CancellationToken cancellationToken, bool replace = false)
     {
         var ffmpeg = ToolLocator.Ffmpeg ?? throw new InvalidOperationException("FFmpeg was not found. Install FFmpeg or place ffmpeg.exe in DropWheel's tools folder.");
         var edit = project.Edit;
@@ -32,12 +39,64 @@ internal static class StudioExport
             progress?.Report(0.03);
             var temp = Path.Combine(work, "video.mp4");
             await PictureAsync(ffmpeg, project, timeline, sound, temp, new Progress<double>(p => progress?.Report(0.03 + 0.97 * p)), cancellationToken);
-            File.Move(temp, output, overwrite: true);
+            return Deliver(temp, output, ScreenRecorder.Folder, replace);
         }
         finally
         {
             try { Directory.Delete(work, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// Puts the finished video in its place. It is first copied beside the place and only then put over what is there,
+    /// so a disk that fills up keeps the video saved before. When the place can't be written (the video before is open
+    /// in a player, the folder refuses, the drive is gone), a free name beside it is tried, then the recordings folder,
+    /// so all the waiting isn't lost. Returns where the video went.
+    /// </summary>
+    internal static string Deliver(string temp, string output, string fallbackFolder, bool replace)
+    {
+        var stem = Path.GetFileNameWithoutExtension(output);
+        var current = temp;
+        var tried = new List<string>();
+        IEnumerable<Func<string>> Targets()
+        {
+            if (replace)
+                yield return () => output;
+            // Free names are worked out when the video is ready, not when it was started: a file may have come since.
+            yield return () => OutputNaming.Unique(Path.GetDirectoryName(output)!, stem, "mp4", Taken);
+            yield return () => OutputNaming.Unique(Path.GetDirectoryName(output)!, stem, "mp4", Taken);
+            yield return () => OutputNaming.Unique(fallbackFolder, stem, "mp4", Taken);
+        }
+        // A name is free when neither it nor its ".part" is there.
+        static bool Taken(string path) => File.Exists(path) || Directory.Exists(path) || File.Exists(path + ".part");
+        foreach (var next in Targets())
+        {
+            string? part = null;
+            try
+            {
+                var target = Path.GetFullPath(next());
+                if (tried.Contains(target, StringComparer.OrdinalIgnoreCase))
+                    continue;
+                tried.Add(target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                part = target + ".part";
+                File.Move(current, part, overwrite: true);
+                current = part;
+                // Over a file only when it is the video saved from this project before; never over one that came meanwhile.
+                File.Move(part, target, overwrite: replace && string.Equals(target, Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase));
+                return target;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Log.Info($"The studio's video couldn't be put in its place: {ex.Message}");
+                // A copy cut short by a full disk is no use; a whole one stays, to be moved to the next place.
+                if (part is not null && current != part)
+                    try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        if (current != temp)
+            try { File.Delete(current); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        throw new InvalidOperationException("The finished video couldn't be saved. Check that the folder for recordings can be written and has room.");
     }
 
     // ---------- the sound ----------
@@ -163,10 +222,20 @@ internal static class StudioExport
                 _ = p.StandardError.ReadToEndAsync(cancellationToken).ContinueWith(t => { if (t.IsCompletedSuccessfully) lock (errors) errors.Append(t.Result); }, TaskScheduler.Default);
         try
         {
-            await Task.Run(() => Draw(project, timeline, width, height, fps, decode, faces, encode, progress, cancellationToken), cancellationToken);
+            bool readToEnd = await Task.Run(() => Draw(project, timeline, width, height, fps, decode, faces, encode, progress, cancellationToken), cancellationToken);
+            if (readToEnd)
+            {
+                await decode.WaitForExitAsync(cancellationToken);
+                await decodeRun.FinishAsync();
+            }
+            else
+            {
+                // The end of the recording isn't wanted (trimmed off, passed over by a speed-up, or frames beyond the
+                // smoothness chosen). FFmpeg would wait for ever for someone to take those frames, so it is stopped.
+                try { decode.Kill(); } catch (InvalidOperationException) { }
+                await decode.WaitForExitAsync(cancellationToken);
+            }
             await encode.WaitForExitAsync(cancellationToken);
-            await decode.WaitForExitAsync(cancellationToken);
-            await decodeRun.FinishAsync();
             if (encode.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
             {
                 Log.Info($"The studio's video failed: {errors.ToString().Trim()}");
@@ -182,7 +251,8 @@ internal static class StudioExport
         }
     }
 
-    private static void Draw(StudioProject project, EditTimeline timeline, int width, int height, int fps, Process decode, Process? faces, Process encode,
+    /// <summary>Draws every frame of the finished video; true when the recording was read to its end.</summary>
+    private static bool Draw(StudioProject project, EditTimeline timeline, int width, int height, int fps, Process decode, Process? faces, Process encode,
         IProgress<double> progress, CancellationToken cancellationToken)
     {
         using var art = new PointerArt(project);
@@ -244,6 +314,7 @@ internal static class StudioExport
                 if (k % 10 == 0)
                     progress.Report(k / (double)total);
             }
+            return ended;
         }
         finally
         {
