@@ -40,9 +40,12 @@ internal sealed class WebpFile
     public byte[]? Icc => Find("ICCP")?.Data;
 
     /// <summary>Replaces the metadata chunks (null removes one) and rebuilds the file with a correct VP8X header.</summary>
-    public byte[] Build(byte[]? icc, byte[]? exif, byte[]? xmp, int canvasWidth, int canvasHeight)
+    /// <param name="keepOthers">False leaves out every chunk that isn't the picture itself, such as content credentials (C2PA).</param>
+    public byte[] Build(byte[]? icc, byte[]? exif, byte[]? xmp, int canvasWidth, int canvasHeight, bool keepOthers = true)
     {
-        var image = Chunks.Where(c => c.FourCC is not ("VP8X" or "ICCP" or "EXIF" or "XMP ")).ToList();
+        var image = Chunks.Where(c => keepOthers
+            ? c.FourCC is not ("VP8X" or "ICCP" or "EXIF" or "XMP ")
+            : c.FourCC is "VP8 " or "VP8L" or "ALPH" or "ANIM" or "ANMF").ToList();
         bool extended = icc is not null || exif is not null || xmp is not null || Find("VP8X") is not null;
 
         var chunks = new List<Chunk>();

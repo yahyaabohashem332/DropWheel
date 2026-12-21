@@ -205,7 +205,6 @@ public static class ImageRedactor
             }
             // Thumbnails embedded in EXIF/Photoshop/XMP data would still show what was covered.
             MetadataHygiene.AfterGeometryChange(image);
-            RemoveEmbeddedPreviews(image);
             progress?.Report(0.6);
             var target = ToolSupport.OutputFormat(outputPath, format);
             await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target), cancellationToken);
@@ -264,20 +263,6 @@ public static class ImageRedactor
         image.Composite(area, r.X, r.Y, CompositeOperator.Copy);
     }
 
-    private static void RemoveEmbeddedPreviews(MagickImage image)
-    {
-        // Photoshop resources can carry a thumbnail; IPTC itself lives on in the "iptc" profile.
-        if (image.GetProfile("8bim") is not null)
-        {
-            var iptc = image.GetIptcProfile();
-            image.RemoveProfile("8bim");
-            if (iptc is not null)
-                image.SetProfile(iptc);
-        }
-        var xmp = image.GetXmpProfile();
-        if (xmp is not null && System.Text.Encoding.UTF8.GetString(xmp.ToByteArray()).Contains("xmpGImg:image", StringComparison.Ordinal))
-            image.RemoveProfile("xmp");
-    }
 
     private static List<OcrEngine> OcrEngines()
     {

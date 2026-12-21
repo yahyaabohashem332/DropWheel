@@ -38,6 +38,34 @@ internal static class TiffExif
         }
     }
 
+    /// <summary>
+    /// Which of a TIFF's pictures are pages, by their place in the file: the smaller copies and masks some programs add
+    /// are not. Null when the file can't be followed.
+    /// </summary>
+    public static IReadOnlyList<int>? Pages(Stream tiff)
+    {
+        const ushort subfileType = 0x00FE;
+        const uint reducedOrMask = 1 | 4;
+        try
+        {
+            var reader = new Reader(tiff);
+            var pages = new List<int>();
+            var seen = new HashSet<uint>();
+            int index = 0;
+            for (uint at = reader.FirstIfd; at != 0 && seen.Add(at); index++)
+            {
+                var kind = reader.ReadRawIfd(at, out at).FirstOrDefault(e => e.Tag == subfileType).Record;
+                if (index == 0 || kind is null || (reader.Value(kind) & reducedOrMask) == 0)
+                    pages.Add(index);
+            }
+            return pages.Count > 0 ? pages : null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public static byte[]? Extract(byte[] tiff)
     {
         using var ms = new MemoryStream(tiff, writable: false);
@@ -310,6 +338,9 @@ internal static class TiffExif
             next = U32(block, count * 12);
             return list;
         }
+
+        /// <summary>A record's single number, held in the record itself.</summary>
+        public uint Value(byte[] record) => U16(record, 2) == 3 ? U16(record, 8) : U32(record, 8);
 
         private byte[] Read(long offset, int length)
         {
