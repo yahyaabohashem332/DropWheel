@@ -66,7 +66,7 @@ public sealed class DataConversionTests
         version = "0.3.1"
         requires-python = ">=3.11"
         dependencies = ["httpx>=0.27", "rich"]
-        authors = [{ name = "Yahya", email = "dev@example.com" }]
+        authors = [{ name = "Layla", email = "dev@example.com" }]
 
         [project.scripts]
         petal = "petal_tools.cli:main"
@@ -220,7 +220,7 @@ public sealed class DataConversionTests
         var json = await Convert(PyProject, F.Toml, F.Json, "pyproject");
         var tree = Tree(json, F.Json)!;
         Assert.Equal("petal-tools", (string?)tree["project"]!["name"]);
-        Assert.Equal("Yahya", (string?)tree["project"]!["authors"]![0]!["name"]);
+        Assert.Equal("Layla", (string?)tree["project"]!["authors"]![0]!["name"]);
         Assert.Equal("petal_tools.cli:main", (string?)tree["project"]!["scripts"]!["petal"]);
         Assert.Equal(100, (int)tree["tool"]!["ruff"]!["line-length"]!);
         Assert.True((bool)tree["tool"]!["mypy"]!["overrides"]![0]!["ignore_missing_imports"]!);

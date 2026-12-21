@@ -106,8 +106,8 @@ public sealed class OfficeCleaningTests
         File.Copy(Fixtures.Instance.Get("docx"), input);
         using (var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(input, true))
         {
-            doc.PackageProperties.Creator = "Yahya";
-            doc.PackageProperties.LastModifiedBy = "Yahya";
+            doc.PackageProperties.Creator = "Layla";
+            doc.PackageProperties.LastModifiedBy = "Layla";
             var app = doc.ExtendedFilePropertiesPart ?? doc.AddExtendedFilePropertiesPart();
             app.Properties ??= new DocumentFormat.OpenXml.ExtendedProperties.Properties();
             app.Properties.Company = new DocumentFormat.OpenXml.ExtendedProperties.Company("Secret Ltd");
@@ -130,7 +130,7 @@ public sealed class OfficeCleaningTests
         }
         ConversionPathTests.AssertStrictlyValid(output, Petal.Core.Formats.Formats.Docx);
         using var original = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(input, false);
-        Assert.Equal("Yahya", original.PackageProperties.Creator);
+        Assert.Equal("Layla", original.PackageProperties.Creator);
     }
 
     [Fact]

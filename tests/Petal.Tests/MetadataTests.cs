@@ -24,9 +24,9 @@ public class MetadataTests : IDisposable
         var photo = await PhotoAsync("café photo.jpg");
 
         var tagged = Path.Combine(_dir, "café photo tagged.jpg");
-        await ExifToolMetadata.SaveEditsAsync(photo, tagged, [new MetadataEdit("IFD0", "Artist", "Yahya"), new MetadataEdit("IFD0", "Model", "Petal Cam")]);
+        await ExifToolMetadata.SaveEditsAsync(photo, tagged, [new MetadataEdit("IFD0", "Artist", "Layla"), new MetadataEdit("IFD0", "Model", "Petal Cam")]);
         var fields = await ExifToolMetadata.ReadAsync(tagged);
-        Assert.Contains(fields, f => f.Name == "Artist" && f.Value == "Yahya" && f.Editable);
+        Assert.Contains(fields, f => f.Name == "Artist" && f.Value == "Layla" && f.Editable);
         Assert.Contains(ExifToolMetadata.Summary(fields), s => s.Label == "Camera" && s.Value == "Petal Cam");
 
         // The original is untouched.

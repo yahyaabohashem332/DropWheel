@@ -356,7 +356,7 @@ public sealed class PdfEditTests
         {
             Fields = new Dictionary<string, string>
             {
-                ["name"] = "Yahya Abo Hashem",
+                ["name"] = "Omar Haddad",
                 ["notes"] = "First line of the notes\nand a second line",
                 ["passport"] = "N1234567",
                 ["agree"] = "Yes",
@@ -368,7 +368,7 @@ public sealed class PdfEditTests
         Assert.Equal(before, File.ReadAllBytes(path));
         using var session = Open(output);
         var values = session.Fields.ToDictionary(f => f.Name, f => f.Value);
-        Assert.Equal("Yahya Abo Hashem", values["name"]);
+        Assert.Equal("Omar Haddad", values["name"]);
         Assert.Equal("First line of the notes\nand a second line", values["notes"]);
         Assert.Equal("N1234567", values["passport"]);
         Assert.Equal("Yes", values["agree"]);
@@ -1268,7 +1268,7 @@ public sealed class PdfEditTests
         {
             Fields = new Dictionary<string, string>
             {
-                ["name"] = "Yahya Abo Hashem",
+                ["name"] = "Omar Haddad",
                 ["notes"] = "First line of the notes\nand a second line that is long enough to wrap around inside the box when it is drawn here",
                 ["passport"] = "N1234567",
                 ["agree"] = "Yes",

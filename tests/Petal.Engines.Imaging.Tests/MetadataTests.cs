@@ -135,14 +135,14 @@ public sealed class MetadataTests
         await ImageMetadata.ApplyAsync(input, moved,
         [
             new MetadataChange.SetLocation(new GpsLocation(-33.8568, 151.2153, 12)),
-            new MetadataChange.SetAuthor("Yahya"),
+            new MetadataChange.SetAuthor("Layla"),
         ]);
         var report = await ImageMetadata.ReadAsync(moved);
         Assert.Equal(-33.8568, report.Summary.Location!.Latitude, 4);
         Assert.Equal(151.2153, report.Summary.Location.Longitude, 4);
-        Assert.Equal("Yahya", report.Summary.Author);
-        Assert.Contains(report.Entries, e => e.Key == "dc:creator" && e.Value == "Yahya");
-        Assert.Contains(report.Entries, e => e.Key == "Byline" && e.Value == "Yahya");
+        Assert.Equal("Layla", report.Summary.Author);
+        Assert.Contains(report.Entries, e => e.Key == "dc:creator" && e.Value == "Layla");
+        Assert.Contains(report.Entries, e => e.Key == "Byline" && e.Value == "Layla");
         Assert.Contains(report.Entries, e => e.Key == "exif:GPSLatitude" && e.Value.EndsWith('S'));
 
         var hidden = Path.Combine(dir, "hidden.jpg");
@@ -241,7 +241,7 @@ public sealed class MetadataTests
         using (var image = Fixtures.Photo(120, 90))
             input = Fixtures.Save(image, dir, F.Webp); // a simple (non-extended) WebP with no metadata
         var tagged = Path.Combine(dir, "tagged.webp");
-        await ImageMetadata.ApplyAsync(input, tagged, [new MetadataChange.Set(MetadataIds.Make, "WebpCam"), new MetadataChange.SetAuthor("Yahya")]);
+        await ImageMetadata.ApplyAsync(input, tagged, [new MetadataChange.Set(MetadataIds.Make, "WebpCam"), new MetadataChange.SetAuthor("Layla")]);
 
         var original = WebpFile.Parse(File.ReadAllBytes(input));
         var result = WebpFile.Parse(File.ReadAllBytes(tagged));
@@ -282,11 +282,11 @@ public sealed class MetadataTests
         Assert.Equal("ReCam", report.Find(MetadataIds.Make)?.Value);
 
         var edited = Path.Combine(dir, "edited." + format.WriteExtension);
-        await ImageMetadata.ApplyAsync(input, edited, [new MetadataChange.SetAuthor("Yahya"), new MetadataChange.Set(MetadataIds.Make, "ReCam 2")]);
+        await ImageMetadata.ApplyAsync(input, edited, [new MetadataChange.SetAuthor("Layla"), new MetadataChange.Set(MetadataIds.Make, "ReCam 2")]);
         var after = await ImageMetadata.ReadAsync(edited);
-        Assert.Contains(after.Entries, e => e.Key == "dc:creator" && e.Value == "Yahya");
+        Assert.Contains(after.Entries, e => e.Key == "dc:creator" && e.Value == "Layla");
         Assert.Equal("ReCam 2", after.Find(MetadataIds.Make)?.Value);
-        Assert.Equal("Yahya", after.Find(MetadataIds.Artist)?.Value);
+        Assert.Equal("Layla", after.Find(MetadataIds.Artist)?.Value);
 
         var clean = Path.Combine(dir, "clean." + format.WriteExtension);
         await ImageMetadata.RemoveAllAsync(input, clean);

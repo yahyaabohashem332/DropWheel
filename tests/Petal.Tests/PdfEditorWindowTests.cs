@@ -134,7 +134,7 @@ public sealed class PdfEditorWindowTests
             var place = window.Session.Fields[0].Widgets[0].Area;
             Assert.Equal(place.Left * window.Zoom, Canvas.GetLeft(name), 3);
             Assert.Equal(place.Top * window.Zoom, Canvas.GetTop(name), 3);
-            name.Text = "Yahya";
+            name.Text = "Layla";
             var native = (TextBox)window.ControlsOf("native")[0];
             native.Text = "يحيى أبو هاشم";
             Assert.Equal(FlowDirection.RightToLeft, native.FlowDirection);
@@ -158,7 +158,7 @@ public sealed class PdfEditorWindowTests
             await window.SaveToAsync(output);
             using var saved = PdfEditSession.Open(output);
             var values = saved.Fields.ToDictionary(f => f.Name, f => f.Value);
-            Assert.Equal("Yahya", values["name"]);
+            Assert.Equal("Layla", values["name"]);
             Assert.Equal("يحيى أبو هاشم", values["native"]);
             Assert.Equal("SY", values["country"]);
             Assert.Equal("Family", values["purpose"]);
