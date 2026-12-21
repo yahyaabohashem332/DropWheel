@@ -309,6 +309,191 @@ public sealed class CloudAiTests : IDisposable
         }
     }
 
+    private static string GptWords(string words, string end) =>
+        "data: {\"choices\":[{\"delta\":{\"content\":\"" + words + "\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + end + "\"}]}\n\ndata: [DONE]\n\n";
+
+    /// <summary>A port where nothing answers: a listener that takes no one in, or none at all.</summary>
+    private static System.Net.Sockets.TcpListener Silent()
+    {
+        var silent = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        CloudAi.TestServer = $"http://127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}";
+        return silent;
+    }
+
+    [Fact]
+    public async Task An_answer_that_ran_out_of_room_is_asked_for_with_more_and_then_said_to_be_cut()
+    {
+        CloudKeys.Set(CloudProvider.ChatGpt, "o-key");
+        var choice = new CloudChoice(CloudProvider.ChatGpt, "gpt-5");
+        _reply = _ => (200, "text/event-stream", GptWords("Half of it", _seen.Count < 2 ? "length" : "stop"));
+        Assert.Equal("Half of it", await CloudAi.WriteAsync(choice, "i", "t", whole: true));
+        Assert.Equal(2, _seen.Count);
+
+        _reply = _ => (200, "text/event-stream", GptWords("Half of it", "length"));
+        var error = await Assert.ThrowsAsync<Petal.Recipes.TextTooLongException>(() => CloudAi.WriteAsync(choice, "i", "t", whole: true));
+        Assert.Equal("Half of it", error.Written);
+        // Where a part will do, it is given.
+        Assert.Equal("Half of it", await CloudAi.WriteAsync(choice, "i", "t"));
+    }
+
+    [Fact]
+    public async Task Gemini_and_claude_say_when_an_answer_is_cut_too()
+    {
+        CloudKeys.Set(CloudProvider.Gemini, "g-key");
+        _reply = _ => (200, "text/event-stream",
+            "data: {\"event_type\":\"step.delta\",\"delta\":{\"type\":\"text\",\"text\":\"Half\"}}\n\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"incomplete\"}}\n\n");
+        await Assert.ThrowsAsync<Petal.Recipes.TextTooLongException>(() => CloudAi.WriteAsync(new CloudChoice(CloudProvider.Gemini, "gemini-3.8-flash"), "i", "t", whole: true));
+
+        CloudKeys.Set(CloudProvider.Claude, "c-key");
+        _reply = _ => (200, "text/event-stream",
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"x\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n" +
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Half\"}}\n\n" +
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":9}}\n\n" +
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n");
+        await Assert.ThrowsAsync<Petal.Recipes.TextTooLongException>(() => CloudAi.WriteAsync(new CloudChoice(CloudProvider.Claude, "claude-opus-5-5"), "i", "t", whole: true));
+    }
+
+    [Theory]
+    [InlineData(CloudProvider.Gemini, "data: {\"event_type\":\"error\",\"error\":{\"message\":\"overloaded\"}}\n\n")]
+    [InlineData(CloudProvider.ChatGpt, "data: {\"error\":{\"message\":\"The server had an error\"}}\n\n")]
+    [InlineData(CloudProvider.Claude, "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n")]
+    public async Task An_error_in_the_middle_of_an_answer_is_an_error(CloudProvider provider, string sent)
+    {
+        CloudKeys.Set(provider, "k");
+        _reply = _ => (200, "text/event-stream", sent);
+        await Assert.ThrowsAsync<CloudException>(() => CloudAi.WriteAsync(new CloudChoice(provider, "m"), "i", "t"));
+    }
+
+    [Theory]
+    [InlineData(CloudProvider.Gemini)]
+    [InlineData(CloudProvider.ChatGpt)]
+    [InlineData(CloudProvider.Claude)]
+    public async Task No_connection_is_said_in_plain_words(CloudProvider provider)
+    {
+        CloudKeys.Set(provider, "k");
+        var waits = CloudAi.Waits;
+        Silent().Stop();
+        CloudAi.Waits = [];
+        try
+        {
+            var error = await Assert.ThrowsAsync<CloudException>(() => CloudAi.WriteAsync(new CloudChoice(provider, "m"), "i", "t"));
+            Assert.Contains("internet connection", error.Message);
+        }
+        finally
+        {
+            CloudAi.Waits = waits;
+        }
+    }
+
+    [Theory]
+    [InlineData(CloudProvider.Gemini)]
+    [InlineData(CloudProvider.ChatGpt)]
+    [InlineData(CloudProvider.Claude)]
+    public async Task A_provider_that_never_answers_is_given_up_on(CloudProvider provider)
+    {
+        CloudKeys.Set(provider, "k");
+        var waits = CloudAi.Waits;
+        using var silent = Silent();
+        CloudAi.TestPatience = TimeSpan.FromMilliseconds(400);
+        CloudAi.Waits = [];
+        try
+        {
+            await Assert.ThrowsAsync<CloudException>(() => CloudAi.WriteAsync(new CloudChoice(provider, "m"), "i", "t").WaitAsync(TimeSpan.FromSeconds(20)));
+            // Stopping it oneself is still that.
+            CloudAi.TestPatience = null;
+            using var stop = new CancellationTokenSource(300);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CloudAi.WriteAsync(new CloudChoice(provider, "m"), "i", "t", cancellationToken: stop.Token));
+        }
+        finally
+        {
+            CloudAi.TestPatience = null;
+            CloudAi.Waits = waits;
+        }
+    }
+
+    [Fact]
+    public async Task A_busy_provider_is_asked_again_and_an_empty_account_isnt()
+    {
+        CloudKeys.Set(CloudProvider.ChatGpt, "o-key");
+        var waits = CloudAi.Waits;
+        CloudAi.Waits = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        try
+        {
+            _reply = _ => _seen.Count < 3 ? (429, "application/json", "{\"error\":{\"code\":\"rate_limit_exceeded\"}}") : (200, "text/event-stream", GptWords("Hola", "stop"));
+            Assert.Equal("Hola", await CloudAi.WriteAsync(new CloudChoice(CloudProvider.ChatGpt, "gpt-5"), "i", "t"));
+            Assert.Equal(3, _seen.Count);
+
+            _seen.Clear();
+            _reply = _ => (429, "application/json", "{\"error\":{\"code\":\"insufficient_quota\"}}");
+            await Assert.ThrowsAsync<CloudException>(() => CloudAi.WriteAsync(new CloudChoice(CloudProvider.ChatGpt, "gpt-5"), "i", "t"));
+            Assert.Single(_seen);
+        }
+        finally
+        {
+            CloudAi.Waits = waits;
+        }
+    }
+
+    [Fact]
+    public async Task Lines_after_a_cut_are_asked_for_again()
+    {
+        CloudKeys.Set(CloudProvider.ChatGpt, "o-key");
+        CloudAi.Translating = new CloudChoice(CloudProvider.ChatGpt, "gpt-5");
+        _reply = _ => (200, "text/event-stream", _seen.Count == 1 ? GptWords("1. Uno\\n2. Do", "length") : GptWords("1. Dos\\n2. Tres", "stop"));
+        try
+        {
+            Assert.Equal(["Uno", "Dos", "Tres"], await CloudAi.TranslateAsync(["One", "Two", "Three"], "es", null, default));
+        }
+        finally
+        {
+            CloudAi.Translating = null;
+        }
+    }
+
+    [Fact]
+    public void Lines_numbered_in_other_digits_are_read()
+    {
+        Assert.Equal("مرحبا", CloudAi.NumberedLines("١. مرحبا\n٢. وداعا")[1]);
+        Assert.Equal("سلام", CloudAi.NumberedLines("۱. سلام\n۲. خداحافظ")[1]);
+    }
+
+    /// <summary>The talk goes on with this PC's model when the provider doesn't answer in time, and isn't asked again for a while.</summary>
+    [Fact]
+    public async Task Captions_go_on_with_this_pcs_model_when_the_cloud_is_silent()
+    {
+        CloudKeys.Set(CloudProvider.ChatGpt, "o-key");
+        CloudAi.Translating = new CloudChoice(CloudProvider.ChatGpt, "gpt-5");
+        var was = ModelStore.Folder;
+        ModelStore.Folder = _folder;
+        using var silent = Silent();
+        try
+        {
+            // With no model here, the reason is said.
+            var alone = new LiveTranslator { Card = true, CloudWait = TimeSpan.FromMilliseconds(300) };
+            await Assert.ThrowsAsync<CloudException>(() => alone.SentenceAsync("Hello there.", "en", "ar", [], "", default));
+            foreach (var model in new[] { ModelCatalog.LlamaCpp, ModelCatalog.GemmaQuick })
+            {
+                using var file = File.Create(Path.Combine(_folder, model.FileName));
+                file.SetLength(model.Size);
+            }
+            GemmaServer.TestServer = _base;
+            _reply = _ => (200, "application/json", "{\"content\":\"مرحبا.\"}");
+            var live = new LiveTranslator { Card = true, CloudWait = TimeSpan.FromSeconds(1) };
+            Assert.Equal("مرحبا.", await live.SentenceAsync("Hello there.", "en", "ar", [], "", default));
+            var clock = Stopwatch.StartNew();
+            Assert.Equal("مرحبا.", await live.SentenceAsync("Hello again.", "en", "ar", [], "", default));
+            Assert.True(clock.ElapsedMilliseconds < 900, clock.ElapsedMilliseconds.ToString());
+        }
+        finally
+        {
+            GemmaServer.TestServer = null;
+            CloudAi.Translating = null;
+            ModelStore.Folder = was;
+        }
+    }
+
     [Fact]
     public async Task The_models_on_offer_are_text_models()
     {

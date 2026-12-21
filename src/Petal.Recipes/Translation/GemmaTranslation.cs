@@ -87,7 +87,19 @@ public static partial class GemmaTranslation
         }
         var prompt = Prompt(text, from, to, earlier, picture, heard);
         int most = Math.Clamp(text.Length * 2 + 40, 60, 2000);
-        var said = Reply(await GemmaServer.CompleteAsync(model, prompt, most, 0, 1, cancellationToken).ConfigureAwait(false));
+        string said;
+        try
+        {
+            said = Reply(await GemmaServer.CompleteAsync(model, prompt, most, 0, 1, cancellationToken).ConfigureAwait(false));
+        }
+        catch (TextTooLongException) when (text.Length > 200)
+        {
+            // Nothing but figures, or letters of a broken font: each takes the model far more room than words do.
+            var halves = new List<string>();
+            foreach (var half in Parts(text, text.Length / 2 + 1))
+                halves.Add(await TranslateAsync(half, from, to, null, live, cancellationToken, picture, heard).ConfigureAwait(false));
+            return string.Join(' ', halves);
+        }
         if (Looped(said, text))
         {
             // Stuck on its own words: asked again, told not to.
@@ -99,8 +111,15 @@ public static partial class GemmaTranslation
         // mended, none harmed, at about twice the time; so not where that would make captions fall behind.
         if (said.Length == 0 || (live && !GemmaServer.OnCard))
             return said;
-        var read = Reply(await GemmaServer.CompleteAsync(model, ProofPrompt(text, said, from, to, picture, heard), most, 0, 1, cancellationToken).ConfigureAwait(false));
-        return Proofread(said, read, text);
+        try
+        {
+            var read = Reply(await GemmaServer.CompleteAsync(model, ProofPrompt(text, said, from, to, picture, heard), most, 0, 1, cancellationToken).ConfigureAwait(false));
+            return Proofread(said, read, text);
+        }
+        catch (TextTooLongException)
+        {
+            return said;
+        }
     }
 
     /// <summary>What an interpreter is told: the words so far of a sentence that isn't over, to be followed and not finished.</summary>
@@ -261,6 +280,13 @@ internal static class GemmaServer
     /// <summary>For tests: a server in place of the real one.</summary>
     internal static string? TestServer { get; set; }
 
+    /// <summary>For tests: what is started in place of the server.</summary>
+    internal static Func<ProcessStartInfo, ProcessStartInfo>? TestStart { get; set; }
+
+    /// <summary>Whether a server is up, ready or not.</summary>
+    internal static bool Running => _process is { HasExited: false };
+
+    /// <summary>A text the model can't hold (4096 pieces) is a <see cref="TextTooLongException"/>.</summary>
     /// <param name="live">
     /// For a line that grows as someone speaks: one line of reply, as the model wrote it (its first space kept), and what
     /// it worked out for this prompt is kept, so the next one that starts the same costs only its new end.
@@ -295,6 +321,12 @@ internal static class GemmaServer
                     if (_key.Length > 0)
                         request.Headers.Authorization = new("Bearer", _key);
                     using var response = await Http.SendAsync(request, limit.Token).ConfigureAwait(false);
+                    if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                    {
+                        // Refused, not failed: the card has nothing to do with it, and asking again changes nothing.
+                        Log("The translation model refused: " + await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
+                        throw new TextTooLongException(TextTooLongException.Asked);
+                    }
                     response.EnsureSuccessStatusCode();
                     using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
                     var content = reply.RootElement.GetProperty("content").GetString() ?? "";
@@ -374,7 +406,7 @@ internal static class GemmaServer
             start.ArgumentList.Add("--device");
             start.ArgumentList.Add(device);
         }
-        var process = Process.Start(start);
+        var process = Process.Start(TestStart?.Invoke(start) ?? start);
         if (process is null)
             return false;
         Tie(process);
@@ -386,22 +418,32 @@ internal static class GemmaServer
         _running = weights;
         _address = $"http://127.0.0.1:{port}";
         var clock = Stopwatch.StartNew();
-        while (clock.Elapsed < TimeSpan.FromMinutes(3))
+        try
         {
-            if (process.HasExited)
-                return false;
-            try
+            while (clock.Elapsed < TimeSpan.FromMinutes(3))
             {
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(TimeSpan.FromSeconds(5));
-                using var health = await Http.GetAsync(_address + "/health", limit.Token).ConfigureAwait(false);
-                if (health.IsSuccessStatusCode)
-                    return true;
+                if (process.HasExited)
+                    return false;
+                try
+                {
+                    using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    limit.CancelAfter(TimeSpan.FromSeconds(5));
+                    using var health = await Http.GetAsync(_address + "/health", limit.Token).ConfigureAwait(false);
+                    if (health.IsSuccessStatusCode)
+                        return true;
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException)
+                {
+                }
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException)
-            {
-            }
-            await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Cancelled while the model loads. Left as it is, the next request would take it for a model that is ready, and
+            // its refusal for the graphics card failing; and with no next request, nothing would ever let go of its memory.
+            Stop();
+            throw;
         }
         Stop();
         return false;
@@ -575,13 +617,16 @@ internal static class GemmaServer
     // ---------- going when this program goes ----------
 
     /// <summary>Windows ends the server when this process ends, even if it crashes: seven gigabytes aren't left behind.</summary>
-    private static void Tie(Process process)
+    internal static void Tie(Process process)
     {
-        if (_job == IntPtr.Zero)
+        lock (Http)
         {
-            _job = CreateJobObject(IntPtr.Zero, null);
-            var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION { BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION { LimitFlags = 0x2000 } };
-            SetInformationJobObject(_job, 9, ref limits, (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>());
+            if (_job == IntPtr.Zero)
+            {
+                _job = CreateJobObject(IntPtr.Zero, null);
+                var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION { BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION { LimitFlags = 0x2000 } };
+                SetInformationJobObject(_job, 9, ref limits, (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>());
+            }
         }
         AssignProcessToJobObject(_job, process.Handle);
     }

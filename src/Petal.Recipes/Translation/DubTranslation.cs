@@ -226,7 +226,8 @@ public static partial class DubTranslation
     internal static bool Fits(string text, DubLine line, string from, string into)
     {
         int arabic = text.Count(c => c is >= (char)0x0600 and <= (char)0x06FF), latin = text.Count(char.IsAsciiLetter);
-        bool language = into == "ar" ? arabic > latin : into == "en" ? latin > arabic : arabic <= latin;
+        // Persian and Urdu are written in the same letters as Arabic.
+        bool language = into is "ar" or "fa" or "ur" ? arabic > latin : into == "en" ? latin > arabic : arabic <= latin;
         return language && Words(text) <= Target(line, from, into) * 2.5 + 3;
     }
 
