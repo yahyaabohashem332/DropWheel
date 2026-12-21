@@ -196,6 +196,8 @@ public partial class App : Application
         }
 
         Util.RunningWork.WatchSession();
+        // A screen recording DropWheel closed during (Windows shut down, or it was ended) is saved now.
+        Screen.ScreenRecorder.Recover();
 
         // Everything else starts part by part: one that fails is named in a card and in DropWheel Health,
         // and the others start all the same.

@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using NAudio.CoreAudioApi;
+using Microsoft.Win32;
 using NAudio.Wave;
 using Petal.App.Input;
 using Petal.App.Localization;
@@ -51,12 +52,239 @@ internal static class ScreenRecorder
         }
         Wheels.Screenshots.ChooseArea("Drag over the area to record · Enter records the whole screen · Esc cancels", true, (_, area) =>
         {
-            // Video wants even sides.
-            area.Right = area.Left + Math.Max(32, area.Width & ~1);
-            area.Bottom = area.Top + Math.Max(32, area.Height & ~1);
-            _session = new RecordingSession(area, openFiles);
-            _session.Ended += () => _session = null;
+            // One recording at a time, whatever else was chosen meanwhile.
+            if (_session is not null)
+                return;
+            var monitor = ScreenNative.Describe(MonitorFromPoint(new POINT { X = area.Left + area.Width / 2, Y = area.Top + area.Height / 2 }, 2));
+            var session = new RecordingSession(Fit(area, monitor.Bounds), openFiles);
+            _session = session;
+            session.Ended += () =>
+            {
+                if (ReferenceEquals(_session, session))
+                    _session = null;
+            };
         });
+    }
+
+    /// <summary>The smallest side Windows' H.264 encoder takes (32 pixels it refuses).</summary>
+    internal const int Smallest = 48;
+
+    /// <summary>
+    /// An area as the video needs it: even sides of at least <see cref="Smallest"/> pixels. An area made larger for
+    /// that moves back onto its monitor when it would run off it.
+    /// </summary>
+    internal static RECT Fit(RECT area, RECT monitor)
+    {
+        int width = Math.Max(Smallest, area.Width & ~1);
+        int height = Math.Max(Smallest, area.Height & ~1);
+        int left = width > area.Width && area.Left + width > monitor.Right ? Math.Max(monitor.Left, monitor.Right - width) : area.Left;
+        int top = height > area.Height && area.Top + height > monitor.Bottom ? Math.Max(monitor.Top, monitor.Bottom - height) : area.Top;
+        return new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+    }
+
+    /// <summary>
+    /// Whether the graphics card's encoder is worth trying at this size. Cards refuse more than 4096 pixels a side and
+    /// thin pictures (64 pixels and under were refused on the one measured); the limits differ from card to card, so
+    /// a size that passes is still tried before the recording starts.
+    /// </summary>
+    internal static bool CardMayTake(int width, int height) => width is > 64 and <= 4096 && height is > 64 and <= 4096;
+
+    /// <summary>Whether the graphics card's encoder takes frames of this size: three black ones, encoded as the recording would be.</summary>
+    internal static async Task<bool> CardTakesAsync(int width, int height)
+    {
+        if (!CardMayTake(width, height) || ToolLocator.Ffmpeg is not { } ffmpeg || !await Petal.Engines.Media.MediaEncoders.HardwareH264Async())
+            return false;
+        var start = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (var a in (string[])["-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", $"color=c=black:s={width}x{height}:r=30", "-frames:v", "3",
+                     .. Petal.Engines.Media.MediaEncoders.H264(20, hardware: true, fast: true), "-f", "null", "-"])
+            start.ArgumentList.Add(a);
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null)
+                return false;
+            _ = process.StandardError.ReadToEndAsync();
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                await process.WaitForExitAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(); } catch (InvalidOperationException) { }
+                return false;
+            }
+            return process.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Held open in a recording's folder while it is under way; Windows deletes it when DropWheel ends, however it ends.</summary>
+    internal const string InUse = "in use";
+
+    /// <summary>Put in a recording's folder once it is saved or thrown away: nothing in it is wanted any more.</summary>
+    internal const string Finished = "finished";
+
+    /// <summary>The folders a recording may go to, the chosen one first: when one can't be written to, the next.</summary>
+    internal static IEnumerable<string> Folders() => new[]
+    {
+        Folder,
+        Settings.SavedPlaces.Usual(Settings.SavedKind.Recordings),
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Screen Recordings"),
+    }.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Writes a recording named <paramref name="name"/> into the first of <paramref name="folders"/> where it works:
+    /// <paramref name="write"/> is given a free path there and says where it wrote (null when it couldn't).
+    /// </summary>
+    internal static async Task<string?> IntoFolderAsync(string name, Func<string, Task<string?>> write, IEnumerable<string>? folders = null)
+    {
+        foreach (var folder in folders ?? Folders())
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var output = Petal.Core.Jobs.OutputNaming.Unique(folder, name, "mp4");
+                if (await write(output) is { } written)
+                    return written;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                Log.Info($"A recording couldn't go to {folder}: {ex.Message}");
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The video with its sound, or without when the sound can't be added; null when neither works.</summary>
+    internal static async Task<string?> MuxAsync(string video, List<string> sounds, string output, Action? soundLost = null)
+    {
+        if (await Mux(video, sounds, output))
+            return output;
+        if (sounds.Count == 0 || !await Mux(video, [], output))
+            return null;
+        soundLost?.Invoke();
+        return output;
+    }
+
+    /// <summary>Copies a finished video to where it is kept; false (and nothing half written left there) when it can't.</summary>
+    internal static async Task<bool> CopyAsync(string from, string to)
+    {
+        try
+        {
+            await Task.Run(() => File.Copy(from, to, overwrite: false));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Info($"Copying a recording: {ex.Message}");
+            try { File.Delete(to); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The video with its sound (both mixed when there are two) into an MP4 that plays everywhere. A sound that stopped
+    /// early is made up with silence, so the video is never cut to it.
+    /// </summary>
+    internal static async Task<bool> Mux(string video, List<string> sounds, string output)
+    {
+        if (ToolLocator.Ffmpeg is not { } ffmpeg)
+            return false;
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-i", video };
+        // A WAV left by a recording that never ended has no length in its header: it is read to its end.
+        foreach (var s in sounds)
+            args.AddRange(["-ignore_length", "1", "-i", s]);
+        // Mixed at their own levels (amix would halve each), with a limiter against the odd peak the two make together.
+        if (sounds.Count == 2)
+            args.AddRange(["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.97:level=false,apad[a]", "-map", "0:v", "-map", "[a]"]);
+        else if (sounds.Count == 1)
+            args.AddRange(["-filter_complex", "[1:a]apad[a]", "-map", "0:v", "-map", "[a]"]);
+        args.AddRange(["-c:v", "copy"]);
+        if (sounds.Count > 0)
+            args.AddRange([.. Petal.Engines.Media.MediaEncoders.Aac(160), "-shortest"]);
+        args.AddRange(["-movflags", "+faststart", "-y", output]);
+        var start = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (var a in args)
+            start.ArgumentList.Add(a);
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null)
+                return false;
+            var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var said = await errors;
+            if (process.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 0)
+                return true;
+            Log.Info($"Making a recording's video: {said.Trim()}");
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+        try { File.Delete(output); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
+    }
+
+    /// <summary>
+    /// Recordings DropWheel couldn't save before it closed (Windows shut down, DropWheel was ended, or saving failed): saved
+    /// now into the recordings folder, each with a card. Folders of recordings that were saved or thrown away go.
+    /// </summary>
+    public static void Recover() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            foreach (var path in await RecoverAsync(System.IO.Path.GetTempPath()))
+                Application.Current?.Dispatcher.BeginInvoke(() => Hud.HudCard.ShowSaved("Recording saved", path, L.T("This recording was saved after DropWheel closed during it.")));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Saving recordings left from before");
+        }
+    });
+
+    internal static async Task<List<string>> RecoverAsync(string temp, IEnumerable<string>? folders = null)
+    {
+        var saved = new List<string>();
+        if (ToolLocator.Ffmpeg is null || !Directory.Exists(temp))
+            return saved;
+        foreach (var work in Directory.EnumerateDirectories(temp, "Petal recording *").ToList())
+        {
+            // Under way in a DropWheel still running: not left behind.
+            try
+            {
+                File.Delete(System.IO.Path.Combine(work, InUse));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            var video = System.IO.Path.Combine(work, "video.mkv");
+            if (!File.Exists(System.IO.Path.Combine(work, Finished)) && File.Exists(video) && new FileInfo(video).Length > 0)
+            {
+                var sounds = new[] { "system.wav", "mic.wav" }.Select(n => System.IO.Path.Combine(work, n)).Where(p => File.Exists(p) && new FileInfo(p).Length > 1024).ToList();
+                var stamp = File.GetLastWriteTime(video).ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
+                var output = await IntoFolderAsync($"Recording {stamp}", o => MuxAsync(video, sounds, o), folders);
+                if (output is null)
+                    continue;
+                var camera = System.IO.Path.Combine(work, "camera.mkv");
+                if (File.Exists(camera) && new FileInfo(camera).Length > 0)
+                    await IntoFolderAsync($"Recording {stamp} camera", o => MuxAsync(camera, [], o), folders);
+                saved.Add(output);
+            }
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Info($"A recording's folder stays for now: {ex.Message}");
+            }
+        }
+        return saved;
     }
 }
 
@@ -72,12 +300,22 @@ internal sealed class RecordingSession
     private Thread? _grabber;
     private volatile bool _stopping, _cancelled;
     private readonly List<AudioTrack> _tracks = [];
+    private readonly Dictionary<AudioTrack, string> _trackProblems = [];
+    // Named among the things DropWheel asks about before it closes, from the first frame to the saved file.
+    private IDisposable? _running;
+    // Held open while the recording is under way (see ScreenRecorder.InUse).
+    private FileStream? _inUse;
+    private Task? _saving;
+    // FFmpeg's last word, for the log when the video breaks off.
+    private volatile string? _ffmpegSaid;
+    private volatile bool _broke, _suspended;
+    private TimeSpan? _suspendedAt;
     private readonly Stopwatch _clock = new();
     private bool _showedClicks;
     private int _fps = 30;
 
-    /// <summary>Whether the graphics card's encoder works, found out while the frame to record is being chosen.</summary>
-    private readonly Task<bool> _hardwareProbe = Petal.Engines.Media.MediaEncoders.HardwareH264Async();
+    /// <summary>Whether the graphics card's encoder takes frames of this area's size, found out before the recording starts.</summary>
+    private readonly Task<bool> _hardwareProbe = Task.FromResult(false);
 
     /// <summary>The recording goes to the graphics card's encoder when it is asked for and works, else to Windows' quickest.</summary>
     private bool _hardware => Settings.SettingsStore.Current.Conversion.HardwareVideoEncoding && _hardwareProbe.IsCompletedSuccessfully && _hardwareProbe.Result;
@@ -111,6 +349,9 @@ internal sealed class RecordingSession
     {
         _area = area;
         _openFiles = openFiles;
+        // A card that refuses this size would end the recording at its first frame; Windows' own encoder takes any.
+        if (Settings.SettingsStore.Current.Conversion.HardwareVideoEncoding)
+            _hardwareProbe = ScreenRecorder.CardTakesAsync(area.Width, area.Height);
         var monitor = ScreenNative.Describe(MonitorFromPoint(new POINT { X = area.Left + area.Width / 2, Y = area.Top + area.Height / 2 }, 2));
         _scale = monitor.Scale;
         _frame = new MonitorWindow(monitor.Bounds, clickThrough: true, noActivate: true, hideFromCapture: true) { Title = L.T("Screen Recording") };
@@ -237,7 +478,16 @@ internal sealed class RecordingSession
 
     private void Start()
     {
-        Directory.CreateDirectory(_work);
+        try
+        {
+            Directory.CreateDirectory(_work);
+            _inUse = new FileStream(System.IO.Path.Combine(_work, ScreenRecorder.InUse), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Fail(ex.Message);
+            return;
+        }
         var settings = Settings.SettingsStore.Current;
         _fps = (long)_area.Width * _area.Height > 1920L * 1080 ? 24 : 30;
         var start = new ProcessStartInfo(ToolLocator.Ffmpeg!)
@@ -267,7 +517,11 @@ internal sealed class RecordingSession
             Fail(L.T("FFmpeg didn't start."));
             return;
         }
-        _ffmpeg.ErrorDataReceived += (_, _) => { };
+        _ffmpeg.ErrorDataReceived += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Data))
+                _ffmpegSaid = e.Data;
+        };
         _ffmpeg.BeginErrorReadLine();
         if (settings.RecordSystemSound)
             AddTrack(() => new WasapiLoopbackCapture(), "system.wav", L.T("The PC's sound couldn't be recorded."));
@@ -316,10 +570,13 @@ internal sealed class RecordingSession
             }
         }
         Recording = true;
+        _running = Util.RunningWork.Begin(L.T("Screen Recording"), StopAsync, Rescue);
+        SystemEvents.PowerModeChanged += OnPower;
         _clock.Start();
         _studio?.Start();
         foreach (var track in _tracks)
-            track.Start();
+            if (!track.Start())
+                _warning = _trackProblems[track];
         _grabber = new Thread(Grab) { IsBackground = true, Name = "Petal screen recording", Priority = ThreadPriority.AboveNormal };
         _grabber.Start();
         _bar.Recording();
@@ -329,19 +586,86 @@ internal sealed class RecordingSession
     {
         try
         {
-            _tracks.Add(new AudioTrack(make(), System.IO.Path.Combine(_work, name)));
+            var track = new AudioTrack(make(), System.IO.Path.Combine(_work, name));
+            _tracks.Add(track);
+            _trackProblems[track] = problem;
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
+            Log.Info($"No {name}: {ex.Message}");
             _warning = problem;
         }
     }
+
+    /// <summary>
+    /// The PC going to sleep ends the recording where it is: the clock would count the hours asleep, and the video
+    /// would wait behind a still picture that long.
+    /// </summary>
+    private void OnPower(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.Suspend || !Recording || _suspended)
+            return;
+        _suspendedAt = _clock.Elapsed;
+        _suspended = true;
+        _warning = L.F("The recording ended at {0}, when the PC went to sleep.", Format(_suspendedAt.Value));
+        Application.Current?.Dispatcher.BeginInvoke(Stop);
+    }
+
+    private static string Format(TimeSpan time) => time.ToString(time.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Windows is ending the session and gives a second or two: the sound files are closed and FFmpeg's input ended, so
+    /// that what was recorded plays and is saved the next time DropWheel starts.
+    /// </summary>
+    private void Rescue()
+    {
+        _stopping = true;
+        StopTracks(_suspendedAt ?? _clock.Elapsed);
+        try { _ffmpeg?.StandardInput.Close(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+        _grabber?.Join(1000);
+        try { _ffmpeg?.WaitForExit(1000); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>Stops every sound track, whatever one of them throws, so none stays listening.</summary>
+    private void StopTracks(TimeSpan length)
+    {
+        foreach (var track in _tracks)
+        {
+            try
+            {
+                track.Stop(length);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Stopping {track.Path}");
+            }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
+
+    private const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1, ES_DISPLAY_REQUIRED = 0x2;
 
     /// <summary>
     /// Frames at a steady rate; when the PC falls behind, the last frame is sent again so the video keeps time with the
     /// sound. They go to FFmpeg through a pipe of their own, which holds them while FFmpeg starts its encoder.
     /// </summary>
     private void Grab()
+    {
+        // Neither the PC nor its screen goes to sleep while it is being recorded; this thread holds the wish until it ends.
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+        try
+        {
+            GrabFrames();
+        }
+        finally
+        {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
+    }
+
+    private void GrabFrames()
     {
         // Polished recordings draw a smoother pointer of their own later, so the real one stays out.
         using var grabber = new FrameGrabber(_area, drawCursor: !_polish);
@@ -352,7 +676,7 @@ internal sealed class RecordingSession
             grabber.Grab(into);
             return true;
         };
-        FramePace.Run(_clock, _fps, () => _stopping || pipe.Broken,
+        FramePace.Run(_clock, _fps, () => _stopping || _suspended || pipe.Broken,
             take: _ =>
             {
                 pipe.Send(grab);
@@ -364,28 +688,74 @@ internal sealed class RecordingSession
                 pipe.Again();
                 _cursor.Add(grabber.Cursor);
             });
+        // FFmpeg went away in the middle (its encoder failed, the disk filled): the recording ends now, and says so.
+        if (pipe.Broken && !_stopping && !_cancelled)
+        {
+            _broke = true;
+            Application.Current?.Dispatcher.BeginInvoke(Stop);
+        }
         // Saved, every frame goes into FFmpeg first; thrown away, the rest are let go.
-        if (!_cancelled)
-            pipe.Finish(TimeSpan.FromSeconds(30));
+        if (!_cancelled && !pipe.Finish(TimeSpan.FromSeconds(30)))
+            _broke = true;
     }
 
-    public async void Stop()
+    public void Stop() => _ = StopAsync();
+
+    /// <summary>Ends the recording and saves it; the same task for every call once saving has begun.</summary>
+    public Task StopAsync()
     {
-        if (!Recording || _stopping)
-            return;
+        if (_saving is not null)
+            return _saving;
+        if (!Recording || _stopping && !_suspended)
+            return Task.CompletedTask;
+        _saving = SaveAsync();
+        return _saving;
+    }
+
+    private async Task SaveAsync()
+    {
         _stopping = true;
         Recording = false;
-        _bar.Saving();
-        var elapsed = _clock.Elapsed;
-        _clock.Stop();
-        foreach (var track in _tracks)
-            track.Stop(elapsed);
-        _studio?.Stop();
+        try
+        {
+            _bar.Saving();
+            var elapsed = _suspendedAt ?? _clock.Elapsed;
+            _clock.Stop();
+            await SaveAsync(elapsed);
+        }
+        catch (Exception ex)
+        {
+            // Whatever went wrong, the session ends, and what was recorded stays where it is to be saved later.
+            Log.Error(ex, "Saving a recording");
+            Close();
+            Keep(L.T("Something went wrong. The activity log has the details."));
+        }
+        finally
+        {
+            SystemEvents.PowerModeChanged -= OnPower;
+            _running?.Dispose();
+            _running = null;
+        }
+    }
+
+    private async Task SaveAsync(TimeSpan elapsed)
+    {
+        StopTracks(elapsed);
+        try { _studio?.Stop(); } catch (Exception ex) { Log.Error(ex, "Stopping the studio's capture"); }
         // Frames still waiting for FFmpeg (a recording stopped while its encoder was starting) go in first.
         await Task.Run(() => _grabber?.Join(TimeSpan.FromSeconds(35)));
-        try { _ffmpeg?.StandardInput.Close(); } catch (IOException) { }
+        try { _ffmpeg?.StandardInput.Close(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
         if (_ffmpeg is not null)
+        {
             await _ffmpeg.WaitForExitAsync();
+            if (_ffmpeg.ExitCode != 0)
+                _broke = true;
+        }
+        if (_broke)
+        {
+            Log.Info($"A recording's video broke off: {_ffmpegSaid}");
+            _warning = L.F("The video stopped at {0}: it couldn't be written any further.", Format(TimeSpan.FromSeconds(_cursor.Count / (double)_fps)));
+        }
         if (_cameraTrack is not null)
             await _cameraTrack.StopAsync();
         if (_showedClicks && InputVisualizer.IsOn)
@@ -397,9 +767,10 @@ internal sealed class RecordingSession
             Fail(L.T("The video couldn't be made."));
             return;
         }
-        Directory.CreateDirectory(ScreenRecorder.Folder);
+        foreach (var track in _tracks.Where(t => t.Failed))
+            _warning ??= _trackProblems[track];
         var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
-        var output = Petal.Core.Jobs.OutputNaming.Unique(ScreenRecorder.Folder, $"Recording {stamp}", "mp4");
+        var name = $"Recording {stamp}";
         var sounds = _tracks.Where(t => t.HasSound).Select(t => t.Path).ToList();
         CameraOverlay? webcam = null;
         if (_cameraTrack is { HasPictures: true } && File.Exists(_cameraTrack.Path) && new FileInfo(_cameraTrack.Path).Length > 0)
@@ -426,41 +797,78 @@ internal sealed class RecordingSession
         }
         // Polished or with the camera: the plain recording goes beside the work files first, and the finished one is drawn from it.
         bool render = _polish || webcam is not null;
-        var plain = render ? System.IO.Path.Combine(_work, "plain.mp4") : output;
-        bool ok = await Mux(video, sounds, plain);
-        if (!ok && sounds.Count > 0)
-            ok = await Mux(video, [], plain);
-        Close();
-        if (ok && render)
+        bool soundLost = false;
+        string? output;
+        if (!render)
         {
-            var polishing = _polish
-                ? Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Polishing the recording…"), L.T("Zooming in on the clicks and smoothing the pointer"))
-                : Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Adding the camera…"), L.T("Putting the camera's bubble into the recording"));
+            output = await ScreenRecorder.IntoFolderAsync(name, o => ScreenRecorder.MuxAsync(video, sounds, o, () => soundLost = true));
+            Close();
+        }
+        else
+        {
+            var plain = await ScreenRecorder.MuxAsync(video, sounds, System.IO.Path.Combine(_work, "plain.mp4"), () => soundLost = true);
+            Close();
+            output = plain is null ? null : await RenderAsync(plain, name, webcam);
+        }
+        if (soundLost)
+        {
+            // Its sound is kept beside it, as recorded.
+            _warning = L.T("The sound couldn't be added to the video; it is saved beside it.");
+            if (output is not null)
+                foreach (var sound in sounds)
+                    await ScreenRecorder.CopyAsync(sound, System.IO.Path.ChangeExtension(output, null) + " " + System.IO.Path.GetFileName(sound));
+        }
+        if (output is null)
+        {
+            Keep(L.T("The video couldn't be made."));
+            return;
+        }
+        Cleanup();
+        var middle = new ScreenPoint(_area.Left + _area.Width / 2, _area.Top + _area.Height / 2);
+        // Where the video is, with buttons to show it in its folder or play it.
+        Hud.HudCard.ShowSaved("Recording saved", output, _warning);
+        _openFiles?.Invoke(output, middle);
+    }
+
+    /// <summary>The plain recording polished or with the camera's bubble, kept as it was when that can't be done; where it went.</summary>
+    private async Task<string?> RenderAsync(string plain, string name, CameraOverlay? webcam)
+    {
+        var polishing = _polish
+            ? Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Polishing the recording…"), L.T("Zooming in on the clicks and smoothing the pointer"))
+            : Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Adding the camera…"), L.T("Putting the camera's bubble into the recording"));
+        try
+        {
             polishing.SetProgress(0);
             List<Petal.Core.Imaging.ClickSample> clicks;
             lock (_clicks)
                 clicks = [.. _clicks];
             var progress = new Progress<double>(p => polishing.SetProgress(p));
             var options = _polish ? PolishOptions.FromSettings() : PolishOptions.Plain;
-            bool polished = await RecordingPolish.RenderAsync(plain, output, _area.Width, _area.Height, _fps, _cursor, clicks, options, progress, CancellationToken.None, webcam);
+            // Drawn beside the work files and moved when whole, so nothing half made is left where recordings are kept.
+            var drawn = System.IO.Path.Combine(_work, "finished.mp4");
+            bool polished = await RecordingPolish.RenderAsync(plain, drawn, _area.Width, _area.Height, _fps, _cursor, clicks, options, progress, CancellationToken.None, webcam);
             if (!polished)
-            {
-                // The plain recording is better than none.
-                try { File.Copy(plain, output, overwrite: true); } catch (IOException) { ok = false; }
                 _warning ??= _polish ? L.T("The recording couldn't be polished; it is saved as it was.") : L.T("The camera couldn't be added; the recording is saved without it.");
-            }
+            var from = polished ? drawn : plain;
+            return await ScreenRecorder.IntoFolderAsync(name, async o => await ScreenRecorder.CopyAsync(from, o) ? o : null);
+        }
+        finally
+        {
             polishing.Close();
         }
-        Cleanup();
-        if (!ok)
-        {
-            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Recording not saved"), L.T("The video couldn't be made."));
-            return;
-        }
-        var middle = new ScreenPoint(_area.Left + _area.Width / 2, _area.Top + _area.Height / 2);
-        // Where the video is, with buttons to show it in its folder or play it.
-        Hud.HudCard.ShowSaved("Recording saved", output, _warning);
-        _openFiles?.Invoke(output, middle);
+    }
+
+    /// <summary>
+    /// Saving failed: what was recorded stays in its folder, which the card opens, and is offered again the next time
+    /// DropWheel starts.
+    /// </summary>
+    private void Keep(string why)
+    {
+        Cleanup(keep: true);
+        var folder = _work;
+        Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Recording not saved"),
+            why + " " + L.T("What was recorded is kept; click to see it."),
+            () => { try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { } });
     }
 
     /// <summary>
@@ -474,7 +882,7 @@ internal sealed class RecordingSession
         try
         {
             var screen = System.IO.Path.Combine(folder, "screen.mp4");
-            if (!await Mux(video, sounds, screen) && !await Mux(video, [], screen))
+            if (await ScreenRecorder.MuxAsync(video, sounds, screen) is null)
                 return false;
             var project = new Petal.Core.Recording.StudioProject
             {
@@ -548,51 +956,18 @@ internal sealed class RecordingSession
         }
     }
 
-    /// <summary>The video with its sound (both mixed when there are two) into an MP4 that plays everywhere.</summary>
-    private static async Task<bool> Mux(string video, List<string> sounds, string output)
-    {
-        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-i", video };
-        foreach (var s in sounds)
-            args.AddRange(["-i", s]);
-        if (sounds.Count == 2)
-            args.AddRange(["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=0[a]", "-map", "0:v", "-map", "[a]"]);
-        else if (sounds.Count == 1)
-            args.AddRange(["-map", "0:v", "-map", "1:a"]);
-        args.AddRange(["-c:v", "copy"]);
-        if (sounds.Count > 0)
-            args.AddRange([.. Petal.Engines.Media.MediaEncoders.Aac(160), "-shortest"]);
-        args.AddRange(["-movflags", "+faststart", "-y", output]);
-        var start = new ProcessStartInfo(ToolLocator.Ffmpeg!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-        foreach (var a in args)
-            start.ArgumentList.Add(a);
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null)
-                return false;
-            var errors = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            await errors;
-            if (process.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 0)
-                return true;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-        }
-        try { File.Delete(output); } catch (IOException) { }
-        return false;
-    }
-
     public void Cancel()
     {
         _cancelled = true;
         _stopping = true;
         Recording = false;
-        foreach (var track in _tracks)
-            track.Stop(_clock.Elapsed);
+        SystemEvents.PowerModeChanged -= OnPower;
+        _running?.Dispose();
+        _running = null;
+        StopTracks(_clock.Elapsed);
         _grabber?.Join(2000);
         _cameraTrack?.Kill();
-        _studio?.Stop();
+        try { _studio?.Stop(); } catch (Exception ex) { Log.Error(ex, "Stopping the studio's capture"); }
         try
         {
             _ffmpeg?.StandardInput.Close();
@@ -634,12 +1009,35 @@ internal sealed class RecordingSession
         Ended = null;
     }
 
-    private void Cleanup()
+    /// <summary>Lets go of the files; deletes them unless <paramref name="keep"/>, when they wait to be saved later.</summary>
+    private void Cleanup(bool keep = false)
     {
         foreach (var track in _tracks)
-            track.Dispose();
+        {
+            try
+            {
+                track.Dispose();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException)
+            {
+                Log.Info($"Closing {track.Path}: {ex.Message}");
+            }
+        }
         _ffmpeg?.Dispose();
         _cameraTrack?.Dispose();
+        _inUse?.Dispose();
+        _inUse = null;
+        if (keep)
+            return;
+        // Not to be saved again, should the folder outlast the attempts below.
+        try
+        {
+            if (Directory.Exists(_work))
+                File.WriteAllBytes(System.IO.Path.Combine(_work, ScreenRecorder.Finished), []);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
         // FFmpeg may still hold the files for a moment.
         _ = Task.Run(async () =>
         {
@@ -730,13 +1128,20 @@ internal sealed class AudioTrack : IDisposable
     private WaveFileWriter? _writer;
     private long _bytes;
     private bool _heard;
+    private volatile bool _stopped;
 
-    public AudioTrack(IWaveIn input, string path)
+    public AudioTrack(IWaveIn input, string path) : this(input, path, new WaveFileWriterOptions { EnableRf64 = true })
+    {
+    }
+
+    /// <param name="options">How the WAV is written; past 4 GB (three hours of a PC's sound) it must become RF64.</param>
+    internal AudioTrack(IWaveIn input, string path, WaveFileWriterOptions options)
     {
         _input = input;
         Path = path;
-        _writer = new WaveFileWriter(path, input.WaveFormat);
+        _writer = new WaveFileWriter(path, input.WaveFormat, options);
         input.DataAvailable += OnData;
+        input.RecordingStopped += OnStopped;
     }
 
     public string Path { get; }
@@ -744,21 +1149,35 @@ internal sealed class AudioTrack : IDisposable
     /// <summary>Something was written (an empty file would break the mix).</summary>
     public bool HasSound => _heard && File.Exists(Path);
 
-    public void Start()
+    /// <summary>Some of the sound is missing: it couldn't be started, the device went away, or the file couldn't be written.</summary>
+    public bool Failed { get; private set; }
+
+    /// <summary>Starts listening; false when the device refuses (Windows' privacy settings, another app holding it).</summary>
+    public bool Start()
     {
         _clock.Start();
         try
         {
             _input.StartRecording();
+            return true;
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException)
         {
+            Log.Info($"No sound for {Path}: {ex.Message}");
+            Failed = true;
             lock (_lock)
-            {
-                _writer?.Dispose();
-                _writer = null;
-            }
+                Close();
+            return false;
         }
+    }
+
+    /// <summary>The device stopped by itself (a headset unplugged): what came before is kept, and the rest is silence.</summary>
+    private void OnStopped(object? sender, StoppedEventArgs e)
+    {
+        if (_stopped)
+            return;
+        Failed = true;
+        Log.Info($"The sound for {Path} stopped: {e.Exception?.Message}");
     }
 
     private void OnData(object? sender, WaveInEventArgs e)
@@ -767,12 +1186,37 @@ internal sealed class AudioTrack : IDisposable
         {
             if (_writer is null)
                 return;
-            var format = _writer.WaveFormat;
-            PadTo(_clock.Elapsed - TimeSpan.FromSeconds((double)e.BytesRecorded / format.AverageBytesPerSecond));
-            _writer.Write(e.Buffer, 0, e.BytesRecorded);
-            _bytes += e.BytesRecorded;
-            _heard = true;
+            try
+            {
+                var format = _writer.WaveFormat;
+                PadTo(_clock.Elapsed - TimeSpan.FromSeconds((double)e.BytesRecorded / format.AverageBytesPerSecond));
+                _writer.Write(e.Buffer, 0, e.BytesRecorded);
+                _bytes += e.BytesRecorded;
+                _heard = true;
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                // The disk is full or the file too large: what was written stays, and nothing more is.
+                Log.Info($"Writing {Path}: {ex.Message}");
+                Failed = true;
+                Close();
+            }
         }
+    }
+
+    /// <summary>Finishes the file as far as it goes; a file that can't be finished is read to its end all the same.</summary>
+    private void Close()
+    {
+        try
+        {
+            _writer?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Log.Info($"Closing {Path}: {ex.Message}");
+            Failed = true;
+        }
+        _writer = null;
     }
 
     /// <summary>Silence up to a moment, when the sound so far falls short of it by more than a little.</summary>
@@ -795,27 +1239,33 @@ internal sealed class AudioTrack : IDisposable
         _heard = true;
     }
 
-    /// <summary>Stops listening and makes the sound as long as the video.</summary>
+    /// <summary>Stops listening and makes the sound as long as the video. Never throws: what was written is kept.</summary>
     public void Stop(TimeSpan length)
     {
+        _stopped = true;
         try { _input.StopRecording(); } catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
         lock (_lock)
         {
             if (_writer is null)
                 return;
-            PadTo(length);
-            _writer.Dispose();
-            _writer = null;
+            try
+            {
+                PadTo(length);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                Log.Info($"Writing {Path}: {ex.Message}");
+                Failed = true;
+            }
+            Close();
         }
     }
 
     public void Dispose()
     {
+        _stopped = true;
         lock (_lock)
-        {
-            _writer?.Dispose();
-            _writer = null;
-        }
+            Close();
         _input.Dispose();
     }
 }
