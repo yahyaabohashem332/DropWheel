@@ -24,7 +24,7 @@ public sealed class DescribePictureWindow : ToolWindow
     private readonly string _file;
     private readonly Segmented<bool> _length;
     private readonly ModelPanel _model = new(PictureDescriber.Models);
-    private readonly ModelPanel _translation = new(Petal.Recipes.Translation.Translator.ModelsFor("en", Words.Translation.Into(""))) { Wanted = L.Code != "en" };
+    private readonly ModelPanel _translation = new(Petal.Recipes.Translation.Translator.ModelsFor("en", Words.Translation.Into(""))) { Wanted = false };
     private readonly TextBox _text = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBlock _status;
     private readonly Button _keep;
@@ -119,6 +119,7 @@ public sealed class DescribePictureWindow : ToolWindow
                 var missing = Words.Translation.Missing(english);
                 if (missing.Count > 0)
                 {
+                    _translation.Wanted = true;
                     _translation.PointAt(missing);
                     _status.Text = L.T("The description is in English. Download the model to have it in your language.");
                 }

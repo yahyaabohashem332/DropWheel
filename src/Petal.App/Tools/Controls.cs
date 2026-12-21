@@ -131,6 +131,47 @@ internal sealed class SegmentPanel : Panel
     }
 }
 
+/// <summary>The words under a slider's stops, each centred under where the thumb stands at its stop.</summary>
+public sealed class StopLabels : Panel
+{
+    /// <summary>Half the slider's thumb: the first and last stops are this far in from its ends.</summary>
+    private const double End = 9;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        double width = 0, height = 0;
+        foreach (UIElement child in InternalChildren)
+        {
+            child.Measure(new Size(double.PositiveInfinity, available.Height));
+            width += child.DesiredSize.Width;
+            height = Math.Max(height, child.DesiredSize.Height);
+        }
+        return new Size(double.IsInfinity(available.Width) ? width : available.Width, height);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        int last = InternalChildren.Count - 1;
+        for (int i = 0; i <= last; i++)
+        {
+            var size = InternalChildren[i].DesiredSize;
+            double middle = last == 0 ? final.Width / 2 : End + (final.Width - 2 * End) * i / last;
+            double left = Math.Max(0, Math.Min(middle - size.Width / 2, final.Width - size.Width));
+            InternalChildren[i].Arrange(new Rect(new Point(left, 0), size));
+        }
+        return final;
+    }
+}
+
+/// <summary>A border that cuts what is in it to its rounded corners; Border's own ClipToBounds cuts to the square.</summary>
+public sealed class RoundedFrame : Border
+{
+    public RoundedFrame() => ClipToBounds = true;
+
+    protected override System.Windows.Media.Geometry GetLayoutClip(Size layoutSlotSize) =>
+        new System.Windows.Media.RectangleGeometry(new Rect(RenderSize), CornerRadius.TopLeft, CornerRadius.TopLeft);
+}
+
 /// <summary>Slider with a live, formatted value to its right.</summary>
 public sealed class LabeledSlider : Grid
 {
@@ -177,6 +218,12 @@ public sealed class LabeledSlider : Grid
         var initial = value;
         _slider.MouseDoubleClick += (_, _) => _slider.Value = initial;
     }
+
+    /// <summary>
+    /// The slider itself runs left to right whatever the interface's direction (left means left on a picture), while
+    /// its value stays where the other rows have theirs.
+    /// </summary>
+    public void RunLeftToRight() => _slider.FlowDirection = FlowDirection.LeftToRight;
 
     public double Value
     {

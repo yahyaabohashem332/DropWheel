@@ -63,11 +63,42 @@ public static class ExifToolMetadata
     /// <summary>Writes the edits into a copy at <paramref name="outputPath"/>.</summary>
     public static async Task SaveEditsAsync(string path, string outputPath, IReadOnlyList<MetadataEdit> edits, CancellationToken cancellationToken = default)
     {
-        var args = new List<string> { "-m", "-o", outputPath };
+        // Values are written as the window shows them: numbers as numbers (-n), as they were read. The argument file holds
+        // one argument a line, so line breaks in a value travel as C escapes (-ec).
+        var args = new List<string> { "-m", "-n", "-ec" };
         foreach (var edit in edits)
-            args.Add(edit.Value is null ? $"-{edit.Group}:{Compact(edit.Name)}=" : $"-{edit.Group}:{Compact(edit.Name)}={edit.Value}");
-        args.Add(path);
-        await RunAsync(args, cancellationToken);
+            args.Add(edit.Value is null ? $"-{edit.Group}:{Compact(edit.Name)}=" : $"-{edit.Group}:{Compact(edit.Name)}={Escaped(edit.Value)}");
+        await WriteCopyAsync(args, path, outputPath, cancellationToken, editing: true);
+    }
+
+    private static string Escaped(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\r\n", "\\n", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal).Replace("\r", "\\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Runs ExifTool to write a copy, and makes sure the copy is there. ExifTool reads %d, %f, %e and %c in an output name,
+    /// so it writes to a plain name in the output's folder, which is then given the real one. An edit ExifTool refused
+    /// (a value it couldn't take) leaves the copy unchanged, which it says only by a warning and "copied", not "created".
+    /// </summary>
+    private static async Task WriteCopyAsync(List<string> args, string path, string outputPath, CancellationToken cancellationToken, bool editing = false)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
+        var plain = $"petal-{Guid.NewGuid():N}{Path.GetExtension(outputPath)}";
+        var temp = Path.Combine(folder, plain);
+        try
+        {
+            var result = await RunAsync([.. args, "-o", plain, Path.GetFullPath(path)], folder, cancellationToken);
+
+            bool refused = editing && result.StandardOutput.Contains("files copied", StringComparison.OrdinalIgnoreCase)
+                && result.StandardError.Contains("Warning", StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(temp) || refused)
+                throw new ExternalToolException("ExifTool", result);
+            File.Move(temp, outputPath);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>
@@ -76,7 +107,7 @@ public static class ExifToolMetadata
     /// </summary>
     public static async Task RemoveAllAsync(string path, string outputPath, CancellationToken cancellationToken = default)
     {
-        await RunAsync(["-m", "-all=", "-tagsfromfile", "@", "-ICC_Profile", "-ColorSpaceTags", "-Orientation", "-o", outputPath, path], cancellationToken);
+        await WriteCopyAsync(["-m", "-all=", "-tagsfromfile", "@", "-ICC_Profile", "-ColorSpaceTags", "-Orientation"], path, outputPath, cancellationToken);
     }
 
     /// <summary>A short summary for the window header: camera, date taken, location.</summary>
@@ -99,7 +130,10 @@ public static class ExifToolMetadata
         return result;
     }
 
-    private static async Task<string> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
+    private static async Task<string> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken) =>
+        (await RunAsync(args, null, cancellationToken)).StandardOutput;
+
+    private static async Task<ProcessResult> RunAsync(IReadOnlyList<string> args, string? folder, CancellationToken cancellationToken)
     {
         var exe = ToolLocator.ExifTool ?? throw new InvalidOperationException("ExifTool isn't installed.");
         // Pass arguments through a UTF-8 file so non-English file names survive.
@@ -107,11 +141,11 @@ public static class ExifToolMetadata
         await File.WriteAllLinesAsync(argFile, args, new UTF8Encoding(false), cancellationToken);
         try
         {
-            var result = await ProcessRunner.RunAsync(exe, ["-charset", "filename=utf8", "-charset", "utf8", "-@", argFile], cancellationToken: cancellationToken);
+            var result = await ProcessRunner.RunAsync(exe, ["-charset", "filename=utf8", "-charset", "utf8", "-@", argFile], workingDirectory: folder, cancellationToken: cancellationToken);
             // Exit code 1 with "files weren't updated" is fine for no-op edits; real errors mention "Error:".
             if (!result.Succeeded && result.StandardError.Contains("Error", StringComparison.OrdinalIgnoreCase))
                 throw new ExternalToolException("ExifTool", result);
-            return result.StandardOutput;
+            return result;
         }
         finally
         {

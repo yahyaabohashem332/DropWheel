@@ -345,7 +345,7 @@ public sealed class SignPdfWindow : ToolWindow
 
         _ink.DefaultDrawingAttributes = new DrawingAttributes { Color = Ink, Width = 2.6, Height = 2.6, FitToCurve = true };
         _ink.StrokeCollected += (_, _) => Sync();
-        var inkFrame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = _ink, ClipToBounds = true };
+        var inkFrame = new RoundedFrame { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = new RoundedFrame { CornerRadius = new CornerRadius(7), Child = _ink } };
         inkFrame.SetResourceReference(Border.BorderBrushProperty, "Petal.ControlBorder");
         // Below the pad, not on it: the pad stays white in the dark theme.
         var clear = new Button { Content = L.T("Clear"), Style = (Style)FindResource("Petal.SubtleButton"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, -8, 0) };

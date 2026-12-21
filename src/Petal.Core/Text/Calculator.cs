@@ -41,8 +41,8 @@ public static partial class Calculator
         (["gal", "gallon", "gallons", "غالون", "جالون"], new("gal", "volume", 3.785411784)),
         (["cup", "cups", "كوب"], new("cup", "volume", 0.2365882365)),
         (["floz", "fl oz", "fluid ounce", "fluid ounces"], new("fl oz", "volume", 0.0295735295625)),
-        (["m2", "m²", "sq m", "square metre", "square meter", "متر مربع"], new("m²", "area", 1)),
-        (["km2", "km²", "sq km", "square kilometre", "square kilometer", "كيلومتر مربع"], new("km²", "area", 1e6)),
+        (["m2", "m²", "sq m", "square metre", "square meter", "square metres", "square meters", "متر مربع"], new("m²", "area", 1)),
+        (["km2", "km²", "sq km", "square kilometre", "square kilometer", "square kilometres", "square kilometers", "كيلومتر مربع"], new("km²", "area", 1e6)),
         (["ha", "hectare", "hectares", "هكتار"], new("ha", "area", 1e4)),
         (["acre", "acres", "أكر"], new("acre", "area", 4046.8564224)),
         // The feddan of Egypt and Sudan: 4,200.83 m², a little more than an acre.
@@ -67,7 +67,7 @@ public static partial class Calculator
         (["day", "days", "يوم", "أيام"], new("day", "time", 86400)),
         (["week", "weeks", "أسبوع", "أسابيع"], new("week", "time", 604800)),
         (["c", "°c", "celsius", "مئوية", "سيليزية", "درجة مئوية"], new("°C", "temperature", 1, 273.15)),
-        (["f", "°f", "fahrenheit", "فهرنهايت"], new("°F", "temperature", 5.0 / 9, 459.67)),
+        (["f", "°f", "fahrenheit", "فهرنهايت", "درجة فهرنهايت"], new("°F", "temperature", 5.0 / 9, 459.67)),
         (["k", "kelvin", "كلفن"], new("K", "temperature", 1)),
     ];
 
@@ -118,8 +118,7 @@ public static partial class Calculator
         foreach (char c in input.Trim())
             sb.Append(c switch
             {
-                >= '٠' and <= '٩' => (char)('0' + c - '٠'),
-                >= '۰' and <= '۹' => (char)('0' + c - '۰'),
+                _ when char.IsDigit(c) => (char)('0' + (int)char.GetNumericValue(c)),
                 '٫' => '.',
                 '٬' or '،' => ',',
                 '×' or '✕' => '*',
@@ -128,15 +127,39 @@ public static partial class Calculator
                 _ => c,
             });
         var text = sb.ToString().TrimEnd('=', ' ');
-        // "12,500.75": thousands commas between digits go; a lone comma is a decimal point ("3,5").
-        if (text.Contains('.'))
-            text = text.Replace(",", "");
-        else if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\d,\d{3}(?!\d)"))
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\d),(?=\d{3}(?!\d))", "");
-        else
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\d),(?=\d)", ".");
-        return text;
+        return MarkedNumber().Replace(text, m => Plain(m.Value));
     }
+
+    /// <summary>
+    /// One number with only its decimal point left: "12,500.75" and "12.500,75", where the last mark is the decimal one,
+    /// "12,500" and "1,50,000" in thousands and lakhs, "3,5" and "0,125" with a decimal comma. One whose marks make no
+    /// sense stays as it is, and so isn't read.
+    /// </summary>
+    private static string Plain(string number)
+    {
+        int comma = number.LastIndexOf(','), dot = number.LastIndexOf('.');
+        if (comma >= 0 && dot >= 0)
+        {
+            int last = Math.Max(comma, dot);
+            string whole = number[..last], part = number[(last + 1)..];
+            return Grouped().IsMatch(whole) && !whole.Contains(number[last]) ? whole.Replace(",", "").Replace(".", "") + "." + part : number;
+        }
+        // One dot is always the decimal point; a comma before three digits parts the thousands, unless nothing is before it.
+        if (dot >= 0)
+            return Thousands().IsMatch(number) ? number.Replace(".", "") : number;
+        if (Grouped().IsMatch(number) && number[0] != '0')
+            return number.Replace(",", "");
+        return number.IndexOf(',') == comma ? number.Replace(',', '.') : number;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[0-9]+(?:[.,][0-9]+)+")]
+    private static partial System.Text.RegularExpressions.Regex MarkedNumber();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[0-9]{1,3}(?:[.,][0-9]{2,3})*[.,][0-9]{3}$")]
+    private static partial System.Text.RegularExpressions.Regex Grouped();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[0-9]{1,3}(?:\.[0-9]{3}){2,}$")]
+    private static partial System.Text.RegularExpressions.Regex Thousands();
 
     /// <summary>"5 km in mi": an amount (itself a sum), its unit, a joining word and the unit wanted.</summary>
     private static Calculation? Conversion(string text)
@@ -166,10 +189,10 @@ public static partial class Calculator
             if (!left.EndsWith(name, StringComparison.OrdinalIgnoreCase))
                 continue;
             var number = left[..^name.Length].Trim();
+            if (number.EndsWith('°'))
+                number = number[..^1].TrimEnd();
             if (number.Length == 0 || !(char.IsDigit(number[^1]) || number[^1] is ')' or '.'))
                 continue;
-            if (number.EndsWith('°'))
-                number = number[..^1];
             try
             {
                 return (new Parser(number).ParseAll(), ByName[name]);
@@ -239,16 +262,21 @@ public static partial class Calculator
             while (true)
             {
                 Skip();
-                if (Take('*')) { v *= Power(out _); percent = false; }
-                else if (Take('/')) { v /= Power(out _); percent = false; }
-                else if (Word("of") || Word("من"))
-                {
-                    double of = Power(out _);
-                    v = percent ? v * of / 100 : v * of;
-                    percent = false;
-                }
+                if (Take('*')) v = Fraction(v, percent) * Factor();
+                else if (Take('/')) v = Fraction(v, percent) / Factor();
+                else if (Word("of") || Word("من")) v = percent ? v * Factor() / 100 : v * Factor();
                 else return v;
+                percent = false;
             }
+        }
+
+        /// <summary>A percentage that is multiplied, divided, raised or given to a function is its fraction: 250*20% is 50.</summary>
+        private static double Fraction(double value, bool percent) => percent ? value / 100 : value;
+
+        private double Factor()
+        {
+            double v = Power(out bool percent);
+            return Fraction(v, percent);
         }
 
         private double Power(out bool percent)
@@ -257,7 +285,7 @@ public static partial class Calculator
             Skip();
             if (Take('^'))
             {
-                v = Math.Pow(v, Power(out _));
+                v = Math.Pow(Fraction(v, percent), Factor());
                 percent = false;
             }
             return v;
@@ -327,7 +355,7 @@ public static partial class Calculator
             };
             if (f is null)
                 throw new FormatException();
-            return f(Power(out _));
+            return f(Factor());
         }
 
         private char Peek => _i < text.Length ? text[_i] : '\0';

@@ -562,18 +562,13 @@ public sealed class StudyFileWindow : ToolWindow
         var keep = new Button { Content = L.T("Save"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(12, 3, 12, 4), Style = (Style)Application.Current.FindResource("Petal.PrimaryButton") };
         var cancel = new Button { Content = L.T("Cancel"), Margin = new Thickness(6, 0, 0, 0), Style = (Style)Application.Current.FindResource("Petal.SubtleButton") };
         keep.Click += (_, _) => KeepTemplate();
-        cancel.Click += (_, _) => _naming.Visibility = Visibility.Collapsed;
+        cancel.Click += (_, _) => StopNaming();
         _name.KeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Enter)
             {
                 e.Handled = true;
                 KeepTemplate();
-            }
-            else if (e.Key == System.Windows.Input.Key.Escape)
-            {
-                e.Handled = true;
-                _naming.Visibility = Visibility.Collapsed;
             }
         };
         var label = Text("Template name", "Petal.Caption");
@@ -589,8 +584,22 @@ public sealed class StudyFileWindow : ToolWindow
         return _naming;
     }
 
+    /// <summary>Esc lets go of a name being written, and closes the window (with the request in it) only when pressed again.</summary>
+    protected override bool OnEscape() => StopNaming();
+
+    /// <summary>Puts the naming row away without keeping anything; false when it wasn't there.</summary>
+    internal bool StopNaming()
+    {
+        if (_naming.Visibility != Visibility.Visible)
+            return false;
+        _naming.Visibility = Visibility.Collapsed;
+        _renaming = null;
+        _request.Focus();
+        return true;
+    }
+
     /// <summary>Asks for a name: for the request as it is now, or a new name for a template kept.</summary>
-    private void StartNaming(StudyTemplate? renaming)
+    internal void StartNaming(StudyTemplate? renaming)
     {
         _renaming = renaming;
         _name.Text = renaming?.Name ?? StudyTemplates.NameFor(_request.Text.Trim());
@@ -878,11 +887,11 @@ public sealed class StudyFileWindow : ToolWindow
     {
         if (_reading is null)
             return;
-        var unchosen = _boxes.Where(b => b.Value.IsChecked != true).Select(b => _plan?.Parts.FirstOrDefault(p => p.Number == b.Key)?.Title).Where(t => t is not null).ToHashSet();
+        var (before, chosen) = (_plan, Chosen);
         _plan = StudyFile.Plan(_reading, CloudAi.CanWrite);
         _partsNote.Text = _plan.Structured ? L.T("The file's own chapters and sections. Untick what you don't need; contents, an index, summaries and review questions start unticked.")
             : L.T("No chapters were found in this file, so it is explained a few pages at a time.");
-        Fill(unchosen!);
+        Fill(Ticked(_plan, before, chosen));
         // The file's language is known now: a suggestion to write in it is no help.
         FillSuggestions();
         if (_intoFromRequest && _asked == _plan.Language)
@@ -890,8 +899,23 @@ public sealed class StudyFileWindow : ToolWindow
         ShowUnderstood();
     }
 
+    /// <summary>
+    /// The parts of <paramref name="plan"/> to tick: those worth explaining at first; after a plan of the same file for
+    /// another writer, those that were chosen in it. A file's own chapters and sections are the same for every writer, so
+    /// each keeps its tick; a file cut a few pages at a time is cut anew, and a part is ticked when it has pages that were chosen.
+    /// </summary>
+    internal static HashSet<int> Ticked(StudyPlan plan, StudyPlan? before, IReadOnlySet<int> chosen)
+    {
+        if (before is null)
+            return plan.Parts.Where(p => p.Suggested).Select(p => p.Number).ToHashSet();
+        if (plan.Structured && before.Structured)
+            return plan.Parts.Where(p => chosen.Contains(p.Number)).Select(p => p.Number).ToHashSet();
+        var kept = before.Parts.Where(p => chosen.Contains(p.Number)).ToList();
+        return plan.Parts.Where(p => kept.Any(k => k.First.Number <= p.Last.Number && p.First.Number <= k.Last.Number)).Select(p => p.Number).ToHashSet();
+    }
+
     /// <summary>The parts as boxes to tick: a chapter's heading ticks all of its parts.</summary>
-    private void Fill(HashSet<string?> unchosen)
+    private void Fill(HashSet<int> ticked)
     {
         _list.Children.Clear();
         _boxes.Clear();
@@ -922,7 +946,7 @@ public sealed class StudyFileWindow : ToolWindow
             var box = new CheckBox
             {
                 Content = Label(title, part.Title.Length > 0 ? Place(L.Code, part.First, part.Last) : ""),
-                IsChecked = part.Suggested && !unchosen.Contains(part.Title.Length > 0 ? part.Title : null),
+                IsChecked = ticked.Contains(part.Number),
                 Margin = new Thickness(part.Chapter.Length > 0 ? 22 : 0, 2, 0, 2),
             };
             box.Click += (_, _) =>
@@ -1136,11 +1160,12 @@ public sealed class StudyFileWindow : ToolWindow
 
     private void Save(StudyBook book, string into)
     {
-        var output = StudyFileFor(_file, _tool);
         var words = Words(into);
         Close();
         _ = _jobs.RunAsync("Saving", "Study file saved", [new WorkItem(_file, Path.GetFileName(_file), async (_, ct) =>
         {
+            // Named when it runs, so nothing saved meanwhile is written over.
+            var output = StudyFileFor(_file, _tool);
             await Task.Run(() => StudyFileWriter.Write(output, book, words), ct);
             try
             {

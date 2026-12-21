@@ -83,9 +83,12 @@ internal sealed partial class LiveRegion : Window
         double s = monitor.Scale;
         Width = Math.Max(160, area.Width / s);
         Height = Math.Max(90, area.Height / s) + Header;
-        // Beside where it was, a little in, so it doesn't hide its own source.
-        Left = Math.Min(monitor.Work.Right / s - Width - 16, (area.Left + 32) / s);
-        Top = Math.Min(monitor.Work.Bottom / s - Height - 16, (area.Top + 32) / s);
+        // Beside where it was, a little in, so it doesn't hide its own source; in pixels, as the monitor's scale
+        // may not be the one the window starts with, and always inside the monitor's work area.
+        var work = monitor.Work;
+        int width = (int)Math.Round(Width * s), height = (int)Math.Round(Height * s), margin = (int)Math.Round(16 * s);
+        int left = Interop.OnScreen.Inside(Math.Min(work.Right - width - margin, area.Left + 32), width, work.Left, work.Right);
+        int top = Interop.OnScreen.Inside(Math.Min(work.Bottom - height - margin, area.Top + 32), height, work.Top, work.Bottom);
         _title.Text = TitleOf(source);
 
         var bar = new DockPanel { Height = Header, Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x22)), VerticalAlignment = VerticalAlignment.Top };
@@ -107,6 +110,7 @@ internal sealed partial class LiveRegion : Window
             _handle = new WindowInteropHelper(this).Handle;
             var ex = (long)GetWindowLongPtr(_handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW;
             SetWindowLongPtr(_handle, GWL_EXSTYLE, new IntPtr(ex));
+            Interop.OnScreen.Place(_handle, left, top, width, height);
             HwndSource.FromHwnd(_handle)?.AddHook(KeepShape);
             Register();
         };

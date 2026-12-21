@@ -78,6 +78,12 @@ public static class L
 
     public static FlowDirection Direction => IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+    /// <summary>
+    /// A run that reads left to right in any language ("1600 × 1200", ".zip", "#FF8800"): in a right-to-left line it is
+    /// held between left-to-right marks, so its numbers and signs keep their order.
+    /// </summary>
+    public static string Ltr(string text) => IsRightToLeft && text.Length > 0 ? "\u200E" + text + "\u200E" : text;
+
     /// <summary>The culture dates and month names are written in.</summary>
     public static CultureInfo Culture => _code switch
     {

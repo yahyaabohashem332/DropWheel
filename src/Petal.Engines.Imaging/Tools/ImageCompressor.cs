@@ -49,6 +49,40 @@ public sealed record ImageCompressOptions
 
     /// <summary>Keep EXIF/XMP/IPTC. The colour profile is always kept; EXIF thumbnails are always dropped.</summary>
     public bool KeepMetadata { get; init; } = true;
+
+    /// <summary>A TIFF's other pages, compressed with the first.</summary>
+    internal ScaledPages? Pages { get; init; }
+}
+
+/// <summary>A TIFF's pages after the first, at the size the first is tried at.</summary>
+internal sealed class ScaledPages(IReadOnlyList<MagickImage> pages, uint width) : IDisposable
+{
+    private List<MagickImage>? _scaled;
+    private uint _scaledWidth;
+
+    public IReadOnlyList<MagickImage>? At(MagickImage first)
+    {
+        if (pages.Count == 0)
+            return null;
+        if (first.Width == width)
+            return pages;
+        if (_scaled is null || _scaledWidth != first.Width)
+        {
+            _scaled?.ForEach(p => p.Dispose());
+            double scale = (double)first.Width / width;
+            _scaled = pages.Select(p =>
+            {
+                var copy = (MagickImage)p.Clone();
+                copy.Resize(new MagickGeometry((uint)Math.Max(1, Math.Round(p.Width * scale)), (uint)Math.Max(1, Math.Round(p.Height * scale))) { IgnoreAspectRatio = true });
+                MetadataHygiene.AfterGeometryChange(copy);
+                return copy;
+            }).ToList();
+            _scaledWidth = first.Width;
+        }
+        return _scaled;
+    }
+
+    public void Dispose() => _scaled?.ForEach(p => p.Dispose());
 }
 
 /// <param name="Quality">The lossy quality used, or null for lossless/palette output.</param>
@@ -122,6 +156,14 @@ public static class ImageCompressor
         int sourceQuality = source == F.Jpg && image.Quality is >= 1 and <= 100 ? (int)image.Quality : 0;
         bool resized = ApplyResize(image, options.Resize);
         RemoveExifThumbnail(image);
+        using var more = ToolSupport.MorePages(inputPath, source, target, page =>
+        {
+            ApplyResize(page, options.Resize);
+            RemoveExifThumbnail(page);
+            return page;
+        });
+        using var pages = new ScaledPages(more.Pages, image.Width);
+        options = options with { Pages = pages };
 
         long? targetBytes = options.TargetBytes
             ?? (options.ReductionPercent is double pct ? (long)(originalBytes * (1 - Math.Clamp(pct, 1, 99) / 100)) : null);
@@ -171,23 +213,23 @@ public static class ImageCompressor
                 var lossless = await BestLosslessPngAsync(image, options, ct);
                 if (!strong)
                     return lossless;
-                var palette = await EncodeAsync(image, format, Base(options) with { Palette = true, PngCompressionLevel = 9 }, null, ct);
+                var palette = await EncodeAsync(image, format, Base(options, image) with { Palette = true, PngCompressionLevel = 9 }, null, ct);
                 return palette.Bytes.Length < lossless.Bytes.Length ? palette : lossless;
 
             case "tiff":
                 return strong && !image.HasAlpha
-                    ? await EncodeAsync(image, format, Base(options) with { Tiff = TiffMode.Jpeg, Quality = quality }, quality, ct)
-                    : await EncodeAsync(image, format, Base(options) with { Tiff = TiffMode.Zip }, null, ct);
+                    ? await EncodeAsync(image, format, Base(options, image) with { Tiff = TiffMode.Jpeg, Quality = quality }, quality, ct)
+                    : await EncodeAsync(image, format, Base(options, image) with { Tiff = TiffMode.Zip }, null, ct);
 
             case "bmp":
-                return await EncodeAsync(image, format, Base(options) with { Palette = strong || image.TotalColors <= 256 }, null, ct);
+                return await EncodeAsync(image, format, Base(options, image) with { Palette = strong || image.TotalColors <= 256 }, null, ct);
 
             case "ico":
-                return await EncodeAsync(image, format, Base(options), null, ct);
+                return await EncodeAsync(image, format, Base(options, image), null, ct);
 
             default: // jpg, webp, heic, avif
                 // One encode, so spend effort on size: slower libwebp/aom settings.
-                return await EncodeAsync(image, format, Base(options) with { Quality = quality, WebpMethod = 5, AvifSpeed = 6 }, quality, ct);
+                return await EncodeAsync(image, format, Base(options, image) with { Quality = quality, WebpMethod = 5, AvifSpeed = 6 }, quality, ct);
         }
     }
 
@@ -243,7 +285,7 @@ public static class ImageCompressor
                             (format == F.Tiff && !image.HasAlpha);
         if (lossyQuality)
         {
-            var opts = Base(options) with { Tiff = TiffMode.Jpeg, WebpMethod = 4 };
+            var opts = Base(options, image) with { Tiff = TiffMode.Jpeg, WebpMethod = 4 };
             var top = await EncodeAsync(image, format, opts with { Quality = MaxSearchQuality }, MaxSearchQuality, ct);
             if (top.Bytes.Length <= limit)
                 return (top, top);
@@ -274,13 +316,13 @@ public static class ImageCompressor
         {
             var lossless = format == F.Png
                 ? await BestLosslessPngAsync(image, options, ct)
-                : await EncodeAsync(image, format, Base(options), null, ct);
+                : await EncodeAsync(image, format, Base(options, image), null, ct);
             if (lossless.Bytes.Length <= limit)
                 return (lossless, lossless);
             Encoded floor = lossless;
             foreach (var colors in new[] { 256, 128, 64, 32 })
             {
-                var attempt = await EncodeAsync(image, format, Base(options) with { Palette = true, PaletteColors = colors, PngCompressionLevel = 9 }, null, ct);
+                var attempt = await EncodeAsync(image, format, Base(options, image) with { Palette = true, PaletteColors = colors, PngCompressionLevel = 9 }, null, ct);
                 if (attempt.Bytes.Length <= limit)
                     return (attempt, attempt);
                 if (attempt.Bytes.Length < floor.Bytes.Length)
@@ -289,7 +331,7 @@ public static class ImageCompressor
             return (null, floor);
         }
 
-        var plain = await EncodeAsync(image, format, Base(options) with { Tiff = TiffMode.Zip }, null, ct);
+        var plain = await EncodeAsync(image, format, Base(options, image) with { Tiff = TiffMode.Zip }, null, ct);
         return plain.Bytes.Length <= limit ? (plain, plain) : (null, plain);
     }
 
@@ -306,7 +348,7 @@ public static class ImageCompressor
         Encoded? best = null;
         foreach (var (filter, strategy) in variants)
         {
-            var attempt = await EncodeAsync(image, F.Png, Base(options) with { PngCompressionLevel = level, PngFilter = filter, PngStrategy = strategy }, null, ct);
+            var attempt = await EncodeAsync(image, F.Png, Base(options, image) with { PngCompressionLevel = level, PngFilter = filter, PngStrategy = strategy }, null, ct);
             if (best is null || attempt.Bytes.Length < best.Bytes.Length)
                 best = attempt;
         }
@@ -314,7 +356,7 @@ public static class ImageCompressor
     }
 
     // AVIF speed 8 keeps the quality search quick; the final file is encoded with the same speed so the size holds.
-    private static ImageWriteOptions Base(ImageCompressOptions options) => new() { KeepMetadata = options.KeepMetadata, AvifSpeed = 8 };
+    private static ImageWriteOptions Base(ImageCompressOptions options, MagickImage image) => new() { KeepMetadata = options.KeepMetadata, AvifSpeed = 8, MorePages = options.Pages?.At(image) };
 
     private static async Task<Encoded> EncodeAsync(MagickImage image, FileFormat format, ImageWriteOptions options, int? quality, CancellationToken ct)
     {

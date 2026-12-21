@@ -54,7 +54,7 @@ public static partial class SubtitleFile
             "smi" => ReadSami(text),
             "sub" => ReadMicroDvd(text),
             "ttml" => ReadTtml(text),
-            _ => SubtitleConverter.Parse(text),
+            _ => SubtitleConverter.Parse(text).Select(c => Reduced(c, format == F.Vtt)).ToList(),
         };
         if (cues.Count == 0)
             throw new InvalidDataException($"No subtitles were found in this {format.Label} file.");
@@ -73,6 +73,51 @@ public static partial class SubtitleFile
         "ttml" => WriteTtml(cues),
         _ => SubtitleConverter.WriteText(cues),
     };
+
+    /// <summary>
+    /// An SRT's or WebVTT's cue as every writer expects it: i, b and u the only tags, in small letters and closed, the
+    /// other ones (fonts, voices, classes, a karaoke's word times) left out, WebVTT's entities as the characters they
+    /// stand for. SubStation's codes, which players take in an SRT too, become the same; one that puts the line at the
+    /// top is kept as WebVTT says it.
+    /// </summary>
+    private static SubtitleCue Reduced(SubtitleCue cue, bool vtt)
+    {
+        var text = cue.Text;
+        var settings = cue.Settings;
+        if (!vtt)
+        {
+            if (AtTheTop().IsMatch(text))
+                settings = TopLine;
+            text = SubStationCode().Replace(text, StyleTags);
+            text = Br().Replace(text, "\n");
+        }
+        text = StyleTagForms().Replace(text, m => $"<{m.Groups[1].Value}{m.Groups[2].Value.ToLowerInvariant()}>");
+        text = vtt ? VttTags().Replace(text, "") : FormattingTags().Replace(text, "");
+        if (vtt)
+            text = WebUtility.HtmlDecode(text).Replace('\u00A0', ' ');
+        return cue with { Text = Balance(text), Settings = settings };
+    }
+
+    /// <summary>WebVTT's way to put a cue at the top of the picture.</summary>
+    private const string TopLine = "line:0";
+
+    [GeneratedRegex(@"\{[^}]*\\an[789][^}]*\}")]
+    private static partial Regex AtTheTop();
+
+    [GeneratedRegex(@"\{\\[^}]*\}")]
+    private static partial Regex SubStationCode();
+
+    /// <summary>i, b and u however they are written: "&lt;I&gt;", "&lt;b.loud&gt;", "&lt;i class=x&gt;".</summary>
+    [GeneratedRegex(@"<(/?)([ibu])(?:[.\s][^>]*)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex StyleTagForms();
+
+    /// <summary>Everything else in angle brackets, which WebVTT never shows.</summary>
+    [GeneratedRegex(@"<(?!/?[ibu]>)[^>]*>")]
+    private static partial Regex VttTags();
+
+    /// <summary>The tags subtitle files are formatted with, and word times; "&lt;sighs&gt;" is words.</summary>
+    [GeneratedRegex(@"</?(?:font|c|v|lang|ruby|rt|s|strike|span|div|p)(?:[.\s][^>]*)?>|<[\d:.,]+>", RegexOptions.IgnoreCase)]
+    private static partial Regex FormattingTags();
 
     /// <summary>
     /// The same file with other words: an ASS or SSA file keeps its header, styles and each line's own leading
@@ -163,16 +208,18 @@ public static partial class SubtitleFile
     {
         // Drawings ({\p1}…{\p0}) are shapes, not words.
         text = AssDrawing().Replace(text, "");
-        text = AssOverride().Replace(text, m =>
-        {
-            var tags = m.Value;
-            var html = new StringBuilder();
-            foreach (Match t in AssStyleTag().Matches(tags))
-                html.Append(t.Groups[2].Value == "0" ? $"</{t.Groups[1].Value}>" : $"<{t.Groups[1].Value}>");
-            return html.ToString();
-        });
+        text = AssOverride().Replace(text, StyleTags);
         text = text.Replace("\\N", "\n").Replace("\\n", "\n").Replace("\\h", " ");
         return Balance(text.Trim());
+    }
+
+    /// <summary>The i, b and u of a "{\i1\b0}", as tags; whatever else it says is left out.</summary>
+    private static string StyleTags(Match code)
+    {
+        var html = new StringBuilder();
+        foreach (Match t in AssStyleTag().Matches(code.Value))
+            html.Append(t.Groups[2].Value == "0" ? $"</{t.Groups[1].Value}>" : $"<{t.Groups[1].Value}>");
+        return html.ToString();
     }
 
     private static string ToAssText(string text) =>
@@ -203,7 +250,7 @@ public static partial class SubtitleFile
         }
         foreach (var cue in cues)
             sb.Append(ssa ? "Dialogue: Marked=0," : "Dialogue: 0,").Append(AssStamp(cue.Start)).Append(',').Append(AssStamp(cue.End))
-                .Append(",Default,,0,0,0,,").Append(ToAssText(cue.Text)).Append("\r\n");
+                .Append(",Default,,0,0,0,,").Append(cue.Settings == TopLine ? ssa ? "{\\a6}" : "{\\an8}" : "").Append(ToAssText(cue.Text)).Append("\r\n");
         return sb.ToString();
     }
 
@@ -496,6 +543,7 @@ public static partial class SubtitleFile
                     var style = (Attribute(e, "fontStyle") ?? "") + " " + (Attribute(e, "fontWeight") ?? "");
                     if (style.Contains("italic", StringComparison.OrdinalIgnoreCase)) inner = $"<i>{inner}</i>";
                     if (style.Contains("bold", StringComparison.OrdinalIgnoreCase)) inner = $"<b>{inner}</b>";
+                    if (Attribute(e, "textDecoration")?.Split(' ').Contains("underline", StringComparer.OrdinalIgnoreCase) == true) inner = $"<u>{inner}</u>";
                     sb.Append(inner);
                     break;
                 }
@@ -540,13 +588,7 @@ public static partial class SubtitleFile
         foreach (var cue in cues)
         {
             var p = new XElement(Tt + "p", new XAttribute("begin", TtmlStamp(cue.Start)), new XAttribute("end", TtmlStamp(cue.End)));
-            var lines = cue.Text.Replace("\r\n", "\n").Split('\n');
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (i > 0)
-                    p.Add(new XElement(Tt + "br"));
-                AddStyled(p, lines[i]);
-            }
+            AddStyled(p, cue.Text.Replace("\r\n", "\n"));
             div.Add(p);
         }
         var tt = new XElement(Tt + "tt",
@@ -563,21 +605,40 @@ public static partial class SubtitleFile
         return sb.ToString().Replace("encoding=\"utf-16\"", "encoding=\"utf-8\"") + "\n";
     }
 
-    /// <summary>A line with &lt;i&gt; and &lt;b&gt; as styled spans.</summary>
-    private static void AddStyled(XElement p, string line)
+    /// <summary>The lines with their &lt;i&gt;, &lt;b&gt; and &lt;u&gt; as styled spans; one that runs over a line's end goes on in the next.</summary>
+    private static void AddStyled(XElement p, string text)
     {
         int at = 0;
-        foreach (Match m in StyledRun().Matches(line))
+        bool italic = false, bold = false, underline = false;
+        void Words(string words)
         {
-            if (m.Index > at)
-                p.Add(new XText(Plain(line[at..m.Index])));
-            var span = new XElement(Tt + "span", new XText(Plain(m.Groups[2].Value)));
-            span.Add(m.Groups[1].Value == "i" ? new XAttribute(TtStyle + "fontStyle", "italic") : new XAttribute(TtStyle + "fontWeight", "bold"));
+            if (words.Length == 0)
+                return;
+            if (!italic && !bold && !underline)
+            {
+                p.Add(new XText(words));
+                return;
+            }
+            var span = new XElement(Tt + "span", new XText(words));
+            if (italic) span.Add(new XAttribute(TtStyle + "fontStyle", "italic"));
+            if (bold) span.Add(new XAttribute(TtStyle + "fontWeight", "bold"));
+            if (underline) span.Add(new XAttribute(TtStyle + "textDecoration", "underline"));
             p.Add(span);
-            at = m.Index + m.Length;
         }
-        if (at < line.Length)
-            p.Add(new XText(Plain(line[at..])));
+        foreach (Match m in TagOrBreak().Matches(text))
+        {
+            Words(text[at..m.Index]);
+            at = m.Index + m.Length;
+            bool on = m.Groups[1].Value.Length == 0;
+            switch (m.Groups[2].Value)
+            {
+                case "i": italic = on; break;
+                case "b": bold = on; break;
+                case "u": underline = on; break;
+                default: p.Add(new XElement(Tt + "br")); break;
+            }
+        }
+        Words(text[at..]);
     }
 
     private static string TtmlStamp(TimeSpan t) =>
@@ -589,8 +650,8 @@ public static partial class SubtitleFile
     [GeneratedRegex(@"^(\d+(?:\.\d+)?)(h|m|s|ms|f|t)$")]
     private static partial Regex TtmlOffset();
 
-    [GeneratedRegex(@"<([ib])>(.*?)</\1>")]
-    private static partial Regex StyledRun();
+    [GeneratedRegex(@"<(/?)([ibu])>|\n")]
+    private static partial Regex TagOrBreak();
 
     // ---------- shared ----------
 
@@ -606,16 +667,22 @@ public static partial class SubtitleFile
 
     /// <summary>Lines for SAMI: the words encoded, i, b and u kept, &lt;br&gt; between lines.</summary>
     private static string HtmlLines(string text) =>
-        string.Join("<br>", text.Replace("\r\n", "\n").Split('\n').Select(l =>
-        {
-            var encoded = WebUtility.HtmlEncode(l);
-            foreach (var tag in new[] { "i", "b", "u" })
-                encoded = encoded.Replace($"&lt;{tag}&gt;", $"<{tag}>").Replace($"&lt;/{tag}&gt;", $"</{tag}>");
-            return encoded;
-        }));
+        string.Join("<br>", text.Replace("\r\n", "\n").Split('\n').Select(Encoded));
 
-    /// <summary>Text without any formatting tags.</summary>
+    /// <summary>The words as HTML and WebVTT want them, "&amp;" and "&lt;" encoded, with i, b and u kept as tags.</summary>
+    internal static string Encoded(string text)
+    {
+        var encoded = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+        foreach (var tag in new[] { "i", "b", "u" })
+            encoded = encoded.Replace($"&lt;{tag}&gt;", $"<{tag}>").Replace($"&lt;/{tag}&gt;", $"</{tag}>");
+        return encoded;
+    }
+
+    /// <summary>A cue's words without its formatting tags; other words in angle brackets are the speaker's.</summary>
     public static string Plain(string text) => AnyTag().Replace(text, "");
+
+    /// <summary>The words of a cue that may still have its file's own tags.</summary>
+    internal static string WithoutTags(string text) => FormattingTags().Replace(Plain(StyleTagForms().Replace(text, "")), "");
 
     /// <summary>Closes formatting left open and drops closings never opened, so writers get well-formed text.</summary>
     private static string Balance(string text)
@@ -638,7 +705,7 @@ public static partial class SubtitleFile
     [GeneratedRegex(@"</?(?!(?:i|b|u)>)[a-zA-Z][^>]*>")]
     private static partial Regex OtherTags();
 
-    [GeneratedRegex(@"</?[a-zA-Z][^>]*>")]
+    [GeneratedRegex(@"</?[ibu]>")]
     private static partial Regex AnyTag();
 
     [GeneratedRegex(@"\s+")]

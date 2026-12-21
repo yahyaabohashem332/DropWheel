@@ -517,8 +517,9 @@ internal sealed class GestureDemo : Canvas
         _wheel.Visibility = wheelVisible ? Visibility.Visible : Visibility.Hidden;
         _wheelScale.ScaleX = _wheelScale.ScaleY = 0.4 + 0.6 * bloom;
         _wheel.Opacity = bloom;
-        SetLeft(_wheel, DropPoint.X + offsetX - 0.62 * 124);
-        SetTop(_wheel, DropPoint.Y - 0.62 * 124);
+        // The petals are drawn around the canvas's own corner.
+        SetLeft(_wheel, DropPoint.X + offsetX);
+        SetTop(_wheel, DropPoint.Y);
         int highlight = t >= 2.75 && t < 3.15 ? 1 : t >= 3.15 && t < 3.6 ? 0 : -1;
         for (int i = 0; i < _petals.Count; i++)
             _petals[i].Fill = i == highlight

@@ -45,6 +45,22 @@ internal static class DocumentIO
     public static IReadOnlyList<string> Write(DocModel doc, FileFormat format, string outputPath)
     {
         string? extra = null;
+        try
+        {
+            Write(doc, format, outputPath, made => extra = made);
+        }
+        catch
+        {
+            // The pictures' folder goes with a text that couldn't be put in place.
+            if (extra is not null)
+                SafeOutput.TryDeleteDirectory(extra);
+            throw;
+        }
+        return extra is null ? [outputPath] : [outputPath, extra];
+    }
+
+    private static void Write(DocModel doc, FileFormat format, string outputPath, Action<string?> folder)
+    {
         SafeOutput.Write(outputPath, temp =>
         {
             switch (format.Id)
@@ -52,8 +68,8 @@ internal static class DocumentIO
                 case "docx": DocxWriter.Write(doc, temp); break;
                 case "odt": OdtWriter.Write(doc, temp); break;
                 case "rtf": RtfWriter.Write(doc, temp); break;
-                case "md": extra = MarkdownWriter.Write(doc, temp, outputPath); break;
-                case "rst": extra = RstWriter.Write(doc, temp, outputPath); break;
+                case "md": folder(MarkdownWriter.Write(doc, temp, outputPath)); break;
+                case "rst": folder(RstWriter.Write(doc, temp, outputPath)); break;
                 case "html": HtmlWriter.Write(doc, temp); break;
                 case "txt": PlainTextIO.Write(doc, temp); break;
                 case "epub":
@@ -64,7 +80,6 @@ internal static class DocumentIO
                 default: throw new NotSupportedException($"Cannot write {format.Label} documents.");
             }
         });
-        return extra is null ? [outputPath] : [outputPath, extra];
     }
 }
 

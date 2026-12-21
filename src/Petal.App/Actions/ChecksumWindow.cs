@@ -26,6 +26,11 @@ public sealed class ChecksumWindow : ToolWindow
     private string _algorithm = FileChecksum.Sha256;
     private string _value = "";
     private int _run;
+    // The reading of the file under way, and for which kind: one at a time, whatever is typed meanwhile.
+    private Task<string>? _work;
+    private CancellationTokenSource? _workCancel;
+    // Where the value first put in the box came from, said for as long as that value is there.
+    private (string Hex, string Note)? _found;
 
     public ChecksumWindow(string file, string? clipboard = null) : base(L.T("Check File"), 520)
     {
@@ -55,8 +60,8 @@ public sealed class ChecksumWindow : ToolWindow
             : FileChecksum.FindBeside(file);
         if (found is not null)
         {
+            _found = (found.Hex, found.Source is { } source ? L.F("Found in {0}, beside the file.", source) : L.T("Taken from what you copied."));
             _published.Text = found.Hex;
-            _note.Text = found.Source is { } source ? L.F("Found in {0}, beside the file.", source) : L.T("Taken from what you copied.");
         }
         Loaded += async (_, _) => await UpdateAsync();
     }
@@ -93,16 +98,26 @@ public sealed class ChecksumWindow : ToolWindow
         var algorithm = published?.Algorithm ?? FileChecksum.Sha256;
         if (algorithm != _algorithm || _value.Length == 0)
         {
-            _algorithm = algorithm;
-            _value = "";
-            _copy.IsEnabled = false;
-            _kind.Text = _algorithm;
-            _yours.Text = L.T("Working it out…");
+            // Another kind: the reading for the old one stops. The same kind: the reading under way is waited for.
+            if (_work is null || algorithm != _algorithm)
+            {
+                _workCancel?.Cancel();
+                _workCancel = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                _algorithm = algorithm;
+                _value = "";
+                _copy.IsEnabled = false;
+                _kind.Text = _algorithm;
+                _yours.Text = L.T("Working it out…");
+                var progress = new Progress<double>(f => { if (_value.Length == 0 && _algorithm == algorithm) _yours.Text = L.T("Working it out…") + " " + (int)(f * 100) + "%"; });
+                _work = FileChecksum.ComputeAsync(_file, algorithm, progress, _workCancel.Token);
+            }
+            var work = _work;
             Show(null, null);
             try
             {
-                var progress = new Progress<double>(f => { if (run == _run) _yours.Text = L.T("Working it out…") + " " + (int)(f * 100) + "%"; });
-                var value = await FileChecksum.ComputeAsync(_file, algorithm, progress, _closing.Token);
+                var value = await work;
+                if (ReferenceEquals(work, _work))
+                    _work = null;
                 if (run != _run)
                     return;
                 _value = value;
@@ -115,6 +130,10 @@ public sealed class ChecksumWindow : ToolWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                if (ReferenceEquals(work, _work))
+                    _work = null;
+                if (run != _run)
+                    return;
                 Log.Error(ex, "Working out a checksum");
                 _yours.Text = L.T("This file couldn't be read.");
                 return;
@@ -142,7 +161,9 @@ public sealed class ChecksumWindow : ToolWindow
         bool same = string.Equals(published.Hex, _value, StringComparison.OrdinalIgnoreCase);
         _verdict.Text = same ? L.T("✓ They match: this is the publisher's file.") : L.T("✗ They don't match: this isn't the same file. Don't open it. Download it again from the publisher.");
         _verdict.Foreground = new SolidColorBrush(same ? Color.FromRgb(0x1E, 0x8E, 0x4E) : Color.FromRgb(0xD0, 0x2B, 0x2B));
+        // Where the value came from: a list beside the file proves less than the publisher's own page.
+        _note.Text = _found is { } found && string.Equals(found.Hex, published.Hex, StringComparison.OrdinalIgnoreCase) ? found.Note : "";
         if (same && FileChecksum.IsWeak(published.Algorithm))
-            _note.Text = L.F("{0} shows the download isn't damaged, but someone could make a different file with the same value. Trust SHA-256 where it is offered.", published.Algorithm);
+            _note.Text = (_note.Text + " " + L.F("{0} shows the download isn't damaged, but someone could make a different file with the same value. Trust SHA-256 where it is offered.", published.Algorithm)).Trim();
     }
 }

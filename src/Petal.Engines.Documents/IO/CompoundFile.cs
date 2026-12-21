@@ -130,6 +130,9 @@ internal sealed class CompoundFile
     private byte[] ReadMini(uint start, long size)
     {
         const int piece = 64;
+        // The size is the file's word: a stream can't be longer than the mini stream that holds it.
+        if (size < 0 || size > _miniStream.Length)
+            throw new InvalidDataException("The file is cut short.");
         var output = new byte[size];
         long written = 0;
         var seen = new HashSet<uint>();

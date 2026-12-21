@@ -112,7 +112,7 @@ public sealed class SeparateVocalsWindow : ToolWindow
         {
             var folder = OutputNaming.ForTool(file, tool);
             // Songs keep their format; the sound of a video becomes M4A.
-            var extension = Formats.FromPath(file)?.Family == FormatFamily.Audio ? OutputNaming.ExtensionOf(file) : "m4a";
+            var extension = Formats.FromPath(file)?.Family == FormatFamily.Audio ? OutputNaming.WritableExtensionOf(file) : "m4a";
             return await StemSplitter.SplitAsync(file, folder, extension, options, p, ct);
         })).ToList();
         _ = _jobs.RunAsync("Separating", "Separated", work, _at);

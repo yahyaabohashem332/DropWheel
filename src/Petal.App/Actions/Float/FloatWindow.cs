@@ -158,8 +158,12 @@ internal sealed class FloatWindow : Window
     {
         var view = await FloatViews.CreateAsync(path, CancellationToken.None);
         var window = new FloatWindow(path, view);
-        window.Place(at, like);
+        var pixels = window.Place(at, like);
         window.Show();
+        // Placed again in the screen's own pixels: a window coming to a screen of another scale would otherwise be put by
+        // the scale of the screen it was made on, past the edge of the one it is meant for.
+        if (pixels is { } p)
+            Interop.OnScreen.Place(new WindowInteropHelper(window).Handle, (int)p.Left, (int)p.Top, (int)p.Width, (int)p.Height);
         window.Activate();
         Floating.Add(window);
         return window;
@@ -274,6 +278,8 @@ internal sealed class FloatWindow : Window
             glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Petal.Text");
             button.Content = glyph;
         }
+        // A tooltip is only help text to a screen reader: the name says what the button is.
+        System.Windows.Automation.AutomationProperties.SetName(button, L.T(tip));
         button.Click += (_, _) => click();
         return button;
     }
@@ -309,24 +315,35 @@ internal sealed class FloatWindow : Window
 
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX is > 0 and var d ? d : 1;
 
-    private void Place(ScreenPoint at, Rect? like)
+    /// <returns>Where it goes in screen pixels, to be put there once shown; null when it takes another window's place.</returns>
+    private Rect? Place(ScreenPoint at, Rect? like)
     {
         var work = WorkAt(at);
         if (like is { } rect)
         {
             SetRect(FloatMath.Inside(rect, work));
-            return;
+            return null;
         }
         var sizes = SettingsStore.Current.FloatSizes;
         Size? kept = sizes.TryGetValue(_view.Kind.ToString(), out var s) && s.Length == 2 ? new Size(s[0], s[1]) : null;
         var size = FloatMath.FirstSize(_view.Kind, _view.Natural, work.Size, kept);
-        double scale = VisualTreeHelper.GetDpi(Application.Current.MainWindow ?? this).DpiScaleX is > 0 and var d ? d : 1;
+        // The point and the work area by the same screen's scale, the one the window goes to.
+        double scale = MonitorAt(new POINT(at.X, at.Y)).Scale;
         var centre = new Point(at.X / scale, at.Y / scale);
-        SetRect(FloatMath.Inside(new Rect(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), work));
+        var placed = FloatMath.Inside(new Rect(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height), work);
+        SetRect(placed);
+        return new Rect(placed.Left * scale, placed.Top * scale, placed.Width * scale, placed.Height * scale);
     }
 
     private void SetRect(Rect rect)
     {
+        // A tuck's slide would otherwise go on holding the window's left edge where it left it.
+        if (_tucked)
+        {
+            _tucked = false;
+            MouseEnter -= PeekIn;
+        }
+        BeginAnimation(LeftProperty, null);
         Left = rect.Left;
         Top = rect.Top;
         Width = rect.Width;
@@ -504,9 +521,30 @@ internal sealed class FloatWindow : Window
         _restLeft = Left;
         _tucked = true;
         bool right = Left + ActualWidth / 2 > work.Left + work.Width / 2;
-        BeginAnimation(LeftProperty, Motion.To(right ? work.Right - 44 : work.Left - ActualWidth + 44, 260, Motion.Standard));
+        SlideTo(right ? work.Right - 44 : work.Left - ActualWidth + 44, 260, Motion.Standard);
         MouseEnter += PeekIn;
     }
+
+    /// <summary>
+    /// Slides the window's left edge, then lets go of it: an animation left holding its end would outrank every later
+    /// <c>Left = …</c> (Fill the Screen, the ready sizes, dragging), and reading Left would give the held value.
+    /// </summary>
+    private void SlideTo(double left, double ms, IEasingFunction ease)
+    {
+        var slide = Motion.To(left, ms, ease);
+        slide.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(_slide, slide))
+                return;
+            _slide = null;
+            BeginAnimation(LeftProperty, null);
+            Left = left;
+        };
+        _slide = slide;
+        BeginAnimation(LeftProperty, slide);
+    }
+
+    private System.Windows.Media.Animation.DoubleAnimation? _slide;
 
     private void PeekIn(object sender, MouseEventArgs e) => Untuck();
 
@@ -516,7 +554,7 @@ internal sealed class FloatWindow : Window
             return;
         _tucked = false;
         MouseEnter -= PeekIn;
-        BeginAnimation(LeftProperty, Motion.To(_restLeft, 300, Motion.Pop));
+        SlideTo(_restLeft, 300, Motion.Pop);
     }
 
     // ───────────── the menu ─────────────
@@ -605,12 +643,13 @@ internal sealed class FloatWindow : Window
                 CloseFind();
                 break;
             case Key.Escape:
-                Close();
+                if (!_view.Escape())
+                    Close();
                 break;
             case Key.F when ctrl && _view.CanFind:
                 OpenFind();
                 break;
-            case Key.C when ctrl && _sought.IsKeyboardFocusWithin is false:
+            case Key.C when ctrl && _sought.IsKeyboardFocusWithin is false && !Typing:
                 if (!_view.Copy())
                     CopyFile();
                 break;
@@ -620,10 +659,10 @@ internal sealed class FloatWindow : Window
             case Key.D1 or Key.NumPad1 when ctrl:
                 _view.OwnSize();
                 break;
-            case Key.OemPlus or Key.Add when !_sought.IsKeyboardFocusWithin:
+            case Key.OemPlus or Key.Add when !_sought.IsKeyboardFocusWithin && !Typing:
                 _view.ZoomBy(1.25);
                 break;
-            case Key.OemMinus or Key.Subtract when !_sought.IsKeyboardFocusWithin:
+            case Key.OemMinus or Key.Subtract when !_sought.IsKeyboardFocusWithin && !Typing:
                 _view.ZoomBy(1 / 1.25);
                 break;
             default:
@@ -631,6 +670,9 @@ internal sealed class FloatWindow : Window
         }
         e.Handled = true;
     }
+
+    /// <summary>Keys go to a box being typed in (a PDF's password), not to zooming or copying the file.</summary>
+    private static bool Typing => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false } or PasswordBox;
 
     // ───────────── finding ─────────────
 
@@ -694,8 +736,9 @@ internal sealed class FloatWindow : Window
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // PdfPig's errors come straight from Exception: any of them ends the "Finding…".
             _foundCount.Text = L.T("That didn't work.");
             Log.Info($"float: finding in {System.IO.Path.GetFileName(_path)} ({ex.Message})");
         }

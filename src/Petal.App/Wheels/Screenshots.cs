@@ -170,7 +170,7 @@ internal static class Screenshots
         private readonly System.Windows.Shapes.Path _shade = new() { Fill = new SolidColorBrush(Color.FromArgb(0x78, 0, 0, 0)), IsHitTestVisible = false };
         private readonly Rectangle _frame = new() { Stroke = Brushes.White, StrokeThickness = 1, StrokeDashArray = [4, 3], IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         private readonly Border _size = new() { CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 2, 6, 3), Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x20, 0x20, 0x24)), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-        private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, FontSize = 12, FontFamily = UiFonts.Text };
+        private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, FontSize = 12, FontFamily = UiFonts.Text, FlowDirection = FlowDirection.LeftToRight };
         private Point? _start;
 
         public AreaWindow(BitmapSource picture, RECT bounds, string hintText, bool wholeScreen, Action<BitmapSource, RECT> done)

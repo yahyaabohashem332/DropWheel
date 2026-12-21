@@ -77,6 +77,16 @@ public sealed class StudyDesignedTests : IDisposable
         Assert.Empty(StudyDesigner.Read(Scene(Good + "\n" + bad), "Page 1"));
     }
 
+    /// <summary>SVG can be drawn from a script only by its namespace, a name that looks like an address and is never fetched.</summary>
+    [Fact]
+    public void A_scene_may_name_svg_s_namespace_and_no_other_address()
+    {
+        const string drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg><script>var a = document.createElementNS('http://www.w3.org/2000/svg', 'circle');</script>";
+        Assert.Contains("createElementNS('http://www.w3.org/2000/svg'", Assert.Single(StudyDesigner.Read(Scene(Good + "\n" + drawing), "Page 1")).Html);
+        Assert.Empty(StudyDesigner.Read(Scene(Good + "\n" + drawing.Replace("2000/svg'", "2000/svg/x.js'")), "Page 1"));
+        Assert.Empty(StudyDesigner.Read(Scene(Good + "\n" + drawing + "<img src=\"https://www.w3.org/2000/svg\">"), "Page 1"));
+    }
+
     [Fact]
     public void A_scene_cut_off_in_the_middle_is_refused()
     {

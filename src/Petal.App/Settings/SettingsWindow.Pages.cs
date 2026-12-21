@@ -578,7 +578,7 @@ public sealed partial class SettingsWindow
         var hint = Text("Find a setting", "Petal.Caption");
         hint.IsHitTestVisible = false;
         hint.VerticalAlignment = VerticalAlignment.Center;
-        hint.Margin = new Thickness(10, 0, 10, 0);
+        hint.Margin = new Thickness(11, 0, 11, 0);
         System.Windows.Automation.AutomationProperties.SetName(_search, hint.Text);
         _search.TextChanged += (_, _) =>
         {

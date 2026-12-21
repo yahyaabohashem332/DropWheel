@@ -115,11 +115,13 @@ internal static class InputVisualizer
             Held.Remove(vk);
             return;
         }
-        bool repeat = !Held.Add(vk);
+        // A key whose release went elsewhere (to the sign-in screen after Win+L, or a UAC prompt) isn't held any more.
+        bool repeat = !Held.Add(vk) && KeyText.Down(vk);
         if (IsModifier(vk) || repeat && !EveryKey)
             return;
-        bool ctrl = Held.Overlaps([0x11, 0xA2, 0xA3]), alt = Held.Overlaps([0x12, 0xA4, 0xA5]);
-        bool shift = Held.Overlaps([0x10, 0xA0, 0xA1]), win = Held.Overlaps([0x5B, 0x5C]);
+        // The modifiers as the keyboard has them now, not as the presses seen here suggest: their releases can go
+        // elsewhere too, and a Win thought held would show every letter typed afterwards, passwords included.
+        var (ctrl, alt, shift, win) = Modifiers(KeyText.Down);
         var key = KeyInterop.KeyFromVirtualKey(vk);
         bool shortcut = ctrl || alt || win;
         // Function keys, Esc and the like read as shortcuts on their own.
@@ -138,6 +140,14 @@ internal static class InputVisualizer
         parts.Add(KeySender.NameOf(key));
         _typing = null;
         Pill(string.Join(" + ", parts), wide: true);
+    }
+
+    /// <summary>Which modifiers are down. AltGr, which Windows reports as Left Ctrl with Right Alt, types a character and is neither.</summary>
+    internal static (bool Ctrl, bool Alt, bool Shift, bool Win) Modifiers(Func<int, bool> down)
+    {
+        bool leftCtrl = down(0xA2), rightCtrl = down(0xA3), leftAlt = down(0xA4), rightAlt = down(0xA5);
+        bool altGr = rightAlt && leftCtrl && !rightCtrl && !leftAlt;
+        return (!altGr && (leftCtrl || rightCtrl), !altGr && (leftAlt || rightAlt), down(0xA0) || down(0xA1), down(0x5B) || down(0x5C));
     }
 
     /// <summary>Typing gathers into one pill while it goes on.</summary>

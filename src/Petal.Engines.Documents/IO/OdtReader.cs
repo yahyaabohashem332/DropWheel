@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Xml.Linq;
 using Petal.Engines.Documents.Model;
+using Petal.Engines.Documents.Text;
+using Petal.Engines.Documents.Util;
 using static Petal.Engines.Documents.IO.Odf;
 
 namespace Petal.Engines.Documents.IO;
@@ -16,8 +18,8 @@ internal sealed class OdtReader
         public int? OutlineLevel;
         public bool? Bold, Italic, Underline, Strike, Mono;
         public bool? Super, Sub;
-        public Alignment? Align;
-        public bool? BreakBefore, BreakAfter, Rtl;
+        public string? Align;
+        public bool? BreakBefore, BreakAfter, RtlTable;
         public string? ListStyle;
     }
 
@@ -97,19 +99,12 @@ internal sealed class OdtReader
                 }
                 if (s.Element(StyleNs + "paragraph-properties") is { } pp)
                 {
-                    info.Align = (string?)pp.Attribute(FoNs + "text-align") switch
-                    {
-                        "center" => Alignment.Center,
-                        "end" or "right" => Alignment.End,
-                        "justify" => Alignment.Justify,
-                        "start" or "left" => Alignment.Start,
-                        _ => null,
-                    };
+                    info.Align = (string?)pp.Attribute(FoNs + "text-align");
                     if ((string?)pp.Attribute(FoNs + "break-before") == "page") info.BreakBefore = true;
                     if ((string?)pp.Attribute(FoNs + "break-after") == "page") info.BreakAfter = true;
-                    var mode = (string?)pp.Attribute(StyleNs + "writing-mode");
-                    if (mode is not null) info.Rtl = mode.StartsWith("rl", StringComparison.Ordinal);
                 }
+                if ((string?)s.Element(StyleNs + "table-properties")?.Attribute(StyleNs + "writing-mode") is { } mode)
+                    info.RtlTable = mode.StartsWith("rl", StringComparison.Ordinal);
                 _styles[name] = info;
             }
 
@@ -174,8 +169,20 @@ internal sealed class OdtReader
         return null;
     }
 
+    private Alignment AlignmentOf(string? style, List<Inline> inlines) =>
+        Chain(style).Select(s => s.Align).FirstOrDefault(a => a is not null) switch
+        {
+            "center" => Alignment.Center,
+            "right" => Bidi.AtEdge(true, inlines.PlainText()),
+            "left" => Bidi.AtEdge(false, inlines.PlainText()),
+            "end" => Alignment.End,
+            "justify" => Alignment.Justify,
+            _ => Alignment.Start,
+        };
+
     private void ReadBlocks(IEnumerable<XElement> elements, List<Block> target)
     {
+        Nesting.Check();
         foreach (var e in elements)
         {
             if (e.Name == TextNs + "h")
@@ -206,7 +213,7 @@ internal sealed class OdtReader
                     target.Add(new ImageBlock(only.Image));
                 else if (inlines.Count > 0)
                 {
-                    var p = new Paragraph { Alignment = First(style, s => s.Align) ?? Alignment.Start };
+                    var p = new Paragraph { Alignment = AlignmentOf(style, inlines) };
                     p.Inlines.AddRange(inlines);
                     target.Add(p);
                 }
@@ -235,6 +242,7 @@ internal sealed class OdtReader
 
     private Model.ListBlock ReadList(XElement list, string? styleName, int level)
     {
+        Nesting.Check();
         var name = (string?)list.Attribute(TextNs + "style-name") ?? styleName;
         var ordered = name is not null && _listStyles.TryGetValue(name, out var levels) && levels.TryGetValue(level, out var o) && o;
         var result = new Model.ListBlock(ordered);
@@ -257,7 +265,7 @@ internal sealed class OdtReader
 
     private Model.Table ReadTable(XElement table)
     {
-        var result = new Model.Table();
+        var result = new Model.Table { RightToLeft = First((string?)table.Attribute(TableNs + "style-name"), s => s.RtlTable) == true };
         void AddRows(IEnumerable<XElement> rows, bool header)
         {
             foreach (var tr in rows)
@@ -306,6 +314,7 @@ internal sealed class OdtReader
 
     private void AppendInlines(XElement element, TextStyle style, string? link, List<Inline> output, List<Block> trailing)
     {
+        Nesting.Check();
         foreach (var node in element.Nodes())
         {
             if (node is XText t)

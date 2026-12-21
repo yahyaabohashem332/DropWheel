@@ -20,7 +20,8 @@ internal static class Ffmpeg
         double durationSeconds,
         IProgress<double>? progress,
         CancellationToken cancellationToken,
-        string logLevel = "error")
+        string logLevel = "error",
+        Action<string>? onReportLine = null)
     {
         var all = new List<string> { "-hide_banner", "-nostdin", "-y", "-loglevel", logLevel, "-nostats" };
         ProgressParser? parser = null;
@@ -31,7 +32,7 @@ internal static class Ffmpeg
         }
         all.AddRange(args);
 
-        var result = await FfmpegProcess.RunAsync(Exe, all, parser is null ? null : parser.OnLine, cancellationToken).ConfigureAwait(false);
+        var result = await FfmpegProcess.RunAsync(Exe, all, parser is null ? null : parser.OnLine, cancellationToken, onReportLine).ConfigureAwait(false);
         if (!result.Succeeded)
             throw new ExternalToolException("ffmpeg", result);
         progress?.Report(1);
@@ -120,6 +121,23 @@ internal static class TempOutput
                 // The killed process may still hold the handle for a moment.
                 Thread.Sleep(100);
             }
+        }
+    }
+
+    /// <summary>Takes back the first files of a set that couldn't be finished, and the folder made for them if nothing else is in it.</summary>
+    public static void DiscardAll(IEnumerable<string> written, string? madeFolder)
+    {
+        foreach (var path in written)
+            Discard(path);
+        if (madeFolder is null)
+            return;
+        try
+        {
+            Directory.Delete(madeFolder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not empty: someone else's files are in it.
         }
     }
 

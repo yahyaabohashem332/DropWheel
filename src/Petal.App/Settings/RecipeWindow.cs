@@ -61,7 +61,7 @@ public sealed class RecipeWindow : ToolWindow
         // A search narrows the list of steps: "zip", "water", "pdf".
         var find = new TextBox { Width = 150, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
         System.Windows.Automation.AutomationProperties.SetName(find, L.T("Search steps"));
-        var hint = new TextBlock { Text = L.T("Search steps"), IsHitTestVisible = false, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var hint = new TextBlock { Text = L.T("Search steps"), IsHitTestVisible = false, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         var search = new Grid { Children = { find, hint } };
         find.TextChanged += (_, _) =>
@@ -268,7 +268,7 @@ public sealed class RecipeWindow : ToolWindow
                 var place = new PlacePicker(step.Place);
                 place.Changed += p => { step.Place = p; Changed(); };
                 panel.Children.Add(Row("Position", place, 110, 8));
-                var color = new ColorWell((Color)ColorConverter.ConvertFromString(step.Color));
+                var color = new ColorWell(Petal.Recipes.StampRenderer.ColorOf(step.Color));
                 color.Changed += c => { step.Color = ColorWell.Hex(c); Changed(); };
                 panel.Children.Add(Row("Colour", color, 110, 8));
                 var opacity = Slider(10, 100, step.Opacity * 100, v => $"{v:0}%", 5);

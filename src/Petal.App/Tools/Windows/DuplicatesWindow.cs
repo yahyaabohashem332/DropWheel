@@ -34,10 +34,10 @@ public sealed class DuplicatesWindow : ToolWindow
 
     private readonly IReadOnlyList<string> _paths;
     private readonly ScreenPoint _at;
-    private readonly CheckBox _photos = new() { Content = L.T("Similar photos"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _videos = new() { Content = L.T("Similar videos"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _shots = new() { Content = L.T("Similar shots (keep the sharpest)"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _subfolders = new() { Content = L.T("Include subfolders"), IsChecked = true };
+    private readonly CheckBox _photos = new() { Content = L.T("Similar photos"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _videos = new() { Content = L.T("Similar videos"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _shots = new() { Content = L.T("Similar shots (keep the sharpest)"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _subfolders = new() { Content = L.T("Include subfolders"), IsChecked = true, Margin = new Thickness(0, 3, 0, 3) };
     private readonly TextBlock _status;
     private readonly ProgressBar _progress = new() { Height = 4, Margin = new Thickness(0, 8, 0, 0), Maximum = 1 };
     private readonly StackPanel _results = new();
@@ -207,7 +207,7 @@ public sealed class DuplicatesWindow : ToolWindow
         name.MouseLeftButtonUp += (_, _) => ExplorerSelection.Reveal([file.Path]);
         var detail = new List<string> { Sizes.Format(file.Size), file.Modified.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) };
         if (file.Width > 0)
-            detail.Add($"{file.Width} × {file.Height}");
+            detail.Add(L.Ltr($"{file.Width} × {file.Height}"));
         if (sharpest)
             detail.Add(L.T("The sharpest"));
         var info = Text(string.Join(" · ", detail), "Petal.Caption");

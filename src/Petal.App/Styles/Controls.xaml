@@ -408,7 +408,7 @@
                                 <Thumb Style="{StaticResource Petal.SliderThumb}" />
                             </Track.Thumb>
                         </Track>
-                        <TickBar x:Name="Ticks" Grid.Row="1" Height="5" Margin="9,2,9,0" Placement="Bottom" Fill="{DynamicResource Petal.TextSecondary}"
+                        <TickBar x:Name="Ticks" Grid.Row="1" Height="5" Margin="0,2,0,0" Placement="Bottom" Fill="{DynamicResource Petal.TextSecondary}"
                                  Visibility="Collapsed" Opacity="0.5" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -441,7 +441,8 @@
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Chrome" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                         <Grid>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <!-- The box hands its Padding to this by itself: a margin here would count it twice. -->
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <Border x:Name="FocusLine" Height="2" VerticalAlignment="Bottom" CornerRadius="0,0,7,7" Background="{DynamicResource Petal.Accent}" Visibility="Collapsed" />
                         </Grid>
                     </Border>
@@ -459,6 +460,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <!-- Several lines start at the top; one line sits in the middle. -->
+            <Trigger Property="AcceptsReturn" Value="True">
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ===== Password box: the same field as a text box ===== -->
@@ -478,7 +485,8 @@
                 <ControlTemplate TargetType="PasswordBox">
                     <Border x:Name="Chrome" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                         <Grid>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <!-- The box hands its Padding to this by itself: a margin here would count it twice. -->
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <Border x:Name="FocusLine" Height="2" VerticalAlignment="Bottom" CornerRadius="0,0,7,7" Background="{DynamicResource Petal.Accent}" Visibility="Collapsed" />
                         </Grid>
                     </Border>
@@ -769,7 +777,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
                     <StackPanel>
-                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand">
+                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand"
+                                      Foreground="{TemplateBinding Foreground}" FontWeight="SemiBold">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border Background="Transparent" Padding="0,7">

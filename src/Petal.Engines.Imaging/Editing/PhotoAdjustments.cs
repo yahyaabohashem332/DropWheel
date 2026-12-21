@@ -63,11 +63,11 @@ public sealed record PhotoAdjustments
         new("Whites", "Light", -100, 100, 1, "+0;-0;0", a => a.Whites, (a, v) => a with { Whites = v }),
         new("Blacks", "Light", -100, 100, 1, "+0;-0;0", a => a.Blacks, (a, v) => a with { Blacks = v }),
         new("Gamma", "Light", -100, 100, 1, "+0;-0;0", a => a.Gamma, (a, v) => a with { Gamma = v }),
-        new("Temperature", "Color", -100, 100, 1, "+0;-0;0", a => a.Temperature, (a, v) => a with { Temperature = v }),
-        new("Tint", "Color", -100, 100, 1, "+0;-0;0", a => a.Tint, (a, v) => a with { Tint = v }),
-        new("Saturation", "Color", -100, 100, 1, "+0;-0;0", a => a.Saturation, (a, v) => a with { Saturation = v }),
-        new("Vibrance", "Color", -100, 100, 1, "+0;-0;0", a => a.Vibrance, (a, v) => a with { Vibrance = v }),
-        new("Hue", "Color", -180, 180, 1, "0°", a => a.Hue, (a, v) => a with { Hue = v }),
+        new("Temperature", "Colour", -100, 100, 1, "+0;-0;0", a => a.Temperature, (a, v) => a with { Temperature = v }),
+        new("Tint", "Colour", -100, 100, 1, "+0;-0;0", a => a.Tint, (a, v) => a with { Tint = v }),
+        new("Saturation", "Colour", -100, 100, 1, "+0;-0;0", a => a.Saturation, (a, v) => a with { Saturation = v }),
+        new("Vibrance", "Colour", -100, 100, 1, "+0;-0;0", a => a.Vibrance, (a, v) => a with { Vibrance = v }),
+        new("Hue", "Colour", -180, 180, 1, "0°", a => a.Hue, (a, v) => a with { Hue = v }),
         new("Clarity", "Detail", -100, 100, 1, "+0;-0;0", a => a.Clarity, (a, v) => a with { Clarity = v }),
         new("Sharpness", "Detail", 0, 100, 1, "0", a => a.Sharpness, (a, v) => a with { Sharpness = v }),
         new("Noise Reduction", "Detail", 0, 100, 1, "0", a => a.NoiseReduction, (a, v) => a with { NoiseReduction = v }),
@@ -78,7 +78,7 @@ public sealed record PhotoAdjustments
 }
 
 /// <summary>One slider of the Edit Photo window.</summary>
-/// <param name="Section">"Light", "Color", "Detail" or "Effects".</param>
+/// <param name="Section">"Light", "Colour", "Detail" or "Effects".</param>
 /// <param name="Format">.NET number format for the value label, e.g. "0.00 EV".</param>
 public sealed record PhotoAdjustmentSlider(
     string Label,

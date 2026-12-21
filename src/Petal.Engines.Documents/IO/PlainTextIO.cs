@@ -63,6 +63,7 @@ internal static class PlainTextIO
 
     private static void WriteBlocks(StringBuilder sb, IEnumerable<Block> blocks, string indent)
     {
+        Util.Nesting.Check();
         foreach (var block in blocks)
         {
             switch (block)
@@ -103,6 +104,7 @@ internal static class PlainTextIO
 
     private static void WriteList(StringBuilder sb, ListBlock list, string indent)
     {
+        Util.Nesting.Check();
         var n = list.Start;
         foreach (var item in list.Items)
         {
@@ -134,7 +136,8 @@ internal static class PlainTextIO
     /// <summary>Tables become space-aligned columns, or tab-separated when they are too wide for that.</summary>
     private static void WriteTable(StringBuilder sb, Table table, string indent)
     {
-        var rows = table.Rows.Select(r => r.Cells.Select(c => c.Blocks.PlainText().Replace('\n', ' ').Trim()).ToList()).ToList();
+        // Each cell under its own column: a merged one in its first, the columns and rows it covers empty.
+        var rows = TableLayout.Filled(table).Select(r => r.Select(c => c is null ? "" : c.Blocks.PlainText().Replace('\n', ' ').Trim()).ToList()).ToList();
         var columns = rows.Count == 0 ? 0 : rows.Max(r => r.Count);
         foreach (var r in rows)
             while (r.Count < columns) r.Add("");

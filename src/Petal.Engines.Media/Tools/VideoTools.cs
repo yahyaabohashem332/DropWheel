@@ -1,3 +1,4 @@
+using System.Text;
 using Petal.Core.Jobs;
 using Petal.Core.Util;
 using Petal.Engines.Media.Internal;
@@ -65,7 +66,16 @@ public static class VideoTools
         {
             // A subtitle or attachment the container refuses: keep just the picture.
             args = ["-i", input, "-map", $"0:{info.Video!.Index}", "-c", "copy", "-map_metadata", "0", .. Containers.MuxerArgs(target)];
-            await Ffmpeg.EncodeAsync(args, output, target.Muxer, info.DurationSeconds, safe, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await Ffmpeg.EncodeAsync(args, output, target.Muxer, info.DurationSeconds, safe, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ExternalToolException) when (!cancellationToken.IsCancellationRequested && !target.IsGif)
+            {
+                // A picture the container can't hold as it is (a WMV's or an old phone's, in MP4) is encoded.
+                var plan = ToolSupport.Plan(input, info, target, ConversionSettings.Default) with { Audio = StreamMode.Drop };
+                await MediaEncoder.RunAsync(plan, output, safe, cancellationToken).ConfigureAwait(false);
+            }
         }
         return output;
     }
@@ -194,6 +204,7 @@ public static class VideoTools
         if (cuts.Count == 0)
             throw new ArgumentException("Add at least one split point inside the video.", nameof(options));
 
+        var madeFolder = !Directory.Exists(outputFolder);
         Directory.CreateDirectory(outputFolder);
         var bounds = new List<double> { 0 };
         bounds.AddRange(cuts);
@@ -204,14 +215,22 @@ public static class VideoTools
         var extension = OutputNaming.WritableExtensionOf(input);
         var written = new List<string>();
         var done = 0.0;
-        for (var i = 0; i < bounds.Count - 1; i++)
+        try
         {
-            var (start, end) = (bounds[i], bounds[i + 1]);
-            var path = OutputNaming.Unique(outputFolder, $"{baseName} {i + 1}", extension);
-            var slice = safe.Slice(done / duration, (end - start) / duration);
-            await CutAsync(input, info, path, start, end, options.FastCopy, options.EffectiveSettings, slice, cancellationToken).ConfigureAwait(false);
-            written.Add(path);
-            done = end;
+            for (var i = 0; i < bounds.Count - 1; i++)
+            {
+                var (start, end) = (bounds[i], bounds[i + 1]);
+                var path = OutputNaming.Unique(outputFolder, $"{baseName} {i + 1}", extension);
+                var slice = safe.Slice(done / duration, (end - start) / duration);
+                await CutAsync(input, info, path, start, end, options.FastCopy, options.EffectiveSettings, slice, cancellationToken).ConfigureAwait(false);
+                written.Add(path);
+                done = end;
+            }
+        }
+        catch
+        {
+            TempOutput.DiscardAll(written, madeFolder ? outputFolder : null);
+            throw;
         }
         safe.Report(1);
         return written;
@@ -264,44 +283,96 @@ public static class VideoTools
         var withAudio = infos.Any(i => i.HasAudio);
         var total = infos.Sum(i => i.DurationSeconds);
 
-        var graph = new List<string>();
-        var concatInputs = "";
-        for (var i = 0; i < infos.Count; i++)
+        // Each group's pictures and sound, brought to one size, rate and format and laid end to end.
+        string Graph(List<MediaInfo> group)
         {
-            var info = infos[i];
-            graph.Add($"[{i}:{info.Video!.Index}]setpts=PTS-STARTPTS," +
-                      $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2," +
-                      $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=yuv420p[v{i}]");
-            concatInputs += $"[v{i}]";
-            if (withAudio)
+            var graph = new List<string>();
+            var concatInputs = "";
+            for (var i = 0; i < group.Count; i++)
             {
-                graph.Add(info.HasAudio
-                    ? $"[{i}:{info.Audio!.Index}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]"
-                    : $"anullsrc=r=48000:cl=stereo,atrim=duration={Inv.N(Math.Max(0.04, info.DurationSeconds))},aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]");
-                concatInputs += $"[a{i}]";
+                var info = group[i];
+                graph.Add($"[{i}:{info.Video!.Index}]setpts=PTS-STARTPTS," +
+                          $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2," +
+                          $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},format=yuv420p[v{i}]");
+                concatInputs += $"[v{i}]";
+                if (withAudio)
+                {
+                    graph.Add(info.HasAudio
+                        ? $"[{i}:{info.Audio!.Index}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]"
+                        : $"anullsrc=r=48000:cl=stereo,atrim=duration={Inv.N(Math.Max(0.04, info.DurationSeconds))},aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]");
+                    concatInputs += $"[a{i}]";
+                }
             }
+            graph.Add($"{concatInputs}concat=n={group.Count}:v=1:a={(withAudio ? 1 : 0)}[v]" + (withAudio ? "[a]" : ""));
+            return string.Join(';', graph);
         }
-        graph.Add($"{concatInputs}concat=n={infos.Count}:v=1:a={(withAudio ? 1 : 0)}[v]" + (withAudio ? "[a]" : ""));
 
         var target = Containers.For(F.Mp4);
-        List<string> Build(bool hardware)
+        var sound = Containers.AudioEncoderArgs(AudioCodecKind.Aac, Math.Min(settings.AudioBitrateKbps, 256), 16);
+        List<string> Build(List<MediaInfo> group, List<string> soundArgs, bool hardware)
         {
             var args = new List<string>();
-            foreach (var path in inputs)
-                args.AddRange(["-i", path]);
-            args.AddRange(["-filter_complex", string.Join(';', graph), "-map", "[v]"]);
+            foreach (var info in group)
+                args.AddRange(["-i", info.Path]);
+            args.AddRange(["-filter_complex", Graph(group), "-map", "[v]"]);
             if (withAudio)
                 args.AddRange(["-map", "[a]"]);
             args.AddRange(Containers.VideoEncoderArgs(VideoCodecKind.H264, new VideoQuality(settings.VideoCrf), hardware));
             if (withAudio)
-                args.AddRange(Containers.AudioEncoderArgs(AudioCodecKind.Aac, Math.Min(settings.AudioBitrateKbps, 256), 16));
-            args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1", "-max_muxing_queue_size", "4096", .. Containers.MuxerArgs(target)]);
+                args.AddRange(soundArgs);
+            args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1", "-max_muxing_queue_size", "4096"]);
             return args;
         }
 
-        await MediaEncoder.EncodeWithFallbackAsync(Build, settings.HardwareVideoEncoding, output, target.Muxer, total, new SafeProgress(progress), cancellationToken).ConfigureAwait(false);
+        var safe = new SafeProgress(progress);
+        if (infos.Count <= JoinedAtOnce)
+        {
+            await MediaEncoder.EncodeWithFallbackAsync(hardware => [.. Build(infos, sound, hardware), .. Containers.MuxerArgs(target)],
+                settings.HardwareVideoEncoding, output, target.Muxer, total, safe, cancellationToken).ConfigureAwait(false);
+            return output;
+        }
+
+        // Windows takes a command of 32,767 characters, and every video opened at once needs memory for its decoder: many
+        // are joined in groups, whose pictures are then copied as they are and whose sound is encoded once, over them all.
+        using var scratch = new ScratchFolder();
+        var groups = infos.Chunk(JoinedAtOnce).Select(g => g.ToList()).ToList();
+        async Task<string> GroupsAsync(bool hardware)
+        {
+            var list = new StringBuilder();
+            var before = 0.0;
+            for (var g = 0; g < groups.Count; g++)
+            {
+                var length = groups[g].Sum(i => i.DurationSeconds);
+                var part = scratch.File(Inv.I(g) + (hardware ? "h" : "s") + ".mov");
+                await Ffmpeg.EncodeAsync(Build(groups[g], ["-c:a", "pcm_s16le"], hardware), part, "mov", length,
+                    safe.Slice(0.95 * before / total, 0.95 * length / total), cancellationToken).ConfigureAwait(false);
+                list.Append("file '").Append(part.Replace("'", @"'\''")).Append("'\n");
+                before += length;
+            }
+            var path = scratch.File("parts.txt");
+            await File.WriteAllTextAsync(path, list.ToString(), cancellationToken).ConfigureAwait(false);
+            return path;
+        }
+        string parts;
+        try
+        {
+            parts = await GroupsAsync(settings.HardwareVideoEncoding).ConfigureAwait(false);
+        }
+        catch (ExternalToolException) when (settings.HardwareVideoEncoding && !cancellationToken.IsCancellationRequested)
+        {
+            // All in software then: groups of two encoders can't be copied into one stream.
+            parts = await GroupsAsync(false).ConfigureAwait(false);
+        }
+        List<string> last = ["-f", "concat", "-safe", "0", "-i", parts, "-map", "0:v:0", "-c:v", "copy"];
+        if (withAudio)
+            last.AddRange(["-map", "0:a:0", "-af", "aresample=async=1", .. sound]);
+        last.AddRange(["-map_metadata", "-1", .. Containers.MuxerArgs(target)]);
+        await Ffmpeg.EncodeAsync(last, output, target.Muxer, total, safe.Slice(0.95, 0.05), cancellationToken).ConfigureAwait(false);
         return output;
     }
+
+    /// <summary>The most videos one FFmpeg joins.</summary>
+    internal const int JoinedAtOnce = 24;
 
     /// <summary>Covers boxes with a solid colour or a heavy blur, each during its own time range. Audio is copied.</summary>
     public static async Task<string> RedactAsync(string input, string output, RedactVideoOptions options, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -417,7 +488,7 @@ public static class VideoTools
         var target = Containers.ForOutput(output, input);
         var length = end - start;
         // A fast cut copies the streams; into a container that can't hold them (a WMV's into MP4) it encodes instead.
-        var copyable = info.Video is { } v && target.CopyVideo.Contains(v.Codec) && info.AudioStreams.All(a => target.CopyAudio.Contains(a.Codec));
+        var copyable = info.Video is { } v && Containers.CanCopyVideo(target, v) && info.AudioStreams.All(a => target.CopyAudio.Contains(a.Codec));
         if (fastCopy && !target.IsGif && copyable)
         {
             List<string> args = ["-ss", Inv.N(start), "-i", input, "-t", Inv.N(length), "-map", $"0:{info.Video!.Index}", "-map", "0:a?",

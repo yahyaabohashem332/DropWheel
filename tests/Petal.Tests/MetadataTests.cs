@@ -49,4 +49,25 @@ public class MetadataTests : IDisposable
         Assert.DoesNotContain(fields, f => f.Name == "Artist");
         Assert.Contains(fields, f => f.Name == "Copyright" && f.Value == "B");
     }
+
+    [Fact]
+    public async Task Numbers_line_breaks_and_percent_signs_are_written_as_given()
+    {
+        // FFmpeg reads "%d" in a picture's name as a number too, so the photo is named afterwards.
+        var photo = Path.Combine(_dir, "50%discount.jpg");
+        File.Move(await PhotoAsync("plain.jpg"), photo);
+        var edited = Path.Combine(_dir, "50%discount Edited.jpg");
+        await ExifToolMetadata.SaveEditsAsync(photo, edited,
+            [new MetadataEdit("IFD0", "Orientation", "6"), new MetadataEdit("IFD0", "Image Description", "first line\nsecond \\ line")]);
+        Assert.Equal(["50%discount Edited.jpg", "50%discount.jpg"], Directory.GetFiles(_dir).Select(Path.GetFileName).Order());
+        var fields = await ExifToolMetadata.ReadAsync(edited);
+        Assert.Contains(fields, f => f.Name == "Orientation" && f.Value == "6");
+        Assert.Contains(fields, f => f.Name == "Image Description" && f.Value == "first line\nsecond \\ line");
+
+        // A value ExifTool can't take writes nothing, and that is not saved.
+        await Assert.ThrowsAsync<ExternalToolException>(() =>
+            ExifToolMetadata.SaveEditsAsync(photo, Path.Combine(_dir, "nothing.jpg"), [new MetadataEdit("IFD0", "Orientation", "sideways")]));
+        Assert.False(File.Exists(Path.Combine(_dir, "nothing.jpg")));
+        Assert.Equal(2, Directory.GetFiles(_dir).Length);
+    }
 }

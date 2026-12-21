@@ -417,8 +417,9 @@ public abstract partial class ToolWindow : Window
         l.Margin = new Thickness(0, 0, 8, 0);
         grid.Children.Add(l);
         Grid.SetColumn(control, 1);
-        if (control is FrameworkElement fe && fe.HorizontalAlignment == HorizontalAlignment.Stretch && control is not System.Windows.Controls.Slider)
-            fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+        // A control of a set width starts where the others do instead of floating in the middle.
+        if (control is FrameworkElement { HorizontalAlignment: HorizontalAlignment.Stretch } sized && !double.IsNaN(sized.Width))
+            sized.HorizontalAlignment = HorizontalAlignment.Left;
         grid.Children.Add(control);
         return grid;
     }
@@ -451,11 +452,10 @@ public abstract partial class ToolWindow : Window
     /// <summary>The dark, rounded panel tool windows show media in.</summary>
     protected static Border PreviewPanel(UIElement child, double height)
     {
-        var border = new Border
+        var border = new RoundedFrame
         {
             CornerRadius = new CornerRadius(12),
             Height = height,
-            ClipToBounds = true,
             Child = child,
         };
         border.SetResourceReference(Border.BackgroundProperty, "Petal.Preview");

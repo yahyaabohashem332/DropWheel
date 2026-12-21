@@ -283,6 +283,120 @@ public sealed partial class StudyFileTests(ITestOutputHelper output) : IDisposab
         Assert.Equal("البطين الأيمن", read.Quiz[0].Options[1]);
     }
 
+    /// <summary>A card's question may hold an equation: it is parted where the answer begins, not at the equation's own sign.</summary>
+    [Theory]
+    [InlineData("What is x if 2x = 4? = 2", "What is x if 2x = 4?", "2")]
+    [InlineData("What is x if 2x = 4? 2", "What is x if 2x = 4?", "2")]
+    [InlineData("What is momentum? p = mv", "What is momentum?", "p = mv")]
+    [InlineData("كم س إذا كان 2س = 4؟ = 2", "كم س إذا كان 2س = 4؟", "2")]
+    [InlineData("Solve x + 2 = 5 = x is 3", "Solve x + 2 = 5", "x is 3")]
+    [InlineData("Solve 2x=4 = x = 2", "Solve 2x=4", "x = 2")]
+    [InlineData("Pythagoras' theorem = a² + b² = c²", "Pythagoras' theorem", "a² + b² = c²")]
+    [InlineData("Newton's second law = F = ma", "Newton's second law", "F = ma")]
+    [InlineData("The formula of water = H2O", "The formula of water", "H2O")]
+    [InlineData("When is x >= 5 true? = when x is 5 or more", "When is x >= 5 true?", "when x is 5 or more")]
+    [InlineData("Membrane or wall? = plants have both", "Membrane or wall?", "plants have both")]
+    [InlineData("What is a cell? - the unit of life", "What is a cell?", "the unit of life")]
+    public void A_card_with_an_equation_in_it_is_parted_at_its_answer(string line, string front, string back)
+    {
+        Assert.Equal((front, back), StudyFile.Asked(line));
+        var card = Assert.Single(StudyFile.Read("EXPLANATION:\nIt is explained here.\nCARDS:\n- " + line)!.Cards);
+        Assert.Equal((front, back), card);
+    }
+
+    [Fact]
+    public void An_equation_on_a_line_of_its_own_carries_on_the_card_before_it()
+    {
+        var read = StudyFile.Read("""
+            EXPLANATION:
+            It is explained here.
+            CARDS:
+            - What is x if
+            2x = 4? = 2
+            - What do we do first? = divide both sides
+            so that x = 2
+            What is a root? = a value that makes it true
+            """)!;
+        Assert.Equal([("What is x if 2x = 4?", "2"), ("What do we do first?", "divide both sides so that x = 2"), ("What is a root?", "a value that makes it true")], read.Cards);
+    }
+
+    [Theory]
+    [InlineData("A plant cell", 2)]
+    [InlineData("a plant cell.", 2)]
+    [InlineData("A", 0)]
+    [InlineData("B) Leaves", 1)]
+    [InlineData("D'abord", 3)]
+    public void An_answer_given_in_words_that_begin_with_a_letter_alone_is_the_choice_it_names(string right, int choice)
+    {
+        var read = StudyFile.Read($"EXPLANATION:\nIt is explained here.\nQUIZ:\nQ: Which has a wall?\nA) An animal cell\nB) Leaves\nC) A plant cell\nD) D'abord\nRIGHT: {right}")!;
+        Assert.Equal(choice, Assert.Single(read.Quiz).Correct);
+    }
+
+    // ───────────── what the model wrote, as the page shows it ─────────────
+
+    /// <summary>
+    /// Any line a file or a model may write ends as something on the page, and ends: a line that began a table without
+    /// being one once kept the page from ever being saved.
+    /// </summary>
+    [Fact]
+    public async Task Every_odd_line_is_written_and_none_forever()
+    {
+        string[] odd = ["|", "||", "|||", "| Plant | Animal", "|x| = 5 means x = 5 or x = -5", "|x|", "|x| + |y|", "a | b", "a |", "| |", "|---|---|", "|---", "#", "##", "# ", "#x", "####### seven",
+            "-", "- ", "•", "*", "**", "***", "* * *", "1.", "1. ", "(1)", "(1) ", "123. x", "0. x", "٣. x", "`", "``", "`a", "_", "__", ">", "> x", "\t", "\u00a0", "\u200f", "\u2028", "\u0085", "\r", "[", "\\", "&", "<", "|\u00a0"];
+        var work = Task.Run(() =>
+        {
+            foreach (var a in odd)
+            {
+                Assert.True(StudyFileWriter.Rich(a, null).Length < 200, a);
+                foreach (var b in odd)
+                    foreach (var text in new[] { a + "\n" + b, "words\n" + a + "\n" + b + "\nwords", a + "\n\n" + b + "\r\n" + a })
+                        Assert.True(StudyFileWriter.Rich(text, null).Length < 800, text);
+            }
+        });
+        Assert.Same(work, await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(20))));
+        await work;
+        Assert.Equal("<p>| Plant | Animal<br>cell | yes | no</p>", StudyFileWriter.Rich("| Plant | Animal\ncell | yes | no", null));
+        Assert.Equal("<p>|x| = 5</p>", StudyFileWriter.Rich("|x| = 5", null));
+        Assert.Equal("<p>|x| + |y|</p>", StudyFileWriter.Rich("|x| + |y|", null));
+        Assert.Equal("<p>As told:</p><div class=\"table\"><table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></div><p>| end</p>", StudyFileWriter.Rich("As told:\n| a | b |\n|---|---|\n| 1 | 2 |\n| end", null));
+    }
+
+    [Fact]
+    public void Steps_go_on_counting_after_a_blank_line_or_a_line_of_working()
+    {
+        Assert.Equal("<ol><li>Write it.</li></ol><p>2x = 4</p><ol start=\"2\"><li>Divide.</li></ol><ol start=\"3\"><li>Check.</li><li>Done.</li></ol>", StudyFileWriter.Rich("1. Write it.\n2x = 4\n2. Divide.\n\n3. Check.\n4. Done.", null));
+        Assert.Equal("<ol start=\"5\"><li>خمسة</li><li value=\"8\">ثمانية</li></ol>", StudyFileWriter.Rich("٥. خمسة\n(٨) ثمانية".Replace("(٨)", "٨)"), null));
+        // Markdown's "1." on every line counts on by itself.
+        Assert.Equal("<ol><li>a</li><li>b</li></ol>", StudyFileWriter.Rich("1. a\n1. b", null));
+    }
+
+    [Theory]
+    [InlineData("2*3*4", "2*3*4")]
+    [InlineData("V = l*w*h", "V = l*w*h")]
+    [InlineData("a*b + c*d", "a*b + c*d")]
+    [InlineData("2 * 3 * 4", "2 * 3 * 4")]
+    [InlineData("ط*ع*ص", "ط*ع*ص")]
+    [InlineData("the *word* here", "the <em>word</em> here")]
+    [InlineData("(*word*), *two words*.", "(<em>word</em>), <em>two words</em>.")]
+    [InlineData("و*الكلمة* هنا", "و<em>الكلمة</em> هنا")]
+    [InlineData("l'*ion*", "l&#39;<em>ion</em>")]
+    [InlineData("**bold** and *3*", "<strong>bold</strong> and <em>3</em>")]
+    public void Stars_between_letters_or_numbers_are_a_formula_s(string text, string shown) => Assert.Equal(shown, StudyFileWriter.Inline(text, null, null));
+
+    /// <summary>
+    /// The rules the page's style must keep, by name: the explanation beside its original isn't laid out as the matching
+    /// activity's rows, the views' own boxes aren't an activity's places, and paper is light whatever look was chosen.
+    /// </summary>
+    [Fact]
+    public void The_style_keeps_apart_what_only_shares_a_name()
+    {
+        var css = File.ReadAllText(Path.Combine(RecipesFolder, "StudyFile.css"));
+        Assert.DoesNotMatch(@"(?m)^\s*(?:\.js\.beside )?\.pair\b", css);
+        Assert.DoesNotMatch(@"(?m)^\s*\.slot\b", css);
+        Assert.DoesNotMatch(@"(?m)^\.ghost \{ position: fixed;[^}]*translate", css);
+        Assert.Matches(@"@media print \{\s*@page[^}]*\}[^{]*:root, :root\[data-theme=""dark""\], :root:not\(\[data-theme=""light""\]\) \{[^}]*--text: #000", css);
+    }
+
     [Theory]
     [InlineData("NOTHING")]
     [InlineData("**NOTHING**")]

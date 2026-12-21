@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Petal.Engines.Documents.Model;
+using Petal.Engines.Documents.Text;
 
 namespace Petal.Engines.Documents.IO;
 
@@ -29,6 +30,9 @@ internal sealed class RtfReader
     {
         public Dest Dest = Dest.Normal;
         public TextStyle Style;
+
+        /// <summary>Hidden text, and text deleted with changes tracked: neither is shown.</summary>
+        public bool Hidden, Deleted;
         public int Font = -1;
         public int Uc = 1;
         public string? Link;
@@ -45,7 +49,9 @@ internal sealed class RtfReader
         public int ListOverride;
         public int ListLevel;
         public bool InTable;
-        public Alignment Alignment;
+
+        /// <summary>The letter after \q (l, r, c or j); \ql and \qr are the page's edges, whatever the text's direction.</summary>
+        public char Align;
         public bool PageBreakBefore;
         public bool LegacyBullet, LegacyNumber;
         public int LegacyLevel;
@@ -97,7 +103,12 @@ internal sealed class RtfReader
     private Model.TableRow? _row;
     private Model.TableCell? _cell;
     private readonly List<bool> _rowMerges = [];
+
+    /// <summary>The cells of the row, by index, merged into the one before them (\clmrg).</summary>
+    private readonly HashSet<int> _rowSpanned = [];
+    private Model.TableCell? _spanning;
     private bool _rowIsHeader;
+    private bool _rowRightToLeft;
     private readonly List<(int Column, Model.TableCell Cell)> _openVerticalMerges = [];
     private int _cellIndex;
 
@@ -387,8 +398,11 @@ internal sealed class RtfReader
             case "plain":
                 FlushText();
                 _state.Style = TextStyle.None;
+                _state.Hidden = _state.Deleted = false;
                 _state.Font = -1;
                 return;
+            case "v": FlushText(); _state.Hidden = param != 0; return;
+            case "deleted": FlushText(); _state.Deleted = param != 0; return;
             case "f":
                 FlushText();
                 _state.Font = param ?? -1;
@@ -439,12 +453,10 @@ internal sealed class RtfReader
             case "s": _para.StyleIndex = param ?? 0; return;
             case "outlinelevel": _para.OutlineLevel = param; return;
             case "ls": _para.ListOverride = param ?? 0; return;
-            case "ilvl": _para.ListLevel = param ?? 0; return;
+            case "ilvl": _para.ListLevel = Math.Clamp(param ?? 0, 0, 8); return;
             case "intbl": _para.InTable = true; return;
-            case "ql": _para.Alignment = Alignment.Start; return;
-            case "qc": _para.Alignment = Alignment.Center; return;
-            case "qr": _para.Alignment = Alignment.End; return;
-            case "qj" or "qd": _para.Alignment = Alignment.Justify; return;
+            case "ql" or "qc" or "qr" or "qj": _para.Align = word[1]; return;
+            case "qd": _para.Align = 'j'; return;
             case "pagebb": _para.PageBreakBefore = true; return;
             case "pnlvlblt": _para.LegacyBullet = true; return;
             case "pnlvlbody": _para.LegacyNumber = true; return;
@@ -458,10 +470,14 @@ internal sealed class RtfReader
             case "trowd":
                 // Writers repeat the row definition before \row, so start counting afresh each time.
                 _rowMerges.Clear();
+                _rowSpanned.Clear();
                 _cellDefs = 0;
                 _rowIsHeader = false;
+                _rowRightToLeft = false;
                 return;
             case "trhdr": _rowIsHeader = true; return;
+            case "rtlrow": _rowRightToLeft = true; return;
+            case "clmrg": _rowSpanned.Add(CellDefinitions()); return;
             case "clvmrg": _rowMerges.Add(true); return;
             case "clvmgf": return;
             case "cellx":
@@ -547,6 +563,8 @@ internal sealed class RtfReader
                 return;
         }
         FlushBytes();
+        if (_state.Hidden || _state.Deleted)
+            return;
         if (_text.Length > 0 && (_textStyle != _state.Style || _textLink != CurrentLink()))
             FlushText();
         _textStyle = _state.Style;
@@ -658,7 +676,17 @@ internal sealed class RtfReader
         }
         if (inlines is [InlineImage only])
             return new ImageBlock(only.Image);
-        var p = new Paragraph { Alignment = _para.Alignment };
+        var p = new Paragraph
+        {
+            Alignment = _para.Align switch
+            {
+                'c' => Alignment.Center,
+                'j' => Alignment.Justify,
+                'r' => Bidi.AtEdge(true, inlines.PlainText()),
+                'l' => Bidi.AtEdge(false, inlines.PlainText()),
+                _ => Alignment.Start,
+            },
+        };
         p.Inlines.AddRange(inlines);
         return p;
     }
@@ -699,6 +727,15 @@ internal sealed class RtfReader
         var cell = _cell ?? new Model.TableCell();
         _cell = null;
 
+        if (_cellIndex > 0 && _rowSpanned.Contains(_cellIndex))
+        {
+            // Merged into the cell before it, which grows; under a cell merged downwards too, it is that cell's already.
+            if (_spanning is not null)
+                _spanning.ColSpan++;
+            _cellIndex++;
+            return;
+        }
+
         var merged = _cellIndex < _rowMerges.Count && _rowMerges[_cellIndex];
         if (merged)
         {
@@ -706,10 +743,12 @@ internal sealed class RtfReader
             var origin = _openVerticalMerges.LastOrDefault(m => m.Column == _cellIndex).Cell;
             if (origin is not null)
                 origin.RowSpan++;
+            _spanning = null;
         }
         else
         {
             _row.Cells.Add(cell);
+            _spanning = cell;
             _openVerticalMerges.RemoveAll(m => m.Column == _cellIndex);
             _openVerticalMerges.Add((_cellIndex, cell));
         }
@@ -721,6 +760,8 @@ internal sealed class RtfReader
         FlushText();
         if (_table is null)
             return;
+        if (_rowRightToLeft)
+            _table.RightToLeft = true;
         if (_row is not null)
         {
             _row.IsHeader = _rowIsHeader && _table.Rows.All(r => r.IsHeader);

@@ -37,8 +37,8 @@ public sealed class DubWindow : MediaToolWindow
     private readonly LanguageChoice _into;
     private readonly LanguageChoice _spoken;
     // The original sound has its music: left out unless asked for.
-    private readonly CheckBox _original = new() { IsChecked = false, Margin = new Thickness(0, 0, 18, 0) };
-    private readonly CheckBox _subtitles = new() { IsChecked = true };
+    private readonly CheckBox _original = new() { IsChecked = false, Margin = new Thickness(0, 3, 18, 3) };
+    private readonly CheckBox _subtitles = new() { IsChecked = true, Margin = new Thickness(0, 3, 0, 3) };
     private readonly Segmented<int> _accuracy;
     private readonly ModelPanel _model;
     private readonly ModelPanel _voices = new(Dubbing.Models);
@@ -74,7 +74,7 @@ public sealed class DubWindow : MediaToolWindow
         var picture = new Grid { Height = 150, ClipToBounds = true };
         picture.Children.Add(new Border { Background = Brushes.Black });
         picture.Children.Add(_frame);
-        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(picture), Margin = new Thickness(0, 0, 0, 10) });
+        _settings.Children.Add(new RoundedFrame { CornerRadius = new CornerRadius(10), Child = Growing(picture), Margin = new Thickness(0, 0, 0, 10) });
         _settings.Children.Add(Text("Each line is said again in the other language, in the voice of the person who said it. The music is taken out; every other sound stays.", "Petal.Caption").WithMarginT(2));
         string home = Dubbing.Languages.Contains(LanguageChoice.Interface) && LanguageChoice.Interface != "en" ? LanguageChoice.Interface : "ar";
         // The interface's language; if that is what the video already speaks, then another (see PrepareAsync's otherwise).

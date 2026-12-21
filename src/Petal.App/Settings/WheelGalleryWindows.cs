@@ -89,7 +89,7 @@ internal sealed class WheelGalleryList : StackPanel
         var words = new StackPanel { Children = { name } };
         if (description.Length > 0)
             words.Children.Add(ToolWindow.PlainText(description, "Petal.Caption"));
-        var labels = string.Join(" · ", sample.Items.Select(Label));
+        var labels = string.Join(" · ", sample.Items.Select(Label).Where(l => l.Length > 0));
         var petals = ToolWindow.PlainText(labels, "Petal.Caption");
         petals.TextWrapping = TextWrapping.Wrap;
         petals.Opacity = 0.75;
@@ -145,7 +145,7 @@ internal sealed class WheelGalleryList : StackPanel
     }
 
     /// <summary>A petal's short name, as the wheel shows it.</summary>
-    private static string Label(WheelEntry e) => e.Kind == EntryKind.Action && WheelActions.Get(e.Action) is { } a ? L.T(a.Name) : L.T(e.Name ?? e.Label ?? "");
+    private static string Label(WheelEntry e) => e.Kind == EntryKind.Action && WheelActions.Get(e.Action) is { } a ? L.T(a.Name) : L.T(Rings.Item(e).Name);
 
     internal void FindForTest(string words) => _find.Text = words;
 
@@ -158,7 +158,7 @@ internal sealed class WheelGalleryList : StackPanel
 /// <summary>Brings in a wheel someone shared: a .petalwheel file or the line of text they sent.</summary>
 internal sealed class ImportWheelWindow : ToolWindow
 {
-    private readonly TextBox _code = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 70, FlowDirection = FlowDirection.LeftToRight };
+    private readonly TextBox _code = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 72, VerticalContentAlignment = VerticalAlignment.Stretch, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FlowDirection = FlowDirection.LeftToRight };
     private readonly TextBlock _about;
     private readonly Action _added;
     private UserWheel? _wheel;

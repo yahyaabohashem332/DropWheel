@@ -52,8 +52,11 @@ public static class ShortsMaker
         var transcript = await Transcriber.TranscribeWordsAsync(samples, new TranscribeOptions(model, language, WordTimes: true), levels, progress, cancellationToken)
             .ConfigureAwait(false);
         var source = new ShortsSource(video, transcript.Language, transcript.Segments, levels);
-        Write(CacheKey(video, model, language), source);
-        return source;
+        // As it will be read back next time, its times and levels rounded: what is worked out from them (the pieces of Edit
+        // by Text, which its cuts are counted in) then comes out the same.
+        var key = CacheKey(video, model, language);
+        Write(key, source);
+        return Read(key, video) ?? source;
     }
 
     /// <summary>Whether this video was heard before with this model and language (opening it again is then immediate).</summary>

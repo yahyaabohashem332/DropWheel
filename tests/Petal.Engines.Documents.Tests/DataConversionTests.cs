@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using Petal.Core.Formats;
 using Petal.Core.Jobs;
@@ -355,5 +356,87 @@ public sealed class DataConversionTests
         var to = id == "json" ? F.Yaml : F.Json;
         var error = await Assert.ThrowsAsync<DataShapeException>(() => Convert(text, from, to));
         Assert.Contains(message, error.Message);
+    }
+
+    [Theory]
+    [InlineData("08540")]
+    [InlineData("00")]
+    [InlineData("05551234567")]
+    [InlineData("-007.5")]
+    [InlineData("2024_01")]
+    [InlineData("0x1_F")]
+    [InlineData(".inf")]
+    public void Numbers_with_a_zero_in_front_stay_text_in_yaml(string value)
+    {
+        var yaml = DataTree.WriteYaml(new JsonObject { ["code"] = value });
+        Assert.Equal($"code: \"{value}\"\n", yaml);      // quoted, so no other program takes it for a number
+        Assert.Equal(value, (string?)DataTree.ReadYaml(yaml)!["code"]);
+        Assert.Equal(value, (string?)DataTree.ReadYaml("code: " + value)!["code"]);
+    }
+
+    [Fact]
+    public void Yaml_aliases_that_would_fill_the_memory_are_refused()
+    {
+        var text = new StringBuilder("a: &a [x, x, x, x, x, x, x, x, x]\n");
+        for (char c = 'b'; c <= 'i'; c++)
+            text.Append($"{c}: &{c} [{string.Join(", ", Enumerable.Repeat("*" + (char)(c - 1), 9))}]\n");
+        var error = Assert.Throws<DataShapeException>(() => DataTree.ReadYaml(text.ToString()));
+        Assert.Contains("aliases", error.Message);
+    }
+
+    [Fact]
+    public void Deeply_nested_data_is_written_and_xml_without_end_refused()
+    {
+        var json = string.Concat(Enumerable.Repeat("{\"a\":", 200)) + "1" + new string('}', 200);
+        Assert.Equal(200, DataTree.WriteJson(DataTree.ReadJson(json)).Count(c => c == '}'));
+        Assert.Equal(json + "\n", DataTree.WriteJsonLines(new JsonArray(DataTree.ReadJson(json))));
+        var table = DataTables.ToWorkbook(new JsonArray(new JsonObject { ["v"] = DataTree.ReadJson(json) }), "t");
+        Assert.Equal(json, table.Sheets[0].Rows[1][0].RawText);
+
+        var xml = string.Concat(Enumerable.Repeat("<a>", 5_000)) + string.Concat(Enumerable.Repeat("</a>", 5_000));
+        Assert.Contains("nested", Assert.Throws<DataShapeException>(() => DataTree.ReadXml(xml)).Message);
+    }
+
+    [Fact]
+    public void Json_that_came_from_xml_or_holds_control_characters_becomes_xml()
+    {
+        var xml = DataTree.WriteXml(JsonNode.Parse("""{"feed":{"@xmlns":"http://www.w3.org/2005/Atom","@xmlns:x":"u:x","@id":"1\u0001","title":"a\u0001b\u000Bc"}}"""));
+        var again = DataTree.ReadXml(xml);
+        Assert.Equal("1", (string?)again["feed"]!["@id"]);
+        Assert.Equal("abc", (string?)again["feed"]!["title"]);
+        Assert.Equal("<a>b</a>", XElement.Parse(DataTree.WriteXml(new JsonObject { ["a"] = "\uD83Db" })).ToString()); // half an emoji
+    }
+
+    [Fact]
+    public void Toml_keeps_whole_numbers_too_long_for_it_as_text()
+    {
+        var toml = DataTree.WriteToml(JsonNode.Parse("""{"id":123456789012345678901234567890,"n":9007199254740993,"x":1.5}"""), out _);
+        Assert.Contains("id = \"123456789012345678901234567890\"", toml);
+        Assert.Contains("n = 9007199254740993", toml);
+        Assert.Contains("x = 1.5", toml);
+    }
+
+    [Fact]
+    public void Xml_is_read_in_the_encoding_it_declares()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var turkish = "<?xml version=\"1.0\" encoding=\"windows-1254\"?><city><name>Şişli</name></city>";
+        Assert.Equal("Şişli", (string?)DataTree.ReadXml(Encoding.GetEncoding(1254).GetBytes(turkish))["city"]!["name"]);
+        // A file that was saved again in another encoding, its first line left as it was.
+        var wrong = "<?xml version=\"1.0\" encoding=\"utf-16\"?><city><name>Şişli</name></city>";
+        Assert.Equal("Şişli", (string?)DataTree.ReadXml(Encoding.UTF8.GetBytes(wrong))["city"]!["name"]);
+    }
+
+    [Fact]
+    public void Contacts_in_old_encodings_are_read_whole()
+    {
+        const string card = "BEGIN:VCARD\r\nVERSION:2.1\r\nN;ENCODING=8BIT;CHARSET=UTF-8:Kaya;Elif\r\nTEL;ENCODING=7BIT:0555\r\nNOTE:C:\\\\new\\, old\\nnext\r\nPHOTO;ENCODING=b:/9j/\r\nEND:VCARD\r\n";
+        foreach (var bytes in new[] { Encoding.UTF8.GetBytes(card), [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(card)] })
+        {
+            var contact = Assert.Single(VCard.Read(bytes));
+            Assert.Equal("Elif Kaya", contact.Name);
+            Assert.Equal("0555", contact.Phones.Single().Value);
+            Assert.Equal("C:\\new, old\nnext", contact.Note);
+        }
     }
 }

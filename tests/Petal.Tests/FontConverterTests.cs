@@ -136,6 +136,65 @@ public sealed class FontConverterTests : IDisposable
         CloseEnough(Letters(Arial, Text), Letters(ttf, Text), 0);
     }
 
+    /// <summary>The table is part of the format: W3C's WOFF2, "Known Table Tags".</summary>
+    [Fact]
+    public void Woff2_numbers_its_tables_as_the_standard_does()
+    {
+        Assert.Equal(63, Woff2.KnownTags.Length);
+        foreach (var (tag, number) in new[] { ("cmap", 0), ("glyf", 10), ("CFF ", 13), ("GSUB", 28), ("CBLC", 33), ("COLR", 34), ("CPAL", 35), ("SVG ", 36), ("sbix", 37),
+            ("avar", 39), ("cvar", 43), ("fvar", 47), ("gvar", 48), ("trak", 56), ("Silf", 58), ("Sill", 62) })
+            Assert.Equal((tag, number), (tag, Array.IndexOf(Woff2.KnownTags, tag)));
+    }
+
+    private static byte[] Words(params int[] values) => [.. values.SelectMany(v => new[] { (byte)(v >> 8), (byte)v })];
+
+    /// <summary>Glyphs at even places just under short offsets' limit go past it when each is put at a multiple of four.</summary>
+    [Fact]
+    public void Woff2_of_a_font_at_the_limit_of_short_offsets_has_long_ones()
+    {
+        const int glyphs = 4300;
+        // Three points too far apart for small steps, in 30 bytes.
+        byte[] glyph = [.. Words(1, 0, 0, 1000, 1500, 2, 0), 1, 0, 1, .. Words(0, 1000, -500, 0, 700, 800), 0];
+        Assert.Equal(30, glyph.Length);
+        var font = new SfntFont();
+        font.Tables["head"] = new byte[54];
+        font.Tables["maxp"] = [0, 1, 0, 0, .. Words(glyphs)];
+        font.Tables["glyf"] = [.. Enumerable.Repeat(glyph, glyphs).SelectMany(b => b)];
+        font.Tables["loca"] = Words([.. Enumerable.Range(0, glyphs + 1).Select(i => i * 15)]);
+        var back = SfntFont.Read(Woff2.Write(font));
+        Assert.Equal(1, back.Table("head")[51]);
+        Assert.Equal((glyphs + 1) * 4, back.Table("loca").Length);
+        var (before, after) = (GlyfTable.Read(font), GlyfTable.Read(back));
+        Assert.Equal(before[0][0], after[0][0]);
+        Assert.Equal(before[^1][0], after[^1][0]);
+    }
+
+    [Fact]
+    public async Task A_damaged_character_map_ends()
+    {
+        var font = new SfntFont();
+        // One table, for all of Unicode, in groups whose ends are nonsense.
+        font.Tables["cmap"] = [.. Words(0, 1, 3, 10, 0, 12), .. Words(12, 0, 0, 52, 0, 0, 0, 3), .. Words(0, 65, 0, 66, 0, 1), .. Words(0, 67, 0x7FFF, 0xFFFF, 0, 3), .. Words(0xFFFF, 0, 0xFFFF, 0xFFFF, 0, 9)];
+        var map = await Task.Run(font.CharacterOfGlyph).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal((65, 66, 67), (map[1], map[2], map[3]));
+        Assert.True(map.Count <= 65536);
+    }
+
+    /// <summary>An older font's accented letter: "endchar" with the accent's place and the codes of the two letters it is made of.</summary>
+    [Fact]
+    public void A_letter_made_of_two_others_is_drawn_whole()
+    {
+        List<PathStep> Square(int x, int y) => [new('M', 0, 0, 0, 0, x, y), new('L', 0, 0, 0, 0, x + 10, y), new('L', 0, 0, 0, 0, x + 10, y + 10)];
+        byte[] accented = [28, .. Words(200), 28, .. Words(300), 28, .. Words(193), 28, .. Words(194), 14];
+        var cff = CffTable.Write("Old", 1000, (0, 0, 1000, 1000), [".notdef", "a", "b", "c"], [CffTable.CharStringOf([], 0), CffTable.CharStringOf(Square(0, 0), 0), CffTable.CharStringOf(Square(50, 60), 0), accented]);
+        // The letters' names as the standard ones the codes 193 and 194 stand for (grave and acute).
+        int at = cff.AsSpan().IndexOf(new byte[] { 2, 1, 0x87, 0, 2 });
+        cff[at + 1] = 0;
+        cff[at + 2] = 124;
+        var glyphs = CffTable.Read(cff, 1000);
+        Assert.Equal([.. Square(0, 0).Select(p => (p.Kind, p.X, p.Y)), .. Square(250, 360).Select(p => (p.Kind, p.X, p.Y))], glyphs[3].Select(p => (p.Kind, p.X, p.Y)));
+    }
+
     [Fact]
     public void Woff2_keeps_every_points_and_every_hint_of_the_outlines()
     {

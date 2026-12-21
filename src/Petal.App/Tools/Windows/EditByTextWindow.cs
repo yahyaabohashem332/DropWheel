@@ -107,7 +107,7 @@ public sealed class EditByTextWindow : MediaToolWindow
         var cover = new Grid { Height = 150, ClipToBounds = true };
         cover.Children.Add(new Border { Background = Brushes.Black });
         cover.Children.Add(_cover);
-        _coverBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(cover), Margin = new Thickness(0, 0, 0, 10) };
+        _coverBox = new RoundedFrame { CornerRadius = new CornerRadius(10), Child = Growing(cover), Margin = new Thickness(0, 0, 0, 10) };
         _settings.Children.Add(_coverBox);
         _settings.Children.Add(Text("What was said is written down, each word with its time. Take words out of the text and they are cut out of the picture and the sound.", "Petal.Caption").WithMarginT(2));
         int preferred = Array.FindLastIndex(Models, ModelStore.IsAvailable) is >= 0 and var found ? found : 1;
@@ -140,7 +140,7 @@ public sealed class EditByTextWindow : MediaToolWindow
         _picture.Children.Add(new Border { Background = Brushes.Black });
         _picture.Children.Add(_still);
         AttachPlayer(_picture);
-        _pictureBox = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(_picture), Margin = new Thickness(0, 0, 0, 10) };
+        _pictureBox = new RoundedFrame { CornerRadius = new CornerRadius(10), Child = Growing(_picture), Margin = new Thickness(0, 0, 0, 10) };
         _editor.Children.Add(_pictureBox);
 
         _play = IconButton("play", "Play the edit (Space)", 16);
@@ -162,7 +162,7 @@ public sealed class EditByTextWindow : MediaToolWindow
         _findHint = Text("Find words (Ctrl+F)", "Petal.Caption");
         _findHint.IsHitTestVisible = false;
         _findHint.VerticalAlignment = VerticalAlignment.Center;
-        _findHint.Margin = new Thickness(9, 0, 9, 0);
+        _findHint.Margin = new Thickness(11, 0, 11, 0);
         _foundCount.Style = (Style)FindResource("Petal.Caption");
         _takeFound.Content = L.T("Take them out");
         _takeFound.Click += (_, _) => Change(set => set.UnionWith(_found));

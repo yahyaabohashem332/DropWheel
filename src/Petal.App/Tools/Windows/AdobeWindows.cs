@@ -116,6 +116,7 @@ public static class AdobeToolSetup
             BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Center,
             ToolTip = $"{swatch.Name} · {swatch.Hex}" + (swatch.Spot ? " · " + L.T("spot colour") : ""),
         };
         colour.MouseLeftButtonUp += (_, _) =>
@@ -130,9 +131,13 @@ public static class AdobeToolSetup
             bool arabic = swatch.Name.Any(c => c is >= '\u0600' and <= '\u06FF');
             var name = Data(swatch.Name, "Petal.Caption", leftToRight: !arabic);
             name.MaxWidth = size + 14;
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            name.TextAlignment = System.Windows.TextAlignment.Center;
             panel.Children.Add(name);
         }
-        panel.Children.Add(Data(swatch.Hex, "Petal.Caption", leftToRight: true));
+        var code = Data(swatch.Hex, "Petal.Caption", leftToRight: true);
+        code.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(code);
         return panel;
     }
 

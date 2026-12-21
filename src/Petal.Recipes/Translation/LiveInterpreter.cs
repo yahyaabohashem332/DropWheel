@@ -282,6 +282,10 @@ public sealed class LiveTranslator : ILiveTranslator
 {
     private readonly HashSet<string> _asked = [];
     private readonly SmallSoFar _soFar = new();
+    private DateTime _cloudAgain;
+
+    /// <summary>The longest a finished sentence waits for a cloud model: past that the talk has gone on without it.</summary>
+    internal TimeSpan CloudWait { get; init; } = TimeSpan.FromSeconds(12);
 
     /// <summary>Whether the model is told that the words were written down from speech, and may be misheard.</summary>
     public bool Heard { get; init; } = true;
@@ -318,8 +322,24 @@ public sealed class LiveTranslator : ILiveTranslator
 
     public async Task<string?> SentenceAsync(string text, string from, string to, IReadOnlyList<string> before, string shown, CancellationToken cancellationToken)
     {
-        if (Cloud.CloudAi.CanTranslate)
-            return (await Translator.TranslateAsync([text], from.Length > 0 ? from : "auto", to, null, cancellationToken).ConfigureAwait(false))[0];
+        bool here = Small(from, to) || GemmaTranslation.Ready;
+        if (Cloud.CloudAi.CanTranslate && !(here && DateTime.UtcNow < _cloudAgain))
+        {
+            // Sentences are translated one after another: one the provider never answers would hold up all that follow.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(CloudWait);
+            try
+            {
+                return (await Translator.TranslateAsync([text], from.Length > 0 ? from : "auto", to, null, limit.Token).ConfigureAwait(false))[0];
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                if (!here)
+                    throw ex is OperationCanceledException ? new Cloud.CloudException("The provider's service is having trouble. Try again later.", ex) : ex;
+                // This PC's model goes on with it, and with the next ones for a while.
+                _cloudAgain = DateTime.UtcNow.AddMinutes(1);
+            }
+        }
         if (Small(from, to))
             return await Task.Run(() => _soFar.Final(text, from, to, shown, cancellationToken), cancellationToken).ConfigureAwait(false);
         if (SmallWanted(from, to, Card) || !GemmaTranslation.Ready)

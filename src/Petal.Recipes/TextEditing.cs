@@ -37,6 +37,8 @@ public static class TextEditing
         progress?.Report(0.04);
         var loudness = SoundLevels.Measure(samples, perSecond: Fine);
         WriteLoudness(key, loudness);
+        // As it will be read back next time (see ShortsMaker.HearAsync).
+        loudness = ReadLoudness(key) ?? loudness;
         var source = heard
             ? await ShortsMaker.ListenAsync(video, model, language, null, cancellationToken).ConfigureAwait(false)
             : await ShortsMaker.HearAsync(video, samples, model, language, progress is null ? null : new Part(progress, 0.04, 1), cancellationToken).ConfigureAwait(false);

@@ -51,6 +51,10 @@ internal sealed class SheetView : FloatView
         _grid.SetResourceReference(Control.ForegroundProperty, "Petal.Text");
         _grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "Petal.Divider");
         _grid.SetResourceReference(DataGrid.VerticalGridLinesBrushProperty, "Petal.Divider");
+        _grid.Resources[typeof(DataGridColumnHeader)] = HeaderStyle(typeof(DataGridColumnHeader), new Thickness(0, 0, 1, 1), HorizontalAlignment.Center);
+        _grid.Resources[typeof(DataGridRowHeader)] = HeaderStyle(typeof(DataGridRowHeader), new Thickness(0, 0, 1, 1), HorizontalAlignment.Right);
+        // The theme finds the corner's style by this key (Aero2's DataGridSelectAllButtonStyle).
+        _grid.Resources[new ComponentResourceKey(typeof(DataGrid), "DataGridSelectAllButtonStyle")] = Corner();
         _grid.LoadingRow += (_, e) => e.Row.Header = (e.Row.GetIndex() + 1).ToString(System.Globalization.CultureInfo.CurrentCulture);
         var tabs = new ScrollViewer { Content = _tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(6, 4, 6, 4) };
         tabs.SetResourceReference(Control.BackgroundProperty, "Petal.Control");
@@ -70,8 +74,9 @@ internal sealed class SheetView : FloatView
         {
             _sheets = await Task.Run(() => Viewing.ReadSheets(Path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Xml.XmlException or FormatException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // ExcelDataReader's errors (a password, a damaged file) come straight from Exception.
             Log.Info($"float: {System.IO.Path.GetFileName(Path)} not read as a sheet ({ex.Message})");
             Children.Clear();
             Children.Add(QuickLookWindow.Fallback(Path));
@@ -90,6 +95,32 @@ internal sealed class SheetView : FloatView
         }
         ((FrameworkElement)_tabs.Parent).Visibility = _sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ShowSheet(0);
+    }
+
+    /// <summary>The column letters and row numbers in the theme's colours: Windows' own are white in the dark theme.</summary>
+    private static Style HeaderStyle(Type type, Thickness border, HorizontalAlignment align)
+    {
+        var style = new Style(type);
+        style.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("Petal.Control")));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("Petal.TextSecondary")));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("Petal.Divider")));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, border));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 3, 6, 3)));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, align));
+        style.Setters.Add(new Setter(Control.FontSizeProperty, 12.0));
+        return style;
+    }
+
+    /// <summary>The corner above the row numbers, which chooses every cell: a plain square in the theme's colour.</summary>
+    private static Style Corner()
+    {
+        var face = new FrameworkElementFactory(typeof(Border));
+        face.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
+        face.SetResourceReference(Border.BorderBrushProperty, "Petal.Divider");
+        face.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 1, 1));
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(Button)) { VisualTree = face }));
+        return style;
     }
 
     /// <summary>A column's letters, as Excel writes them: A … Z, AA, AB …</summary>

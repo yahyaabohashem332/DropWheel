@@ -996,7 +996,7 @@ public sealed partial class WheelWindow : Window
 
         var topWarning = analysis.Warnings.OrderByDescending(w => GetWarningSeverity(w.Type)).First();
         var title = L.T("⚠ Suspicious link detected");
-        var subtitle = L.F("{0} (Risk: {1}%)", topWarning.Message, analysis.RiskScore);
+        var subtitle = L.F("{0} (Risk: {1}%)", L.T(topWarning.Message), analysis.RiskScore);
 
         _content = new WheelContent([], title);
         Draw(animate: true);
@@ -1008,7 +1008,7 @@ public sealed partial class WheelWindow : Window
             Dispatcher.BeginInvoke(() =>
             {
                 if (_link != _link || !_open) return;
-                SetHub(title, subtitle + "\n\n" + string.Join("\n", analysis.Warnings.Select(w => w.Detail)), animate: true);
+                SetHub(title, subtitle + "\n\n" + string.Join("\n", analysis.Warnings.Select(w => L.T(w.Detail))), animate: true);
             });
         });
     }

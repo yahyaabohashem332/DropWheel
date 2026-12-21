@@ -41,6 +41,27 @@ public sealed class FolderContents
 
     public static bool HasFolders(IEnumerable<string> paths) => paths.Any(Directory.Exists);
 
+    /// <summary>A folder's name for what is made of it, and for a whole drive its label or its letter ("USB", "E").</summary>
+    public static string NameOf(string folder)
+    {
+        var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(folder));
+        if (name.Length > 0)
+            return name;
+        var root = System.IO.Path.GetPathRoot(folder) ?? folder;
+        try
+        {
+            var label = new DriveInfo(root).VolumeLabel;
+            if (!string.IsNullOrWhiteSpace(label) && label.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0)
+                return label.Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // A share or a drive that isn't ready: its letter will do.
+        }
+        var letters = new string(root.Where(char.IsLetterOrDigit).ToArray());
+        return letters.Length > 0 ? letters : "Drive";
+    }
+
     /// <summary>Read-only pictures count as pictures: a folder of RAW and JPEG photos is a folder of photos.</summary>
     public static FormatFamily KindOf(FileFormat format) => format.Family == FormatFamily.Vector ? FormatFamily.Image : format.Family;
 
@@ -65,7 +86,8 @@ public sealed class FolderContents
         {
             if (Directory.Exists(path))
             {
-                var root = System.IO.Path.GetFullPath(path).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+                // A drive keeps its backslash: "C:" alone is the folder DropWheel was started in on that drive.
+                var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
                 folders.Add(root);
                 var found = new List<FolderFile>();
                 foreach (var (file, length) in Inside(root))
@@ -109,7 +131,8 @@ public sealed class FolderContents
             ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && !Temporary(e.FileName),
             // Links and junctions can point back up the tree; dot-folders hold tools' own files.
             ShouldRecursePredicate = (ref FileSystemEntry e) =>
-                (e.Attributes & FileAttributes.ReparsePoint) == 0 && !e.FileName.StartsWith('.') && !SkippedFolders.Contains(e.FileName.ToString()),
+                !e.FileName.StartsWith('.') && !SkippedFolders.Contains(e.FileName.ToString())
+                && ((e.Attributes & FileAttributes.ReparsePoint) == 0 || !Util.OnThisPc.IsLink(e.ToFullPath(), e.Attributes)),
         };
 
     private static bool Temporary(ReadOnlySpan<char> name)

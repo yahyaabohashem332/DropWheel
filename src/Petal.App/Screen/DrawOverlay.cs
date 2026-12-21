@@ -63,6 +63,8 @@ internal sealed class DrawOverlay : MonitorWindow
     private DrawToolbar? _bar;
     private BitmapSource? _still;
     private DrawBoard _board;
+    // The first board is set: a still given when the drawing opened is used for it, any later one is taken anew.
+    private bool _boardSet;
     private DrawTool _tool = DrawTool.Pen;
     private Color _colour = Colours[0];
     private int _size = 1;
@@ -99,6 +101,9 @@ internal sealed class DrawOverlay : MonitorWindow
     }
 
     internal static DrawOverlay ForSnapshot() => new(new RECT { Right = 1920, Bottom = 1080 }, DrawBoard.Live, null, null);
+
+    /// <summary>The strokes drawn, for tests.</summary>
+    internal StrokeCollection Strokes => _ink.Strokes;
 
     private DrawOverlay(RECT bounds, DrawBoard board, BitmapSource? still, Action<string, ScreenPoint>? openFiles) : base(bounds)
     {
@@ -166,7 +171,8 @@ internal sealed class DrawOverlay : MonitorWindow
 
     public void SetBoard(DrawBoard board)
     {
-        if (board == DrawBoard.Still && _still is null)
+        // Back to a still from another board, the screen may have changed meanwhile: it is taken again.
+        if (board == DrawBoard.Still && (_still is null || _boardSet && _board != DrawBoard.Still))
         {
             // A still taken now must not show the drawing or the strip.
             Opacity = 0;
@@ -178,6 +184,7 @@ internal sealed class DrawOverlay : MonitorWindow
             _bar?.Show();
         }
         _board = board;
+        _boardSet = true;
         _backdrop.Fill = board switch
         {
             DrawBoard.Still when _still is not null => new ImageBrush(_still) { Stretch = Stretch.Fill },
@@ -434,18 +441,25 @@ internal sealed class DrawOverlay : MonitorWindow
         if (!from.TryPop(out var change))
             return;
         _replaying = true;
-        var (add, remove) = backwards ? (change.Removed, change.Added) : (change.Added, change.Removed);
-        var (textAdd, textRemove) = backwards ? (change.TextRemoved, change.TextAdded) : (change.TextAdded, change.TextRemoved);
-        if (remove is not null)
-            _ink.Strokes.Remove(remove);
-        if (add is not null)
-            _ink.Strokes.Add(add);
-        foreach (var t in textRemove ?? [])
-            _ink.Children.Remove(t);
-        foreach (var t in textAdd ?? [])
-            if (!_ink.Children.Contains(t))
-                _ink.Children.Add(t);
-        _replaying = false;
+        try
+        {
+            var (add, remove) = backwards ? (change.Removed, change.Added) : (change.Added, change.Removed);
+            var (textAdd, textRemove) = backwards ? (change.TextRemoved, change.TextAdded) : (change.TextAdded, change.TextRemoved);
+            // Only strokes still there: one gone some other way must not end undo for the rest of the drawing.
+            if (remove is not null)
+                _ink.Strokes.Remove(new StrokeCollection(remove.Where(_ink.Strokes.Contains)));
+            if (add is not null)
+                _ink.Strokes.Add(new StrokeCollection(add.Where(s => !_ink.Strokes.Contains(s))));
+            foreach (var t in textRemove ?? [])
+                _ink.Children.Remove(t);
+            foreach (var t in textAdd ?? [])
+                if (!_ink.Children.Contains(t))
+                    _ink.Children.Add(t);
+        }
+        finally
+        {
+            _replaying = false;
+        }
         to.Push(change);
         _bar?.Refresh();
     }
@@ -455,17 +469,21 @@ internal sealed class DrawOverlay : MonitorWindow
         CommitText();
         if (_ink.Strokes.Count == 0 && _ink.Children.Count == 0)
             return;
-        _replaying = true;
-        var strokes = _ink.Strokes.Clone();
+        // The same stroke objects, not copies: undo brings these back, and the steps before it remove them by name.
+        var strokes = new StrokeCollection(_ink.Strokes);
         var texts = _ink.Children.Cast<UIElement>().ToList();
-        _ink.Strokes.Clear();
-        _ink.Children.Clear();
-        _replaying = false;
-        Push(new Change(null, strokes.Count > 0 ? StrokesOf(_ink.Strokes, strokes) : null, null, texts));
+        _replaying = true;
+        try
+        {
+            _ink.Strokes.Clear();
+            _ink.Children.Clear();
+        }
+        finally
+        {
+            _replaying = false;
+        }
+        Push(new Change(null, strokes.Count > 0 ? strokes : null, null, texts));
     }
-
-    // The cleared strokes, as the same objects that come back on undo.
-    private static StrokeCollection StrokesOf(StrokeCollection _, StrokeCollection cleared) => cleared;
 
     // ---------- saving ----------
 
@@ -497,13 +515,24 @@ internal sealed class DrawOverlay : MonitorWindow
     {
         var picture = Picture();
         var folder = Wheels.Screenshots.Folder;
-        Directory.CreateDirectory(folder);
         var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
-        var path = Petal.Core.Jobs.OutputNaming.Unique(folder, $"Drawing {stamp}", "png");
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(picture));
-        using (var stream = File.Create(path))
+        string path;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            path = Petal.Core.Jobs.OutputNaming.Unique(folder, $"Drawing {stamp}", "png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(picture));
+            using var stream = File.Create(path);
             encoder.Save(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // The drawing stays open, so it can be saved again once there is room.
+            Log.Info($"Saving a drawing: {ex.Message}");
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Couldn't save"), ex is UnauthorizedAccessException ? L.T("The file couldn't be saved there.") : ex.Message);
+            return;
+        }
         var at = new ScreenPoint(Bounds.Left + Bounds.Width / 2, Bounds.Top + Bounds.Height / 2);
         var card = Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Drawing saved"), L.T("Click to open the wheel for it"));
         card.Succeed(L.T("Drawing saved"), System.IO.Path.GetFileName(path), _openFiles is null ? null : (Action)(() =>
@@ -637,8 +666,18 @@ internal sealed class DrawToolbar : Window
     public void PlaceOver(RECT bounds, double scale)
     {
         UpdateLayout();
-        Left = bounds.Left / scale + (bounds.Width / scale - ActualWidth) / 2;
-        Top = bounds.Top / scale + 14;
+        // In pixels: set in Left and Top, WPF would turn them back with the scale of the monitor the strip is on now.
+        int width = (int)Math.Round(ActualWidth * scale);
+        int x = bounds.Left + (bounds.Width - width) / 2, y = bounds.Top + (int)Math.Round(14 * scale);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        // Twice: arriving on a monitor with another scale changes the strip's size, and so where its middle is.
+        for (int i = 0; i < 2; i++)
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            UpdateLayout();
+            width = (int)Math.Round(ActualWidth * scale);
+            x = bounds.Left + (bounds.Width - width) / 2;
+        }
     }
 
     private UIElement Build()

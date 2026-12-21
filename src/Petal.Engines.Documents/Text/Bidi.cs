@@ -72,6 +72,13 @@ internal static class Bidi
         return false;
     }
 
+    /// <summary>
+    /// The alignment of a paragraph that a file puts at the page's left or right edge. The model's Start and End follow
+    /// the text's own direction: for Arabic the right edge is where lines start.
+    /// </summary>
+    public static Model.Alignment AtEdge(bool right, string text) =>
+        right == IsRtlParagraph(text) ? Model.Alignment.Start : Model.Alignment.End;
+
     /// <summary>Scripts that need shaping or reordering a plain PDF text renderer cannot do well.</summary>
     public static bool NeedsComplexLayout(string text)
     {
@@ -235,10 +242,17 @@ internal static class Bidi
             }
         }
 
-        var sb = new StringBuilder(n);
+        var visual = new char[n];
         for (var i = 0; i < n; i++)
-            sb.Append(chars[order[i]]);
-        return sb.ToString();
+            visual[i] = chars[order[i]];
+        // Reversal turned the two halves of an emoji (or any character past U+FFFF) round: they go back in order.
+        for (var i = 0; i + 1 < n; i++)
+            if (char.IsLowSurrogate(visual[i]) && char.IsHighSurrogate(visual[i + 1]))
+            {
+                (visual[i], visual[i + 1]) = (visual[i + 1], visual[i]);
+                i++;
+            }
+        return new string(visual);
     }
 
     private static Cls Strength(Cls c) => c == Cls.D ? Cls.R : c;

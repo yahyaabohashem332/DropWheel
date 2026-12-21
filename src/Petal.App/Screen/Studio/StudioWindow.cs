@@ -119,7 +119,7 @@ internal sealed class StudioWindow : ToolWindow
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(InspectorWidth) });
         var stage = _stage;
-        var frame = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = _preview };
+        var frame = new RoundedFrame { CornerRadius = new CornerRadius(10), Child = _preview };
         frame.SetResourceReference(Border.BackgroundProperty, "Petal.Preview");
         stage.Children.Add(frame);
         _exportFill.SetResourceReference(Border.BackgroundProperty, "Petal.Accent");

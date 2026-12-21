@@ -345,7 +345,9 @@ internal sealed class PdfView : FloatView
         text = text.Trim();
         if (text.Length == 0)
         {
+            // Forgotten as well, so the same words looked for again are found again.
             _found = [];
+            _sought = "";
             DrawMarks();
             return (0, 0);
         }
@@ -355,7 +357,8 @@ internal sealed class PdfView : FloatView
             _found = Find(pages.Select(p => p.Words.Select(w => (w.Text, w.Box)).ToList()).ToList(), text);
             _sought = text;
             // From the page in view onwards.
-            _foundAt = _found.FindIndex(f => f.Page >= _page) is var first and >= 0 ? (forward ? first - 1 : first) : -1;
+            // With none from there on, the first or the last of all.
+            _foundAt = _found.FindIndex(f => f.Page >= _page) is var first and >= 0 ? (forward ? first - 1 : first) : forward ? -1 : 0;
         }
         if (_found.Count == 0)
         {
@@ -363,7 +366,7 @@ internal sealed class PdfView : FloatView
             return (0, 0);
         }
         _foundAt = ((forward ? _foundAt + 1 : _foundAt - 1) % _found.Count + _found.Count) % _found.Count;
-        BringIntoView(_found[_foundAt].Page);
+        BringIntoView(_found[_foundAt].Page, _found[_foundAt].Box);
         DrawMarks();
         return (_foundAt + 1, _found.Count);
     }
@@ -412,12 +415,27 @@ internal sealed class PdfView : FloatView
         return string.Join(' ', sb.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private void BringIntoView(int page)
+    /// <summary>The page in view, at the words found on it: a page is usually taller than the window.</summary>
+    private void BringIntoView(int page, Rect? box = null)
     {
         double top = Gap;
         for (int i = 0; i < page; i++)
             top += _slots[i].Frame.Height + Gap;
-        _scroll.ScrollToVerticalOffset(Math.Max(0, top - 24));
+        if (box is not { } b || _words is null || page >= _slots.Count || page >= _words.Count || _words[page].Rotation != 0)
+        {
+            _scroll.ScrollToVerticalOffset(Math.Max(0, top - 24));
+            return;
+        }
+        var slot = _slots[page];
+        var words = _words[page];
+        double sx = slot.Frame.Width / words.Width, sy = slot.Frame.Height / words.Height;
+        // A third of the way down the view, as the marks are drawn.
+        _scroll.ScrollToVerticalOffset(Math.Max(0, top + (words.Height - b.Bottom) * sy - _scroll.ViewportHeight / 3));
+        if (_scroll.ExtentWidth > _scroll.ViewportWidth)
+        {
+            double left = slot.Frame.TranslatePoint(new Point(b.Left * sx, 0), _pages).X;
+            _scroll.ScrollToHorizontalOffset(Math.Max(0, left - _scroll.ViewportWidth / 3));
+        }
     }
 
     /// <summary>What was found, on each page: the one shown strong, the others light. Pages turned by their file aren't marked.</summary>
@@ -470,7 +488,7 @@ internal sealed class PdfView : FloatView
                 Clipboard.SetText(text);
             Tell(text.Length > 0 ? L.F("The text of page {0} copied", _page + 1) : L.T("This page has no text to copy: it may be a scan."));
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
             Tell(L.T("That didn't work.") + " " + ex.Message);
         }
@@ -527,7 +545,68 @@ internal sealed class LayoutView : FloatView
         var info = new FileInfo(path);
         var key = System.IO.Path.GetFullPath(path).ToUpperInvariant() + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
         var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24].ToLowerInvariant();
-        return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Petal", "cache", "float", name + ".pdf");
+        var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Petal", "cache", "float");
+        // Once a session, what hasn't been used for a month, and the oldest past 2 GB, go.
+        if (Interlocked.Exchange(ref _trimmed, 1) == 0)
+            _ = Task.Run(() => Trim(folder, TimeSpan.FromDays(30), 2L << 30, DateTime.UtcNow));
+        var cached = System.IO.Path.Combine(folder, name + ".pdf");
+        Touch(cached);
+        Touch(System.IO.Path.ChangeExtension(cached, ".mp4"));
+        Touch(System.IO.Path.ChangeExtension(cached, ".m4a"));
+        return cached;
+    }
+
+    /// <summary>A copy used again is the last to go.</summary>
+    private static void Touch(string file)
+    {
+        try
+        {
+            if (File.Exists(file))
+                File.SetLastAccessTimeUtc(file, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static int _trimmed;
+
+    /// <summary>
+    /// Keeps the cache of laid-out pages and playable copies from growing for ever: files not used for
+    /// <paramref name="age"/> go, then the least recently used until the rest fit in <paramref name="most"/> bytes. A
+    /// file open in a window now stays.
+    /// </summary>
+    internal static void Trim(string folder, TimeSpan age, long most, DateTime now)
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
+                return;
+            var files = new DirectoryInfo(folder).GetFiles().OrderByDescending(Used).ToList();
+            long kept = 0;
+            foreach (var file in files)
+            {
+                if (now - Used(file) <= age && kept + file.Length <= most)
+                {
+                    kept += file.Length;
+                    continue;
+                }
+                try
+                {
+                    file.Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    kept += file.Length;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        // Windows may not keep the time of reading up to date: the later of that and the time of writing.
+        static DateTime Used(FileInfo file) => file.LastAccessTimeUtc > file.LastWriteTimeUtc ? file.LastAccessTimeUtc : file.LastWriteTimeUtc;
     }
 
     private async Task LayOutAsync()

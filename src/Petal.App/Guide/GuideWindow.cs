@@ -83,7 +83,7 @@ public sealed partial class GuideWindow : ToolWindow
             FontSize = 14,
             IsHitTestVisible = false,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 10, 0),
+            Margin = new Thickness(11, 0, 11, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         _placeholder.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
@@ -304,7 +304,7 @@ public sealed partial class GuideWindow : ToolWindow
             buttons.Children.Add(tryIt);
         }
         var question = new TextBox { MinWidth = 240, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center, FlowDirection = L.Direction, Margin = new Thickness(0, 0, 8, 6) };
-        var hint = new TextBlock { Text = L.T("Ask about it…"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 6) };
+        var hint = new TextBlock { Text = L.T("Ask about it…"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 11, 6) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         question.TextChanged += (_, _) => hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var askAbout = new Button { Content = L.T("Ask"), Margin = new Thickness(0, 0, 0, 6) };

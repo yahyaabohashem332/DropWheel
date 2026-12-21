@@ -178,7 +178,14 @@ public sealed class QrWindow : ToolWindow
         _redraw = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => Encode(), Dispatcher);
         Loaded += (_, _) => _text.Focus();
         if (asPage)
+        {
+            // The page opens at its heading: the box takes the keys, and is scrolled to only once it is used.
+            bool used = false;
+            _text.PreviewKeyDown += (_, _) => used = true;
+            _text.PreviewMouseDown += (_, _) => used = true;
+            _text.RequestBringIntoView += (_, e) => e.Handled = !used;
             _text.Loaded += (_, _) => _text.Focus();
+        }
         Sync();
     }
 
@@ -279,8 +286,8 @@ public sealed class QrWindow : ToolWindow
                         var topWarning = analysis.Warnings
                             .OrderByDescending(w => GetWarningSeverity(w.Type))
                             .First();
-                        _problem.Text = L.F("⚠ {0} (Risk: {1}%)", topWarning.Message, analysis.RiskScore);
-                        _problem.ToolTip = string.Join("\n", analysis.Warnings.Select(w => $"{w.Message}: {w.Detail}"));
+                        _problem.Text = L.F("⚠ {0} (Risk: {1}%)", L.T(topWarning.Message), analysis.RiskScore);
+                        _problem.ToolTip = string.Join("\n", analysis.Warnings.Select(w => $"{L.T(w.Message)}: {L.T(w.Detail)}"));
                     }
                 }
             }

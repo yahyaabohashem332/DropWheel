@@ -38,37 +38,48 @@ public static class PdfCreator
             options ??= new PdfCreateOptions();
 
             using var file = AtomicFile.Create(outputPath);
+            int pages;
             using (var fs = new FileStream(file.TempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
             {
                 var pdf = new PdfDocumentWriter(fs);
                 for (int i = 0; i < imagePaths.Count; i++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var page = LoadPage(imagePaths[i], options);
-                    AddPage(pdf, page, options);
+                    foreach (var page in LoadPages(imagePaths[i], options))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        AddPage(pdf, page, options);
+                    }
                     progress?.Report((i + 1.0) / (imagePaths.Count + 1));
                 }
                 pdf.Finish(options.Title);
+                pages = pdf.PageCount;
             }
             cancellationToken.ThrowIfCancellationRequested();
             file.Commit();
             progress?.Report(1);
-            return imagePaths.Count;
+            return pages;
         }, cancellationToken);
 
-    private static PdfImage LoadPage(string path, PdfCreateOptions options)
+    /// <summary>A picture's pages: one, or each page of a TIFF, read as it is needed.</summary>
+    private static IEnumerable<PdfImage> LoadPages(string path, PdfCreateOptions options)
     {
         var format = ImageFormats.Detect(path);
         if (format == F.Jpg && PdfImage.TryJpegPassthrough(path) is { } passthrough)
-            return passthrough;
-
-        // SVGs are rasterised at 300 dpi so they stay sharp when printed.
-        using var image = ImageLoader.Load(path, format, new LoadOptions { SvgDensity = 300 });
-        if (format == F.Svg)
-            image.Density = new ImageMagick.Density(300, ImageMagick.DensityUnit.PixelsPerInch);
-        ImageWriter.FlattenOnWhite(image);
-        bool lossy = format is not null && ImageFormats.IsLossy(format);
-        return PdfImage.FromMagick(image, preferJpeg: lossy, options.JpegQuality, keepIcc: true);
+        {
+            yield return passthrough;
+            yield break;
+        }
+        foreach (var page in ImageLoader.Pages(path, format))
+        {
+            // SVGs are rasterised at 300 dpi so they stay sharp when printed.
+            using var image = ImageLoader.Load(path, format, new LoadOptions { SvgDensity = 300, Page = page });
+            if (format == F.Svg)
+                image.Density = new ImageMagick.Density(300, ImageMagick.DensityUnit.PixelsPerInch);
+            ImageWriter.FlattenOnWhite(image);
+            bool lossy = format is not null && ImageFormats.IsLossy(format);
+            yield return PdfImage.FromMagick(image, preferJpeg: lossy, options.JpegQuality, keepIcc: true);
+        }
     }
 
     private static void AddPage(PdfDocumentWriter pdf, PdfImage image, PdfCreateOptions options)

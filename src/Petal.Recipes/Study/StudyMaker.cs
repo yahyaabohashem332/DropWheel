@@ -24,7 +24,11 @@ public sealed record StudyQuestion(string Question, IReadOnlyList<string> Option
 }
 
 /// <summary>What a lecture or a document comes to.</summary>
-public sealed record StudyPack(string Summary, IReadOnlyList<StudyCard> Cards, IReadOnlyList<StudyQuestion> Quiz);
+public sealed record StudyPack(string Summary, IReadOnlyList<StudyCard> Cards, IReadOnlyList<StudyQuestion> Quiz)
+{
+    /// <summary>How many stretches of the file gave nothing the model could be read for, said so it never looks whole when it isn't.</summary>
+    public int Missed { get; init; }
+}
 
 /// <summary>How much to make from each stretch of the file.</summary>
 public enum StudyAmount
@@ -114,15 +118,100 @@ public static class StudyMaker
         return GemmaTranslation.Reply(await GemmaServer.CompleteAsync(model, prompt, most, 0.2, 1.05, cancellationToken).ConfigureAwait(false));
     }
 
+    /// <summary>The most a reply may run to: the stretch, the instruction and this fit the model's 4096 pieces.</summary>
+    private const int ReplyRoom = 1800;
+
+    /// <summary>The most notes given to the model at once for the summary: more on a key, whose models read far more.</summary>
+    private static int SummaryRoom => Cloud.CloudAi.CanWrite ? 40_000 : Stretch * 2;
+
     /// <summary>What one stretch of the file came to; null when the reply couldn't be read.</summary>
     internal static (List<string> Notes, List<StudyCard> Cards, List<StudyQuestion> Quiz)? Parse(string reply, string where)
     {
-        int open = reply.IndexOf('{'), close = reply.LastIndexOf('}');
-        if (open < 0 || close <= open)
+        int open = reply.IndexOf('{');
+        if (open < 0)
+            return null;
+        if (Read(reply[open..], where) is { } whole)
+            return whole;
+        // A reply cut short where the model ran out of room: what was finished in it is kept.
+        return Whole(reply[open..]) is { } mended ? Read(mended, where) : null;
+    }
+
+    /// <summary>
+    /// A reply cut in the middle, closed after its last finished value: the open strings dropped, the open lists and
+    /// objects closed. Null when there is nothing finished in it.
+    /// </summary>
+    internal static string? Whole(string cut)
+    {
+        // Where each finished value ends, and what is still open there.
+        var open = new Stack<char>();
+        var ends = new List<(int At, string Closers)>();
+        bool inString = false, escaped = false;
+        for (int i = 0; i < cut.Length; i++)
+        {
+            char c = cut[i];
+            if (inString)
+            {
+                if (escaped)
+                    escaped = false;
+                else if (c == '\\')
+                    escaped = true;
+                else if (c == '"')
+                {
+                    inString = false;
+                    // A string ends a value only where it isn't an object's key.
+                    int next = i + 1;
+                    while (next < cut.Length && char.IsWhiteSpace(cut[next]))
+                        next++;
+                    if (next >= cut.Length || cut[next] != ':')
+                        ends.Add((i + 1, string.Concat(open)));
+                }
+                continue;
+            }
+            switch (c)
+            {
+                case '"':
+                    inString = true;
+                    break;
+                case '{':
+                    open.Push('}');
+                    break;
+                case '[':
+                    open.Push(']');
+                    break;
+                case '}' or ']':
+                    if (open.Count == 0)
+                        return null;
+                    open.Pop();
+                    ends.Add((i + 1, string.Concat(open)));
+                    if (open.Count == 0)
+                        return cut[..(i + 1)];
+                    break;
+            }
+        }
+        // The latest place whose closing reads, from the end back.
+        for (int e = ends.Count - 1; e >= 0; e--)
+        {
+            var candidate = cut[..ends[e].At].TrimEnd() + ends[e].Closers;
+            try
+            {
+                using var _ = JsonDocument.Parse(candidate, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                return candidate;
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        return null;
+    }
+
+    private static (List<string> Notes, List<StudyCard> Cards, List<StudyQuestion> Quiz)? Read(string reply, string where)
+    {
+        int close = reply.LastIndexOf('}');
+        if (close < 0)
             return null;
         try
         {
-            using var json = JsonDocument.Parse(reply[open..(close + 1)], new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            using var json = JsonDocument.Parse(reply[..(close + 1)], new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var root = json.RootElement;
             var notes = new List<string>();
             var cards = new List<StudyCard>();
@@ -189,6 +278,7 @@ public static class StudyMaker
         var notes = new List<string>();
         var cards = new List<StudyCard>();
         var quiz = new List<StudyQuestion>();
+        int missed = 0;
         try
         {
             for (int i = 0; i < stretches.Count; i++)
@@ -196,30 +286,111 @@ public static class StudyMaker
                 cancellationToken.ThrowIfCancellationRequested();
                 var (text, first, last) = stretches[i];
                 var where = placeName(first, last);
-                var made = Parse(await WriteAsync(instruction, text, 1100, cancellationToken).ConfigureAwait(false), where)
-                    // Once more, when it didn't come back as asked.
-                    ?? Parse(await WriteAsync(instruction, text, 1100, cancellationToken).ConfigureAwait(false), where);
+                var made = await StretchAsync(instruction, text, where, cancellationToken).ConfigureAwait(false);
                 if (made is var (n, c, q))
                 {
                     notes.AddRange(n);
                     cards.AddRange(c);
                     quiz.AddRange(q);
                 }
+                else
+                    missed++;
                 progress?.Report((i + 1.0) / (stretches.Count + 1));
             }
             if (notes.Count == 0 && cards.Count == 0 && quiz.Count == 0)
                 throw new InvalidOperationException("The model didn't find anything to make notes from in this file.");
-            var material = string.Join('\n', notes.Select(n => "- " + n));
-            if (material.Length > Stretch * 2)
-                material = material[..(Stretch * 2)];
+            // Every stretch's notes reach the summary: when there are more than the model reads at once, they are
+            // shortened a group at a time first.
+            var material = await GatherAsync(notes.Select(n => "- " + n).ToList(), SummaryRoom,
+                group => WriteAsync(ShortenInstruction(into), group, 900, cancellationToken), cancellationToken).ConfigureAwait(false);
             var summary = await WriteAsync(SummaryInstruction(into), material, 1300, cancellationToken).ConfigureAwait(false);
             progress?.Report(1);
-            return new StudyPack(summary.Trim(), Distinct(cards, c => c.Front), Distinct(quiz, q => q.Question));
+            return new StudyPack(summary.Trim(), Distinct(cards, c => c.Front), Distinct(quiz, q => q.Question)) { Missed = missed };
         }
         finally
         {
             GemmaTranslation.Finished();
         }
+    }
+
+    /// <summary>
+    /// One stretch's notes, cards and questions: asked again when the reply can't be read, then in two halves (a reply
+    /// in Arabic, Persian or Urdu with many cards can run past the room there is). Null when nothing came of it.
+    /// </summary>
+    private static async Task<(List<string> Notes, List<StudyCard> Cards, List<StudyQuestion> Quiz)?> StretchAsync(string instruction, string text, string where, CancellationToken cancellationToken)
+    {
+        async Task<(List<string> Notes, List<StudyCard> Cards, List<StudyQuestion> Quiz)?> Once(string part)
+        {
+            try
+            {
+                return Parse(await WriteAsync(instruction, part, ReplyRoom, cancellationToken).ConfigureAwait(false), where);
+            }
+            catch (TextTooLongException)
+            {
+                return null;
+            }
+        }
+        if (await Once(text).ConfigureAwait(false) is { } made)
+            return made;
+        var halves = GemmaTranslation.Parts(text, Math.Max(400, text.Length / 2 + 1)).ToList();
+        if (halves.Count < 2)
+            return await Once(text).ConfigureAwait(false);
+        (List<string> Notes, List<StudyCard> Cards, List<StudyQuestion> Quiz)? joined = null;
+        foreach (var half in halves)
+            if (await Once(half).ConfigureAwait(false) is var (n, c, q))
+            {
+                joined ??= ([], [], []);
+                joined.Value.Notes.AddRange(n);
+                joined.Value.Cards.AddRange(c);
+                joined.Value.Quiz.AddRange(q);
+            }
+        return joined;
+    }
+
+    private static string ShortenInstruction(string into) =>
+        $"Below are notes from part of a lecture or a document, in order. Shorten them to their main points, in {Writing(into)}, as bullet points starting with \"- \". Keep to what the notes say. Reply with the notes only.";
+
+    /// <summary>
+    /// Notes the model can read at once: as they are when they fit in <paramref name="room"/>, otherwise each group of
+    /// them shortened, again until they fit, so the last stretch counts as much as the first.
+    /// </summary>
+    internal static async Task<string> GatherAsync(IReadOnlyList<string> lines, int room, Func<string, Task<string>> shorten, CancellationToken cancellationToken)
+    {
+        var current = lines.Where(l => l.Trim().Length > 0).ToList();
+        for (int round = 0; round < 6; round++)
+        {
+            var all = string.Join('\n', current);
+            if (all.Length <= room)
+                return all;
+            var groups = new List<string>();
+            var group = new StringBuilder();
+            foreach (var line in current)
+            {
+                var piece = line.Length > room ? line[..room] : line;
+                if (group.Length > 0 && group.Length + piece.Length + 1 > room)
+                {
+                    groups.Add(group.ToString());
+                    group.Clear();
+                }
+                group.Append(piece).Append('\n');
+            }
+            if (group.Length > 0)
+                groups.Add(group.ToString());
+            var shorter = new List<string>();
+            foreach (var g in groups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var written = (await shorten(g.Trim()).ConfigureAwait(false)).Trim();
+                shorter.AddRange((written.Length > 0 ? written : g).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+            }
+            // Notes that don't get shorter wouldn't come to an end: each group then gives an equal share of its start.
+            if (string.Join('\n', shorter).Length >= all.Length)
+                break;
+            current = shorter;
+        }
+        int share = Math.Max(40, room / Math.Max(1, current.Count) - 1);
+        var fair = string.Join('\n', current.Select(l => l.Length > share ? l[..share] : l));
+        return fair.Length > room ? fair[..room] : fair;
     }
 
     /// <summary>The notes as a text file: the summary, the cards, then the quiz with its answers at the end of each question.</summary>

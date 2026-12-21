@@ -460,11 +460,11 @@ internal sealed class QuickLookWindow : Window
         try
         {
             var info = await Task.Run(() => new ImageMagick.MagickImageInfo(path), ct);
-            size = $"{info.Width} × {info.Height}";
+            size = L.Ltr($"{info.Width} × {info.Height}");
         }
         catch (Exception ex) when (ex is ImageMagick.MagickException or IOException)
         {
-            size = $"{picture.PixelWidth} × {picture.PixelHeight}";
+            size = L.Ltr($"{picture.PixelWidth} × {picture.PixelHeight}");
         }
         _facts.Text = Facts(path, size);
         return new Border { Background = Checkers(), Child = Fit(picture) };
@@ -538,7 +538,7 @@ internal sealed class QuickLookWindow : Window
         var info = await Petal.Engines.Media.MediaProbe.ProbeAsync(path, ct);
         ct.ThrowIfCancellationRequested();
         var length = Petal.Core.Text.Durations.Format(info.Duration);
-        _facts.Text = Facts(path, video && info.Width > 0 ? $"{info.Width} × {info.Height} · {length}" : length);
+        _facts.Text = Facts(path, video && info.Width > 0 ? L.Ltr($"{info.Width} × {info.Height}") + $" · {length}" : length);
         var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, Stretch = Stretch.Uniform, Source = new Uri(path), Volume = 0.8 };
         _media = media;
         var grid = new Grid { Background = video ? Brushes.Black : null };

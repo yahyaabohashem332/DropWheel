@@ -124,7 +124,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _preview.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(10) });
         _preview.Children.Add(_frame);
         _preview.Children.Add(_overlay);
-        _settings.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = Growing(_preview), Margin = new Thickness(0, 0, 0, 12) });
+        _settings.Children.Add(new RoundedFrame { CornerRadius = new CornerRadius(10), Child = Growing(_preview), Margin = new Thickness(0, 0, 0, 12) });
         _count = Segments([(3, "3"), (5, "5"), (8, "8")], 5);
         _length = Segments([(ShortLength.Quick, "Up to 30 s"), (ShortLength.Standard, "30–60 s"), (ShortLength.Long, "60–90 s")], ShortLength.Standard);
         _shape = Segments([(ShortShape.Tall, "Tall 9:16"), (ShortShape.Square, "Square"), (ShortShape.Original, "As filmed")], ShortShape.Tall);
@@ -531,7 +531,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
             Child = Icons.Create("play", 12, Brushes.White, 2),
         };
         var thumb = new Grid { Width = 112, Height = 63, Cursor = Cursors.Hand, ToolTip = L.T("Play") };
-        thumb.Children.Add(new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Background = Brushes.Black, Child = picture });
+        thumb.Children.Add(new RoundedFrame { CornerRadius = new CornerRadius(6), Background = Brushes.Black, Child = picture });
         thumb.Children.Add(playMark);
         // A long title wraps rather than hides its end; Enter still makes the shorts.
         var title = new TextBox { FontWeight = FontWeights.SemiBold, Text = ShortMoments.Headline(moment), MaxLength = 90, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false };

@@ -251,7 +251,7 @@ public sealed class SearchWindow : ToolWindow
             if (Petal.Recipes.AskPetal.ModelReady)
             {
                 _answer.Children.Clear();
-                _answer.Children.Add(Text("Reading what your files say…", "Petal.Caption"));
+                _answer.Children.Add(Text(Petal.App.Settings.AiSetup.Writing("Reading what your files say…"), "Petal.Caption"));
             }
             var answer = await Petal.Recipes.Search.FileQuestions.AnswerAsync(question, sources, asking.Token);
             if (asking == _asking)
@@ -290,7 +290,9 @@ public sealed class SearchWindow : ToolWindow
         {
             inside.Children.Add(Text("Answer", "Petal.Label").WithMargin(0, 0, 0, 4));
             inside.Children.Add(AnswerText(answer.Text, sources));
-            inside.Children.Add(Text("From what your files say, read on this PC. Check the source before you rely on it.", "Petal.Caption").WithMargin(0, 6, 0, 0));
+            inside.Children.Add(Text(Petal.Recipes.Cloud.CloudAi.CanWrite
+                ? L.F("These passages of your files went to {0}, on your own key. Check the source before you rely on the answer.", Petal.Recipes.Cloud.CloudAi.Name(Petal.Recipes.Cloud.CloudAi.Writing!.Provider))
+                : "From what your files say, read on this PC. Check the source before you rely on it.", "Petal.Caption").WithMargin(0, 6, 0, 0));
         }
         else
         {
@@ -372,7 +374,7 @@ public sealed class SearchWindow : ToolWindow
         var name = Text(Path.GetFileName(hit.Path), "Petal.Caption");
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.MaxWidth = 132;
-        var tile = new StackPanel { Margin = new Thickness(0, 0, 10, 10), Children = { new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = image }, name } };
+        var tile = new StackPanel { Margin = new Thickness(0, 0, 10, 10), Children = { new RoundedFrame { CornerRadius = new CornerRadius(8), Child = image }, name } };
         return Interactive(tile, hit.Path);
     }
 

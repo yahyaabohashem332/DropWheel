@@ -106,7 +106,7 @@ internal sealed class PinnedShot : Window
         int w = (int)Math.Round(_area.Width * zoom) + margin * 2, h = (int)Math.Round(_area.Height * zoom) + margin * 2;
         int cx = now.Left < -20000 ? _area.Left + _area.Width / 2 : now.Left + now.Width / 2;
         int cy = now.Left < -20000 ? _area.Top + _area.Height / 2 : now.Top + now.Height / 2;
-        SetWindowPos(_handle, HWND_TOPMOST, cx - w / 2, cy - h / 2, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        Interop.OnScreen.Place(_handle, cx - w / 2, cy - h / 2, w, h, HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
     private ContextMenu Menu()
@@ -119,10 +119,7 @@ internal sealed class PinnedShot : Window
             menu.Items.Add(item);
             return item;
         }
-        Item("Copy", () =>
-        {
-            try { Clipboard.SetImage(_picture); } catch (System.Runtime.InteropServices.ExternalException) { }
-        });
+        Item("Copy", CopyPicture);
         Item("Save to Screenshots", () =>
         {
             Wheels.Screenshots.Keep(_picture);
@@ -184,8 +181,13 @@ internal sealed class PinnedShot : Window
         if (e.Key == Key.Escape)
             Close();
         else if (e.Key == Key.C && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-        {
-            try { Clipboard.SetImage(_picture); } catch (System.Runtime.InteropServices.ExternalException) { }
-        }
+            CopyPicture();
+    }
+
+    /// <summary>Copies the picture; when another program holds the clipboard, a card says so rather than nothing.</summary>
+    private void CopyPicture()
+    {
+        if (!Wheels.Screenshots.Copy(_picture))
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Couldn't copy"), L.T("The clipboard is busy. Try again."));
     }
 }

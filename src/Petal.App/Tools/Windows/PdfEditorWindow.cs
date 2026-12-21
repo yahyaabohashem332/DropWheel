@@ -2469,7 +2469,7 @@ internal sealed class SignatureWindow : ToolWindow
         Body.Children.Add(_source);
         _ink.DefaultDrawingAttributes = new DrawingAttributes { Color = Signatures.Ink, Width = 2.6, Height = 2.6, FitToCurve = true };
         _ink.StrokeCollected += (_, _) => Sync();
-        var frame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = _ink, ClipToBounds = true };
+        var frame = new RoundedFrame { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = _ink };
         frame.SetResourceReference(Border.BorderBrushProperty, "Petal.ControlBorder");
         var clear = new Button { Content = L.T("Clear"), Style = (Style)FindResource("Petal.SubtleButton"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, -8, 0) };
         clear.Click += (_, _) => { _ink.Strokes.Clear(); Sync(); };

@@ -107,6 +107,7 @@ internal sealed partial class RstReader
 
     private void ParseBlocks(List<string> lines, List<Block> into, bool top)
     {
+        Util.Nesting.Check();
         var i = 0;
         while (i < lines.Count)
         {

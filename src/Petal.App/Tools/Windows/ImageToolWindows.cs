@@ -438,7 +438,7 @@ public static class ImageToolSetup
                     .FirstOrDefault();
                 if (topWarning != null)
                 {
-                    fakeWarnings.Add($"⚠ {topWarning.Message}: {topWarning.Detail}");
+                    fakeWarnings.Add($"⚠ {L.T(topWarning.Message)}: {L.T(topWarning.Detail)}");
                 }
             }
         }

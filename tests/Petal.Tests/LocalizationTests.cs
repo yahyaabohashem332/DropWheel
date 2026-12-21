@@ -20,7 +20,7 @@ public partial class LocalizationTests
     {
         // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
         "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.",
-        "Microsoft Word", "Google Chrome", "Visual Studio Code", "Telegram",
+        "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft Edge", "Firefox", "Visual Studio", "Google Chrome", "Visual Studio Code", "Telegram",
         "text/x-moz-url", "image/", "video/", "audio/", "x.", "www.", "application/octet-stream", "binary/octet-stream",
         "Photosynthesis", "Making food from light.", "Where does it happen?", "Leaves", "Roots", "Soil", "Air", "The text says so.", "Page 1",
         "Cells take in food and turn it into energy they can use.", "Chapter 1: The cell", "1.1 What cells are made of", "1.2 The cell membrane",
@@ -30,7 +30,7 @@ public partial class LocalizationTests
         "January", "February", "March", "April", "May", "June", "Sales", "Month", "Orders", "Revenue", "Istanbul", "Ankara", "Team", "Role", "Since",
         "Layla", "Omar", "Support", "DropWheel previews", "Apartment",
         "Gran apertura", "Café gratis para los primeros cien invitados", "Grand Opening", "Free coffee for the first hundred guests",
-        "Arial", "Segoe UI Symbol", "Yahya Abo Hashem", "Kadikoy, Istanbul", "Written anywhere", "Check this",
+        "Arial", "Segoe UI Symbol", "Omar Haddad", "Kadikoy, Istanbul", "Written anywhere", "Check this",
         "Petal", "DropWheel", "Petal input hooks", "Preferred DropEffect", "do:draw.timer", "do:screen.circle", "Shell.Application", "System.Photo.Orientation", "PART_Track", "PART_ContentHost",
         "Segoe UI Variable Display, Segoe UI", "Segoe UI Variable Text, Segoe UI", "Cascadia Mono, Consolas",
         "Shift", "Ctrl", "Alt", "Win", "⇧ Shift", "Shift ⇧", "Windows ⊞", "English",

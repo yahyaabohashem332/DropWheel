@@ -149,10 +149,11 @@ public sealed class TrimVideoWindow : VideoToolWindow
         var times = new Grid { Margin = new Thickness(0, 8, 0, 0), FlowDirection = FlowDirection.LeftToRight };
         _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End));
         _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t));
-        var start = new StackPanel { Orientation = Orientation.Horizontal };
+        // The times run left to right like the film strip; each label reads beside its box in the interface's direction.
+        var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Left };
         start.Children.Add(Text("Start ", "Petal.Label"));
         start.Children.Add(_startBox);
-        var end = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var end = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Right };
         end.Children.Add(Text("End ", "Petal.Label"));
         end.Children.Add(_endBox);
         times.Children.Add(start);
@@ -197,6 +198,8 @@ public sealed class CropVideoWindow : VideoToolWindow
     {
         // The crop overlay replaces the plain frame view.
         PreviewHost.Children.Clear();
+        // Room for the handles, which stand half outside the picture.
+        PreviewHost.Margin = new Thickness(8);
         PreviewHost.Children.Add(_crop);
         Frame.FrameShown += bitmap => _crop.Source = bitmap;
 
@@ -289,15 +292,9 @@ public sealed class ChangeSpeedWindow : VideoToolWindow
         header.Children.Add(Text("Playback speed", "Petal.Label"));
         Body.Children.Add(header);
         Body.Children.Add(_speed);
-        var labels = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-        for (int i = 0; i < Stops.Length; i++)
-        {
-            labels.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var t = Text($"{Stops[i].ToString(CultureInfo.CurrentCulture)}×", "Petal.Caption");
-            t.HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : i == Stops.Length - 1 ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-            Grid.SetColumn(t, i);
-            labels.Children.Add(t);
-        }
+        var labels = new StopLabels { Margin = new Thickness(0, 2, 0, 0) };
+        foreach (var stop in Stops)
+            labels.Children.Add(Text($"{stop.ToString(CultureInfo.CurrentCulture)}×", "Petal.Caption"));
         Body.Children.Add(labels);
         Body.Children.Add(_pitch);
         Body.Children.Add(Transport);
@@ -622,7 +619,7 @@ public sealed class RedactVideoWindow : VideoToolWindow
             label.Width = 18;
             DockPanel.SetDock(label, Dock.Left);
             row.Children.Add(label);
-            var border = new Border { CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = _laneFor[box] };
+            var border = new RoundedFrame { CornerRadius = new CornerRadius(7), Child = _laneFor[box] };
             if (_laneFor[box].Parent is Border old) old.Child = null;
             border.Child = _laneFor[box];
             row.Children.Add(border);

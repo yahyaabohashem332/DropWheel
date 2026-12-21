@@ -149,7 +149,7 @@ public static class Transcriber
             await using var processor = builder.Build();
             var segments = new List<TranscriptSegment>();
             string language = options.Language;
-            await foreach (var segment in processor.ProcessAsync(samples, cancellationToken).ConfigureAwait(false))
+            await foreach (var segment in processor.ProcessAsync(LongEnough(samples), cancellationToken).ConfigureAwait(false))
             {
                 segments.Add(new TranscriptSegment(segment.Start, segment.End, segment.Text.Trim()));
                 if (!string.IsNullOrEmpty(segment.Language))
@@ -223,6 +223,17 @@ public static class Transcriber
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Whisper reads nothing from under a second of sound: a short one is followed by silence.</summary>
+    internal static float[] LongEnough(float[] sound)
+    {
+        const int least = 16000 * 12 / 10;
+        if (sound.Length >= least)
+            return sound;
+        var padded = new float[least];
+        sound.CopyTo(padded, 0);
+        return padded;
+    }
+
     /// <summary>One piece of sound written down, its times moved to where the piece is in the recording.</summary>
     private static async Task<(List<TranscriptSegment> Segments, string? Language)> PieceAsync(WhisperFactory factory, bool aligned, float[] sound, double offset,
         string language, string context, CancellationToken cancellationToken)
@@ -234,7 +245,7 @@ public static class Transcriber
         var segments = new List<TranscriptSegment>();
         string? heard = null;
         double length = sound.Length / 16000.0;
-        await foreach (var segment in processor.ProcessAsync(sound, cancellationToken).ConfigureAwait(false))
+        await foreach (var segment in processor.ProcessAsync(LongEnough(sound), cancellationToken).ConfigureAwait(false))
         {
             if (!string.IsNullOrEmpty(segment.Language))
                 heard = segment.Language;
@@ -309,17 +320,33 @@ public static class Transcriber
             return output;
         }
         var codec = target.SubtitleCodec ?? throw new MediaException("This video format can't hold a subtitle track. Choose “Burned in”, or save as MP4 or MKV.");
-        var args = new List<string>
+        var safe = new SafeProgress(progress);
+        List<string> Args(IEnumerable<string> streams)
         {
-            "-i", video, "-i", subtitles,
-            "-map", "0:v", "-map", "0:a?", "-map", "1:0",
-            "-c:v", "copy", "-c:a", "copy", "-c:s", codec,
-            "-metadata:s:s:0", $"language={Iso639_2(language)}",
-            "-disposition:s:0", "default",
-        };
-        if (target.FastStart)
-            args.AddRange(["-movflags", "+faststart"]);
-        await Ffmpeg.EncodeAsync(args, output, target.Muxer, info.DurationSeconds, new SafeProgress(progress), cancellationToken).ConfigureAwait(false);
+            List<string> args = ["-i", video, "-i", subtitles, .. streams, "-map", "1:0", "-c:s", codec,
+                "-metadata:s:s:0", $"language={Iso639_2(language)}",
+                "-disposition:s:0", "default"];
+            if (target.FastStart)
+                args.AddRange(["-movflags", "+faststart"]);
+            return args;
+        }
+        try
+        {
+            await Ffmpeg.EncodeAsync(Args(["-map", "0:v", "-map", "0:a?", "-c:v", "copy", "-c:a", "copy"]), output, target.Muxer, info.DurationSeconds, safe, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ExternalToolException) when (!cancellationToken.IsCancellationRequested
+            && (!Containers.CanCopyVideo(target, info.Video!) || ToolSupport.CopyAudioIfPossible(info, target) == StreamMode.Encode))
+        {
+            // Pictures or sound the container can't hold as they are (a WMV's, in MP4) are encoded.
+            var plan = ToolSupport.Plan(video, info, target, settings ?? Petal.Core.Jobs.ConversionSettings.Default);
+            var copyPicture = Containers.CanCopyVideo(target, info.Video!);
+            var sound = ToolSupport.CopyAudioIfPossible(info, target);
+            await MediaEncoder.EncodeWithFallbackAsync(hardware => Args([
+                "-map", $"0:{info.Video!.Index}", "-map", "0:a?",
+                .. copyPicture ? ["-c:v", "copy"] : (IEnumerable<string>)["-vf", MediaEncoder.EvenAndLargeEnough, .. Containers.VideoEncoderArgs(target.Video, plan.Quality, hardware)],
+                .. sound == StreamMode.Encode ? Containers.AudioEncoderArgs(target.Audio, plan.AudioKbps, 16, source: info.Audio) : ["-c:a", "copy"],
+            ]), plan.Hardware && !copyPicture, output, target.Muxer, info.DurationSeconds, safe, cancellationToken).ConfigureAwait(false);
+        }
         return output;
     }
 

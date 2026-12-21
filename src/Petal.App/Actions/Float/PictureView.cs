@@ -99,15 +99,15 @@ internal sealed class PictureView : FloatView
             ReleaseMouseCapture();
             Cursor = _picking ? Cursors.Cross : null;
         };
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape && _picking)
-            {
-                e.Handled = true;
-                StopPicking();
-            }
-        };
         Tell(Said());
+    }
+
+    public override bool Escape()
+    {
+        if (!_picking)
+            return false;
+        StopPicking();
+        return true;
     }
 
     public static async Task<PictureView> LoadAsync(string path, CancellationToken cancellationToken)
@@ -118,11 +118,11 @@ internal sealed class PictureView : FloatView
         try
         {
             var info = await Task.Run(() => new ImageMagick.MagickImageInfo(path), cancellationToken);
-            size = $"{info.Width} × {info.Height}";
+            size = L.Ltr($"{info.Width} × {info.Height}");
         }
         catch (Exception ex) when (ex is ImageMagick.MagickException or IOException)
         {
-            size = $"{picture.PixelWidth} × {picture.PixelHeight}";
+            size = L.Ltr($"{picture.PixelWidth} × {picture.PixelHeight}");
         }
         return new PictureView(path, picture, size);
     }

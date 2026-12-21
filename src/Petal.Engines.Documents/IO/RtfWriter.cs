@@ -16,7 +16,7 @@ internal sealed class RtfWriter
     private const int NumberList = 2;
 
     private readonly StringBuilder _sb = new();
-    private readonly List<int> _orderedOverrides = [];
+    private readonly List<(int Start, int Level)> _orderedOverrides = [];
     private readonly int _contentTwips = (int)(Paper.ContentWidthPt * 20);
 
     // Style numbers in the style sheet.
@@ -59,7 +59,15 @@ internal sealed class RtfWriter
         sb.Append("}\n");
         sb.Append(@"{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}");
         for (var i = 0; i < w._orderedOverrides.Count; i++)
-            sb.Append($@"{{\listoverride\listid2\listoverridecount1{{\lfolevel\listoverridestartat\levelstartat{w._orderedOverrides[i]}}}\ls{i + 2}}}");
+        {
+            // One override says it of the first level; a list inside another needs all nine, its own among them.
+            var (start, level) = w._orderedOverrides[i];
+            var levels = level == 0 ? 1 : 9;
+            sb.Append($@"{{\listoverride\listid2\listoverridecount{levels}");
+            for (var n = 0; n < levels; n++)
+                sb.Append($@"{{\lfolevel\listoverridestartat\levelstartat{(n == level ? start : 1)}}}");
+            sb.Append($@"\ls{i + 2}}}");
+        }
         sb.Append("}\n");
 
         sb.Append(@"{\info");
@@ -120,13 +128,14 @@ internal sealed class RtfWriter
 
     private void WriteBlock(Block block, StringBuilder o, bool inTable, string? style)
     {
+        Nesting.Check();
         switch (block)
         {
             case Heading h:
             {
                 var (fs, cf, italic) = HeadingFormats[h.Level - 1];
                 o.Append(ParagraphStart(inTable)).Append($@"\s{h.Level}\keepn\outlinelevel{h.Level - 1}\sb240\sa120");
-                AppendDirection(o, h.Inlines);
+                AppendDirection(o, h.Inlines, Alignment.Start);
                 o.Append($@"\b\f0\fs{fs}\cf{cf}").Append(italic ? @"\i" : "").Append(' ');
                 WriteInlines(h.Inlines, o);
                 o.Append(@"\par").Append('\n');
@@ -135,8 +144,7 @@ internal sealed class RtfWriter
             case Paragraph p:
             {
                 o.Append(ParagraphStart(inTable)).Append(style ?? @"\s0\sa160\sl264\slmult1");
-                o.Append(p.Alignment switch { Alignment.Center => @"\qc", Alignment.End => @"\qr", Alignment.Justify => @"\qj", _ => "" });
-                AppendDirection(o, p.Inlines);
+                AppendDirection(o, p.Inlines, p.Alignment);
                 o.Append(@"\f0\fs22 ");
                 WriteInlines(p.Inlines, o);
                 o.Append(@"\par").Append('\n');
@@ -177,18 +185,28 @@ internal sealed class RtfWriter
         }
     }
 
-    private static void AppendDirection(StringBuilder o, IEnumerable<Inline> inlines)
+    /// <summary>The paragraph's direction and alignment. RTF's \ql and \qr are the page's left and right, whatever the direction.</summary>
+    private static void AppendDirection(StringBuilder o, IEnumerable<Inline> inlines, Alignment alignment)
     {
-        if (Bidi.IsRtlParagraph(inlines.PlainText()))
+        var rtl = Bidi.IsRtlParagraph(inlines.PlainText());
+        o.Append(alignment switch
+        {
+            Alignment.Center => @"\qc",
+            Alignment.Justify => @"\qj",
+            Alignment.End => rtl ? @"\ql" : @"\qr",
+            _ => rtl ? @"\qr" : "",
+        });
+        if (rtl)
             o.Append(@"\rtlpar");
     }
 
     private void WriteList(ListBlock list, StringBuilder o, int level, bool inTable)
     {
+        Nesting.Check();
         int ls;
         if (list.Ordered)
         {
-            _orderedOverrides.Add(list.Start);
+            _orderedOverrides.Add((list.Start, level));
             ls = _orderedOverrides.Count + 1;
         }
         else
@@ -211,7 +229,7 @@ internal sealed class RtfWriter
                 {
                     var marker = list.Ordered ? $"{number}." : (level % 3) switch { 0 => "•", 1 => "◦", _ => "▪" };
                     o.Append(ParagraphStart(inTable)).Append($@"\s{ListParagraphStyle}\fi-360\li{indent}\sa60\ls{ls}\ilvl{level}");
-                    AppendDirection(o, p.Inlines);
+                    AppendDirection(o, p.Inlines, Alignment.Start);
                     o.Append(@"\f0\fs22 {\listtext\pard\plain\f0\fs22 ").Append(Escape(marker)).Append(@"\tab}");
                     WriteInlines(p.Inlines, o);
                     o.Append(@"\par").Append('\n');
@@ -236,6 +254,8 @@ internal sealed class RtfWriter
             row.Append(@"\trowd\trgaph100\trleft0");
             if (table.Rows[r].IsHeader)
                 row.Append(@"\trhdr");
+            if (table.RightToLeft)
+                row.Append(@"\rtlrow");
             // Cells: fill gaps so every row covers the grid.
             var cells = new List<(GridCell? Slot, int Column, int Span)>();
             var col = 0;

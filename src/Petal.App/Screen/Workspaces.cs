@@ -140,10 +140,12 @@ internal sealed class SaveWorkspaceWindow : ToolWindow
         foreach (var place in windows)
         {
             // Window titles read in their own direction, whatever the language of Petal.
-            var line = place.Program + " — " + Short(place.Title);
+            var app = AppNames.Of(place.Program, place.ExePath);
+            var line = app + " — " + Short(WithoutApp(place.Title, app));
             var box = new CheckBox
             {
-                Content = new TextBlock { Text = line, FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(place.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis },
+                // Beside its box (Left is the box's side in either direction), not across the window from it.
+                Content = new TextBlock { Text = line, FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(place.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Left },
                 IsChecked = true,
                 Margin = new Thickness(0, 6, 0, 0),
             };
@@ -165,6 +167,15 @@ internal sealed class SaveWorkspaceWindow : ToolWindow
     }
 
     private static string Short(string title) => title.Length > 50 ? title[..50] + "…" : title;
+
+    /// <summary>A window's title without the program's name it ends with ("Notes — Visual Studio Code"), shown once already.</summary>
+    internal static string WithoutApp(string title, string app)
+    {
+        foreach (var dash in new[] { " — ", " – ", " - " })
+            if (title.EndsWith(dash + app, StringComparison.OrdinalIgnoreCase) && title.Length > dash.Length + app.Length)
+                return title[..^(dash.Length + app.Length)];
+        return title;
+    }
 
     private void Save()
     {

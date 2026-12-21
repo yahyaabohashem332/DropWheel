@@ -86,6 +86,11 @@ public sealed class CustomPetal
         {
             var bytes = System.IO.File.ReadAllBytes(file);
             var petal = JsonSerializer.Deserialize<CustomPetal>(bytes, Json) ?? new CustomPetal();
+            // A "null" written where words belong is as good as nothing written.
+            petal.Name ??= "";
+            petal.Program ??= "";
+            petal.Accepts = petal.Accepts?.Where(a => a is not null).ToList() ?? [];
+            petal.Arguments = petal.Arguments?.Where(a => a is not null).ToList() ?? [];
             petal.File = file;
             petal.Fingerprint = Convert.ToHexString(SHA256.HashData(bytes));
             (petal.ProblemFormat, petal.ProblemDetail) = petal.Check() ?? (null, null);
@@ -105,8 +110,11 @@ public sealed class CustomPetal
             return ("It doesn't say which files it \"accepts\".", null);
         if (string.IsNullOrWhiteSpace(Program))
             return ("It doesn't name the \"program\" to run.", null);
-        if (ResolveProgram() is null)
+        if (ResolveProgram() is not { } program)
             return ("The program \"{0}\" wasn't found.", Program);
+        // Windows runs these through its command prompt, where a "&" in a file's name starts another program.
+        if (Path.GetExtension(program).ToLowerInvariant() is ".bat" or ".cmd")
+            return ("\"{0}\" is a batch file, and a file's name could make it run something else. Name the program it runs instead.", Program);
         if (!Each && Arguments.Any(a => a.Contains("{input}") || a.Contains("{output}")))
             return ("With \"each\": false, use {inputs} rather than {input} or {output}.", null);
         return null;
@@ -228,15 +236,13 @@ public sealed class CustomPetal
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var argument in run.Arguments)
             start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("The program didn't start.");
         using var kill = cancellationToken.Register(() => { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
-        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var stdout = PrintedAsync(process.StandardOutput);
+        var stderr = PrintedAsync(process.StandardError);
         await process.WaitForExitAsync(CancellationToken.None);
         cancellationToken.ThrowIfCancellationRequested();
         var printed = await stdout;
@@ -260,6 +266,31 @@ public sealed class CustomPetal
             made.Add(output);
         }
         return made;
+    }
+
+    /// <summary>
+    /// What a program printed. Newer programs write UTF-8, and Windows' own (attrib, in the example) the code page of its
+    /// console: what isn't right as the one is read as the other.
+    /// </summary>
+    private static async Task<string> PrintedAsync(StreamReader from)
+    {
+        using var bytes = new MemoryStream();
+        await from.BaseStream.CopyToAsync(bytes).ConfigureAwait(false);
+        return Printed(bytes.ToArray(), System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+    }
+
+    internal static string Printed(byte[] bytes, int consolePage)
+    {
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes).TrimStart('\uFEFF');
+        }
+        catch (DecoderFallbackException)
+        {
+            // 1 stands for "none" where a language has no such page.
+            var page = consolePage > 1 ? CodePagesEncodingProvider.Instance.GetEncoding(consolePage) : null;
+            return (page ?? Encoding.UTF8).GetString(bytes);
+        }
     }
 
     /// <summary>A working example to start from: a file's attributes with Windows' own attrib.</summary>

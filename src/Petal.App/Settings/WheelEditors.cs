@@ -578,7 +578,7 @@ internal sealed class PetalPickerWindow : ToolWindow
     /// <summary>The faint word in an empty search box, in the box's own size and centred like its text.</summary>
     internal static TextBlock SearchHint(TextBox box, string text)
     {
-        var hint = new TextBlock { Text = L.T(text), IsHitTestVisible = false, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var hint = new TextBlock { Text = L.T(text), IsHitTestVisible = false, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         hint.SetBinding(TextBlock.FontSizeProperty, new System.Windows.Data.Binding(nameof(TextBox.FontSize)) { Source = box });
         return hint;

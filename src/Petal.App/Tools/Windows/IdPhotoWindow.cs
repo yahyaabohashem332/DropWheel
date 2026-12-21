@@ -71,7 +71,7 @@ public sealed class IdPhotoWindow : ToolWindow
         _width = Slider(20, 60, 35, v => L.F("{0} mm", (int)v));
         _height = Slider(25, 80, 45, v => L.F("{0} mm", (int)v));
         // Left means left on the picture, whichever way the interface reads.
-        _across.FlowDirection = FlowDirection.LeftToRight;
+        _across.RunLeftToRight();
         _custom.Children.Add(Row("Width", _width, 110, 8));
         _custom.Children.Add(Row("Height", _height, 110, 4));
 
