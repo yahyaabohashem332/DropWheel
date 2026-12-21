@@ -44,6 +44,7 @@ public sealed class StudyNotesWindow : ToolWindow
     private readonly CancellationTokenSource _closing = new();
     private StudyPack? _pack;
     private bool _busy;
+    private bool _unsaved;
 
     public StudyNotesWindow(ToolInfo tool, string file, JobRunner jobs, ScreenPoint at, StudyPack? ready = null) : base(tool.Name, 540)
     {
@@ -87,7 +88,7 @@ public sealed class StudyNotesWindow : ToolWindow
             if (_pack is null)
                 await MakeAsync();
             else
-                Save();
+                await SaveAsync();
         };
         Closed += (_, _) => _closing.Cancel();
         if (ready is not null)
@@ -106,7 +107,30 @@ public sealed class StudyNotesWindow : ToolWindow
         FooterNote = Path.GetFileName(NotesFor(_file, _tool));
     }
 
-    internal static string NotesFor(string file, ToolInfo tool) => OutputNaming.ForTool(file, tool, extensionOverride: "md");
+    /// <summary>Notes that were made and not saved: hearing a lecture and writing them again takes minutes.</summary>
+    internal override bool HasUnsavedWork => _unsaved;
+
+    /// <summary>The name the notes would get now.</summary>
+    internal static string NotesFor(string file, ToolInfo tool)
+    {
+        using (OutputNaming.KeepApart())
+            return FreeName(file, tool);
+    }
+
+    /// <summary>
+    /// A name for the notes whose deck is free too: an earlier deck, kept when its notes were moved away, isn't written
+    /// over. Within <see cref="OutputNaming.KeepApart"/>, where asking again gives the next name.
+    /// </summary>
+    private static string FreeName(string file, ToolInfo tool)
+    {
+        for (string? last = null; ;)
+        {
+            var notes = OutputNaming.ForTool(file, tool, extensionOverride: "md");
+            if (!File.Exists(DeckFor(notes)) || notes == last)
+                return notes;
+            last = notes;
+        }
+    }
 
     internal static string DeckFor(string notes) => Path.ChangeExtension(notes, "apkg");
 
@@ -133,8 +157,7 @@ public sealed class StudyNotesWindow : ToolWindow
             var into = _into.Value == SameLanguage ? StudyMaker.LanguageOf(places) : _into.Value;
             var writing = new Progress<double>(f => _status.Text = L.T("Writing the notes…") + " " + (int)(Math.Clamp(f, 0, 1) * 100) + "%");
             _status.Text = L.T("Writing the notes…");
-            _pack = await Task.Run(() => StudyMaker.MakeAsync(places, into, _amount.Value, PlaceName, writing, _closing.Token), _closing.Token);
-            Finish();
+            Made(await Task.Run(() => StudyMaker.MakeAsync(places, into, _amount.Value, PlaceName, writing, _closing.Token), _closing.Token));
         }
         catch (OperationCanceledException)
         {
@@ -149,6 +172,14 @@ public sealed class StudyNotesWindow : ToolWindow
             _busy = false;
             Sync();
         }
+    }
+
+    /// <summary>The notes are written: they are shown, and closing the window asks until they are saved.</summary>
+    internal void Made(StudyPack pack)
+    {
+        _pack = pack;
+        _unsaved = true;
+        Finish();
     }
 
     private void Finish()
@@ -245,20 +276,41 @@ public sealed class StudyNotesWindow : ToolWindow
         return panel;
     }
 
-    private void Save()
+    /// <summary>Saves the notes and their deck, the window out of the way; it comes back when that didn't work, with the notes still in it.</summary>
+    internal async Task SaveAsync()
     {
         if (_pack is not { } pack)
             return;
-        var notes = NotesFor(_file, _tool);
-        var deck = DeckFor(notes);
+        bool saved = false;
         var title = Path.GetFileNameWithoutExtension(_file);
         var markdown = StudyMaker.Markdown(title, pack, L.T("Cards"), L.T("Quiz"), L.T("Answer:"));
-        Close();
-        _ = _jobs.RunAsync("Saving", "Study notes saved", [new WorkItem(_file, Path.GetFileName(_file), async (_, ct) =>
+        Hide();
+        try
         {
-            await File.WriteAllTextAsync(notes, markdown, new UTF8Encoding(false), ct);
-            await Task.Run(() => AnkiDeck.Write(deck, title, pack.Cards, pack.Quiz), ct);
-            return (IReadOnlyList<string>)[notes, deck];
-        })], _at);
+            await _jobs.RunAsync("Saving", "Study notes saved", [new WorkItem(_file, Path.GetFileName(_file), async (_, ct) =>
+            {
+                var notes = FreeName(_file, _tool);
+                var deck = DeckFor(notes);
+                await File.WriteAllTextAsync(notes, markdown, new UTF8Encoding(false), ct);
+                await Task.Run(() => AnkiDeck.Write(deck, title, pack.Cards, pack.Quiz), ct);
+                saved = true;
+                return (IReadOnlyList<string>)[notes, deck];
+            })], _at);
+        }
+        finally
+        {
+            _unsaved = !saved;
+            // Unless it was closed meanwhile, with DropWheel itself.
+            if (!_closing.IsCancellationRequested)
+            {
+                if (saved)
+                    Close();
+                else
+                {
+                    base.Show();
+                    Activate();
+                }
+            }
+        }
     }
 }
