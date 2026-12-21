@@ -381,7 +381,8 @@ internal static class PdfTextReader
                 var places = new List<PdfArea>();
                 foreach (var word in segment.Ordered)
                 {
-                    if (text.Length > 0)
+                    // A full stop the reading order moved off the front of a word stays stuck to the word before it.
+                    if (text.Length > 0 && word.SpaceBefore != false)
                     {
                         text.Append(' ');
                         places.Add(default);
@@ -417,7 +418,8 @@ internal static class PdfTextReader
         var runs = new List<TextRun>();
         var size = PdfRaster.PageSizes(pdf)[index];
         var maxSide = Math.Min(OcrService.MaxImageDimension, 4200);
-        var dpi = (int)Math.Max(72, Math.Min(300, maxSide / (Math.Max(size.Width, size.Height) / 72)));
+        // Within the recogniser's limit even for a poster: below 72 dpi rather than over it.
+        var dpi = (int)Math.Clamp(maxSide / (Math.Max(size.Width, size.Height) / 72), 18, 300);
         using var bitmap = PdfRaster.Render(pdf, index, dpi, annotations: false);
         var words = await OcrService.RecognizeAsync(bitmap, null, cancellationToken).ConfigureAwait(false);
         double scale = bitmap.Width / Math.Max(1, pageWidth);
