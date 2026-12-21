@@ -272,9 +272,20 @@ internal sealed class DocxWriter
     /// <summary>XML 1.0 cannot carry most control characters.</summary>
     internal static string Sanitize(string text)
     {
-        if (!text.Any(c => c < 0x20 && c is not '\t' and not '\n' and not '\r' || c is '\uFFFE' or '\uFFFF'))
+        if (Enumerable.Range(0, text.Length).All(i => Allowed(text, i)))
             return text;
-        return new string(text.Where(c => !(c < 0x20 && c is not '\t' and not '\n' and not '\r') && c is not '\uFFFE' and not '\uFFFF').ToArray());
+        return new string(Enumerable.Range(0, text.Length).Where(i => Allowed(text, i)).Select(i => text[i]).ToArray());
+    }
+
+    /// <summary>Whether XML can hold the character: no control characters, and no half of a pair on its own.</summary>
+    private static bool Allowed(string text, int i)
+    {
+        var c = text[i];
+        if (char.IsHighSurrogate(c))
+            return i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+        if (char.IsLowSurrogate(c))
+            return i > 0 && char.IsHighSurrogate(text[i - 1]);
+        return c is >= ' ' and not '\uFFFE' and not '\uFFFF' or '\t' or '\n' or '\r';
     }
 
     private Run? ImageRun(ImageData image, double maxWidthPt)
