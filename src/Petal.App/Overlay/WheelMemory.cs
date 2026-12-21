@@ -35,6 +35,9 @@ public static class WheelMemory
     /// <summary>Counts a choice towards the usual petal for a kind of file on a wheel.</summary>
     public static void CountChoice(string kind, string page, string key)
     {
+        // Turned off, remembering keeps nothing, the usual petals included.
+        if (!Settings.SettingsStore.Current.RememberLastPetal)
+            return;
         var state = Current;
         lock (Gate)
         {
@@ -42,9 +45,9 @@ public static class WheelMemory
             if (!state.Usual.TryGetValue(slot, out var counts))
                 state.Usual[slot] = counts = [];
             counts[key] = counts.GetValueOrDefault(key) + 1;
-            // Only the top few are worth keeping.
+            // Only the top few are worth keeping; never the one just chosen, or a new habit could never start.
             if (counts.Count > 12)
-                foreach (var drop in counts.OrderBy(c => c.Value).Take(counts.Count - 12).Select(c => c.Key).ToList())
+                foreach (var drop in counts.Where(c => c.Key != key).OrderBy(c => c.Value).Take(counts.Count - 12).Select(c => c.Key).ToList())
                     counts.Remove(drop);
             _save?.Dispose();
             _save = new Timer(_ => Save(), null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
@@ -54,6 +57,8 @@ public static class WheelMemory
     /// <summary>The petal chosen most for this kind of file on this wheel, once it has been chosen a few times.</summary>
     public static string? UsualFor(string kind, string page)
     {
+        if (!Settings.SettingsStore.Current.RememberLastPetal)
+            return null;
         var state = Current;
         lock (Gate)
         {
@@ -147,6 +152,8 @@ public static class WheelMemory
         }
         set
         {
+            if (!Settings.SettingsStore.Current.RememberLastPetal)
+                return;
             var state = Current;
             lock (Gate)
             {

@@ -8,6 +8,19 @@ internal static partial class KeyText
 {
     public static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
+    /// <summary>
+    /// Whether Shift, Ctrl, Alt or a Windows key is really down now. A hook never sees a key let go on the lock
+    /// screen, a UAC prompt or Ctrl+Alt+Del, so held keys kept from its events must be checked with this.
+    /// </summary>
+    public static bool Down(ModifierKey key) => key switch
+    {
+        ModifierKey.Shift => Down(0x10),
+        ModifierKey.Control => Down(0x11),
+        ModifierKey.Alt => Down(0x12),
+        ModifierKey.Windows => Down(0x5B) || Down(0x5C),
+        _ => false,
+    };
+
     /// <summary>The character(s) the key makes now, or null for keys that make none (or control characters).</summary>
     public static string? Of(int vk, int scan, IntPtr front, bool altGr)
     {

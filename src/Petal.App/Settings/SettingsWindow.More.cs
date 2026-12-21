@@ -488,6 +488,10 @@ public sealed partial class SettingsWindow
                         L.P(summary.Automations, "{0} automation", "{0} automations"),
                         L.P(summary.Petals, "{0} petal of your own", "{0} petals of your own"),
                     });
+                int shown = settings.Wheels.SelectMany(w => Wheels.EntryTrust.All(w.Items ?? [])).Count(Wheels.EntryTrust.Risky);
+                if (shown > 0)
+                    question += "\n\n" + L.P(shown, "{0} petal on its wheels runs a program, a script, keys or an address; DropWheel shows it before its first run.",
+                        "{0} petals on its wheels run programs, scripts, keys or addresses; DropWheel shows each before its first run.");
                 if (MessageBox.Show(this, question, L.T("Import Settings"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
                     return;
                 SettingsTransfer.Apply(settings, petals);

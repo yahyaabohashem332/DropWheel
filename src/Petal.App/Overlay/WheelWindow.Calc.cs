@@ -24,6 +24,13 @@ public sealed partial class WheelWindow
             return;
         if (_calc is null)
         {
+            // "+" adds a step by the character it types, wherever the keyboard's layout puts it (Shift+4 on Turkish Q).
+            if (e.Text == "+" && _pages is null)
+            {
+                AddStep();
+                e.Handled = true;
+                return;
+            }
             if (e.Text != "=")
                 return;
             _calc = "";

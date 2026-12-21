@@ -295,8 +295,28 @@ public sealed partial class WheelWindow : Window
             SetWindowPos(_hwnd, HWND_TOPMOST, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
-    /// <summary>A new mouse press starts a new drag session.</summary>
-    public void BeginSession() => _sessionIgnored = false;
+    /// <summary>
+    /// A new mouse press starts a new drag session. A dragged file's wheel still open then lost its release (the
+    /// PC locked, a UAC prompt) or is waiting for a drop that won't come: it closes, so the new drag starts afresh.
+    /// </summary>
+    public void BeginSession(ScreenPoint at)
+    {
+        _sessionIgnored = false;
+        if (_open && !_interactive)
+            CloseWheel(returnFocus: false);
+        // A wheel for the keyboard that Windows didn't let take the keyboard never hears of a click elsewhere: it
+        // closes from here instead.
+        else if (_open && _interactive && GetForegroundWindow() != _hwnd && GetWindowRect(_hwnd, out var r)
+            && (at.X < r.Left || at.X >= r.Right || at.Y < r.Top || at.Y >= r.Bottom))
+            CloseWheel(returnFocus: false);
+    }
+
+    /// <summary>Esc pressed in another window: a wheel for the keyboard that didn't get the keyboard closes too.</summary>
+    public void EscapeElsewhere()
+    {
+        if (_open && _interactive && GetForegroundWindow() != _hwnd)
+            CloseWheel(returnFocus: false);
+    }
 
     // ---------- opening ----------
 
@@ -338,7 +358,8 @@ public sealed partial class WheelWindow : Window
         _probing = true;
         _probeTicks = 0;
 
-        SetWindowPos(_hwnd, HWND_TOPMOST, left, top, px, px, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // Twice when needed: on a monitor of another scale Windows resizes the window once it gets there.
+        OnScreen.Place(_hwnd, left, top, px, px, HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         _openedAt = Environment.TickCount64;
         Log.Info($"wheel: probe at {_anchor.X},{_anchor.Y} mode {mode}");
         // Nudge the drag loop: it re-evaluates the drop target on the next mouse move.
@@ -420,6 +441,7 @@ public sealed partial class WheelWindow : Window
     // ---------- click & keyboard mode (Explorer's context menu) ----------
 
     private bool _interactive;
+    private WheelMode? _beforeModifier;
     // The window that had the keyboard before the keyboard-driven wheel took it.
     private IntPtr _returnFocusTo;
     // Wheels without files, when that is what is open; null for a file's wheels.
@@ -474,6 +496,8 @@ public sealed partial class WheelWindow : Window
         _returnFocusTo = front != _hwnd ? front : IntPtr.Zero;
         Sound.Warm();
         var (left, top, px) = Place(cursor);
+        // On the monitor first, still empty, so it has that monitor's scale before anything is drawn.
+        OnScreen.Place(_hwnd, left, top, px, px, HWND_TOPMOST, SWP_NOACTIVATE);
         _root.Visibility = Visibility.Visible;
         _emptyCard.Visibility = Visibility.Collapsed;
         Render(animate: true);
@@ -486,6 +510,9 @@ public sealed partial class WheelWindow : Window
         SetWindowLongPtr(_hwnd, GWL_EXSTYLE, new IntPtr(exStyle & ~WS_EX_NOACTIVATE));
         SetWindowPos(_hwnd, HWND_TOPMOST, left, top, px, px, SWP_SHOWWINDOW);
         Focusable = true;
+        // Windows lets a program take the keyboard only right after input of its own; a side button kept by the
+        // hook isn't, so the wheel sends a still mouse move first.
+        InjectZeroMouseMove();
         SetForegroundWindow(_hwnd);
         Activate();
         Focus();
@@ -586,6 +613,10 @@ public sealed partial class WheelWindow : Window
         base.OnPreviewKeyDown(e);
         if (!_interactive) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        // The wheel a modifier switched away from, for Shift+Tab right after it; any other key forgets it.
+        var beforeModifier = _beforeModifier;
+        if (key is not (Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt))
+            _beforeModifier = null;
         if (CalcKey(key, e))
             return;
         if (OrbitKey(key, e.IsRepeat))
@@ -618,7 +649,7 @@ public sealed partial class WheelWindow : Window
             case Key.Back when _chain.Count > 0 && _pages is null:
                 RemoveStep();
                 break;
-            case Key.OemPlus or Key.Add when _pages is null && !e.IsRepeat:
+            case Key.Add when _pages is null && !e.IsRepeat:
                 AddStep();
                 break;
             case Key.Escape:
@@ -640,10 +671,17 @@ public sealed partial class WheelWindow : Window
                 Choose(i, keyboard: true);
                 break;
             case Key.Tab:
+                // Pressing Shift for Shift+Tab already went to Shift's wheel: step back from the one before it.
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && beforeModifier is { } before && _pages is null)
+                    _mode = before;
                 Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
                 break;
             case Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt when !e.IsRepeat && _pages is null:
-                if (ModeForKey?.Invoke(key) is { } m) SwitchMode(m);
+                if (ModeForKey?.Invoke(key) is { } m)
+                {
+                    _beforeModifier = _mode;
+                    SwitchMode(m);
+                }
                 break;
             default:
                 return;
@@ -833,6 +871,8 @@ public sealed partial class WheelWindow : Window
         _highlight = null;
         _groups.Clear();
         ResetOrbit();
+        // The drag's data isn't kept past the wheel, so its source can let it go.
+        _lastData = null;
         EndCalc();
         _pages = null;
         _hubPictureTurn.BeginAnimation(RotateTransform.AngleProperty, null);
@@ -970,12 +1010,6 @@ public sealed partial class WheelWindow : Window
         Log.Info($"wheel: downloading a dragged link from {address.Host}");
         link.Start();
 
-        // Check for fake link warning immediately
-        if (link.LinkAnalysis.IsSuspicious)
-        {
-            ShowLinkWarning(link.LinkAnalysis);
-        }
-
         if (link.Path is { } named)
         {
             _files = [named];
@@ -990,43 +1024,16 @@ public sealed partial class WheelWindow : Window
         }
     }
 
-    private void ShowLinkWarning(FakeLinkDetector.AnalysisResult analysis)
+    /// <summary>
+    /// What is wrong with a suspicious link, on a card where there is room for it: when it is dropped, so the
+    /// warning is seen before the file is used.
+    /// </summary>
+    private static void WarnAbout(Shell.LinkDownload link, ScreenPoint at)
     {
-        if (!analysis.IsSuspicious) return;
-
-        var topWarning = analysis.Warnings.OrderByDescending(w => GetWarningSeverity(w.Type)).First();
-        var title = L.T("⚠ Suspicious link detected");
-        var subtitle = L.F("{0} (Risk: {1}%)", L.T(topWarning.Message), analysis.RiskScore);
-
-        _content = new WheelContent([], title);
-        Draw(animate: true);
-
-        // Show detailed warning in the hub after a moment
-        _ = Task.Delay(2000).ContinueWith(_ =>
-        {
-            if (!_open || _link is null) return;
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (_link != _link || !_open) return;
-                SetHub(title, subtitle + "\n\n" + string.Join("\n", analysis.Warnings.Select(w => L.T(w.Detail))), animate: true);
-            });
-        });
+        if (FakeLinkDetector.MostSerious(link.LinkAnalysis) is not { } warning)
+            return;
+        Hud.HudCard.ShowAt(at, L.T("⚠ Suspicious link detected"), "").Fail("⚠ " + L.T(warning.Message), L.T(warning.Detail));
     }
-
-    private static int GetWarningSeverity(FakeLinkDetector.WarningType type) => type switch
-    {
-        FakeLinkDetector.WarningType.MismatchedDomain => 10,
-        FakeLinkDetector.WarningType.BrandImpersonation => 9,
-        FakeLinkDetector.WarningType.HomographAttack => 8,
-        FakeLinkDetector.WarningType.UrlShortener => 7,
-        FakeLinkDetector.WarningType.PunycodeDomain => 7,
-        FakeLinkDetector.WarningType.IpAddress => 6,
-        FakeLinkDetector.WarningType.SuspiciousTld => 5,
-        FakeLinkDetector.WarningType.ExcessiveSubdomains => 4,
-        FakeLinkDetector.WarningType.SuspiciousPath => 3,
-        FakeLinkDetector.WarningType.MissingHttps => 2,
-        _ => 1
-    };
 
     private static string LinkTitle(Shell.LinkDownload link)
     {
@@ -1041,6 +1048,9 @@ public sealed partial class WheelWindow : Window
 
     private static string LinkSubtitle(Shell.LinkDownload link)
     {
+        // A suspicious link says so in the centre while it is dragged, before anything else.
+        if (FakeLinkDetector.MostSerious(link.LinkAnalysis) is { } warning)
+            return "⚠ " + L.T(warning.Message);
         var name = link.Name ?? link.Address.Host;
         if (link.Received == 0 || link.Done.IsCompleted)
             return name;
@@ -1146,6 +1156,7 @@ public sealed partial class WheelWindow : Window
                     catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
                     {
                         Log.Error(ex, "Keeping the files of a drag");
+                        Hud.HudCard.ShowAt(drop, "Couldn't save", "").Fail(L.T("Couldn't save"), Jobs.JobRunner.Friendly(ex));
                         return;
                     }
                 }
@@ -1166,6 +1177,7 @@ public sealed partial class WheelWindow : Window
     /// </summary>
     private async void DropLink(Shell.LinkDownload link, WheelItem item, List<WheelItem> chain, ScreenPoint drop)
     {
+        WarnAbout(link, drop);
         try
         {
             if (!link.Done.IsCompleted)
@@ -1215,6 +1227,7 @@ public sealed partial class WheelWindow : Window
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             Log.Error(ex, "Keeping a dragged link's file");
+            Hud.HudCard.ShowAt(drop, "Couldn't save", "").Fail(L.T("Couldn't save"), Jobs.JobRunner.Friendly(ex));
         }
         finally
         {
@@ -1263,6 +1276,19 @@ public sealed partial class WheelWindow : Window
         SetHighlight(index, e.Data);
     }
 
+    /// <summary>
+    /// Tells a screen reader which petal is lit, for the wheel used with the keyboard: the petals are drawn
+    /// shapes it can't read by itself.
+    /// </summary>
+    private void Announce(string title, string subtitle)
+    {
+        if (!_interactive)
+            return;
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(this) ?? System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(this);
+        peer?.RaiseNotificationEvent(System.Windows.Automation.AutomationNotificationKind.Other, System.Windows.Automation.AutomationNotificationProcessing.MostRecent,
+            subtitle.Length > 0 ? title + ", " + subtitle : title, "petal");
+    }
+
     private void SetHighlight(int? index, IDataObject? data)
     {
         if (index == _highlight)
@@ -1283,6 +1309,7 @@ public sealed partial class WheelWindow : Window
             var item = _content.Items[i2];
             _lastHubLabel = HubTitle(item);
             SetHub(_lastHubLabel, _chain.Count > 0 && !item.IsGroup && item.Unavailable is null ? L.F("Step {0}", _chain.Count + 1) : Subtitle(item), animate: IsVisible, about: item);
+            Announce(_lastHubLabel, Subtitle(item));
             if (_open && _chain.Count == 0 && _pages is null && _files is not null && (_link is null || _link.IsDone) && PreviewProvider is not null && !item.IsGroup && item.Unavailable is null && PresentationSource.FromVisual(_root) is not null)
                 _previewTimer.Start();
             Sound.Tick();
