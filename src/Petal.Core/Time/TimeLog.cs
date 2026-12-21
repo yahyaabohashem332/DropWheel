@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Petal.Core.Util;
 
 namespace Petal.Core.Time;
 
@@ -22,8 +23,6 @@ public sealed class TimeLog(string folder)
 
     private readonly Dictionary<DateOnly, Day> _open = [];
     private readonly HashSet<DateOnly> _changed = [];
-    // Days whose file couldn't be read: never written over in this session.
-    private readonly HashSet<DateOnly> _held = [];
     private readonly Lock _gate = new();
 
     public string Folder { get; } = folder;
@@ -38,21 +37,20 @@ public sealed class TimeLog(string folder)
         if (_open.TryGetValue(date, out var day))
             return day;
         day = new Day();
-        try
+        // A day held by another program for longer than a moment throws, so that it is never taken for an empty one and written over.
+        var path = PathOf(date);
+        if (SafeFile.ReadAllText(path) is { } json)
         {
-            if (Util.SafeFile.ReadAllText(PathOf(date)) is { } text)
-                day = JsonSerializer.Deserialize<Day>(text) ?? day;
-        }
-        catch (JsonException)
-        {
-            // A damaged day starts again, kept beside itself first; the others are untouched.
-            if (Util.SafeFile.PutAside(PathOf(date)) is null)
-                _held.Add(date);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Held by another program for longer than a moment: its time is in it, so it isn't written over.
-            _held.Add(date);
+            try
+            {
+                day = JsonSerializer.Deserialize<Day>(json) ?? day;
+            }
+            catch (JsonException)
+            {
+                // A damaged day starts again, once a copy of it is kept; the others are untouched.
+                if (SafeFile.PutAside(path) is null)
+                    throw new IOException("A damaged day of the time log couldn't be kept aside: " + path);
+            }
         }
         _open[date] = day;
         return day;
@@ -88,12 +86,7 @@ public sealed class TimeLog(string folder)
             Directory.CreateDirectory(Folder);
             foreach (var date in _changed)
             {
-                if (_held.Contains(date))
-                    continue;
-                var path = PathOf(date);
-                var temporary = path + ".tmp";
-                File.WriteAllText(temporary, JsonSerializer.Serialize(_open[date]), new UTF8Encoding(false));
-                File.Move(temporary, path, true);
+                SafeFile.WriteAllText(PathOf(date), JsonSerializer.Serialize(_open[date]));
             }
             _changed.Clear();
             // Past days needn't stay in memory.
@@ -114,7 +107,16 @@ public sealed class TimeLog(string folder)
             {
                 if (!_open.ContainsKey(date) && !File.Exists(PathOf(date)))
                     continue;
-                var day = Get(date);
+                Day day;
+                try
+                {
+                    day = Get(date);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A day that can't be read now is left out of what is shown, and read again next time.
+                    continue;
+                }
                 foreach (var (app, seconds) in day.Apps)
                     apps[app] = apps.GetValueOrDefault(app) + seconds;
                 foreach (var (app, list) in day.Titles)

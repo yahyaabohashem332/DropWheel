@@ -38,6 +38,7 @@ internal static partial class Kepub
         using var source = ZipFile.OpenRead(input);
         if (source.GetEntry("META-INF/container.xml") is null)
             throw new InvalidDataException("This is not an EPUB.");
+        Epub.RefuseIfProtected(source);
         using var fs = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
         using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
         var mime = zip.CreateEntry("mimetype", CompressionLevel.NoCompression);
@@ -47,10 +48,7 @@ internal static partial class Kepub
         {
             if (entry.FullName == "mimetype" || entry.FullName.EndsWith('/'))
                 continue;
-            using var read = entry.Open();
-            using var buffer = new MemoryStream();
-            read.CopyTo(buffer);
-            var bytes = buffer.ToArray();
+            var bytes = ZipParts.Read(entry);
             var extension = Path.GetExtension(entry.FullName).ToLowerInvariant();
             if (extension is ".xhtml" or ".html" or ".htm" && Transform(bytes, change) is { } changed)
                 bytes = changed;
@@ -64,7 +62,7 @@ internal static partial class Kepub
     /// <summary>The page changed, or null when it isn't well-formed XHTML (it is then copied as it is).</summary>
     private static byte[]? Transform(byte[] bytes, Action<XDocument> change)
     {
-        var text = Text.TextFile.Decode(bytes);
+        var text = Text.TextFile.DecodeMarkup(bytes);
         // The DOCTYPE is kept as written; HTML's named entities (which only the DTD defines) become numbers.
         var doctype = Doctype().Match(text);
         var body = NamedEntity().Replace(text, m => m.Groups[1].Value is "amp" or "lt" or "gt" or "quot" or "apos"

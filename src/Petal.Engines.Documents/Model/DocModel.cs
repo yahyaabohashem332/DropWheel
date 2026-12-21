@@ -58,6 +58,9 @@ internal sealed class Table : Block
 {
     public List<TableRow> Rows { get; } = [];
 
+    /// <summary>The first column stands on the right, as in Arabic and Hebrew tables.</summary>
+    public bool RightToLeft { get; set; }
+
     public int ColumnCount => Rows.Count == 0 ? 0 : Rows.Max(r => r.Cells.Sum(c => Math.Max(1, c.ColSpan)));
 }
 

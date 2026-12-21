@@ -29,6 +29,9 @@ public static class Meaning
     public static bool IsReady => Models.All(ModelStore.IsAvailable);
 
     private static readonly Lock Gate = new();
+
+    /// <summary>Held for reading while a session runs, so <see cref="Release"/> never lets one go in the middle of it.</summary>
+    private static readonly ReaderWriterLockSlim InUse = new();
     private static InferenceSession? _vision, _text;
     private static float[]? _projection;
     private static WordPiece? _tokenizer;
@@ -69,18 +72,39 @@ public static class Meaning
             for (int c = 0; c < 3; c++)
                 input[c * Side * Side + i] = (rgb[i * 3 + c] / 255f - Mean[c]) / Std[c];
         }
-        InferenceSession session;
-        lock (Gate)
-            session = _vision ??= Session(ModelCatalog.ClipVision);
-        using var tensor = OrtValue.CreateTensorValueFromMemory(input, [1, 3, Side, Side]);
-        var output = session.OutputMetadata.Keys.FirstOrDefault(k => k.Contains("embeds", StringComparison.OrdinalIgnoreCase)) ?? session.OutputMetadata.Keys.First();
-        using var run = new RunOptions();
-        using var results = session.Run(run, [session.InputMetadata.Keys.First()], [tensor], [output]);
-        return Normalized(results[0].GetTensorDataAsSpan<float>().ToArray());
+        InUse.EnterReadLock();
+        try
+        {
+            InferenceSession session;
+            lock (Gate)
+                session = _vision ??= Session(ModelCatalog.ClipVision);
+            using var tensor = OrtValue.CreateTensorValueFromMemory(input, [1, 3, Side, Side]);
+            var output = session.OutputMetadata.Keys.FirstOrDefault(k => k.Contains("embeds", StringComparison.OrdinalIgnoreCase)) ?? session.OutputMetadata.Keys.First();
+            using var run = new RunOptions();
+            using var results = session.Run(run, [session.InputMetadata.Keys.First()], [tensor], [output]);
+            return Normalized(results[0].GetTensorDataAsSpan<float>().ToArray());
+        }
+        finally
+        {
+            InUse.ExitReadLock();
+        }
     }
 
     /// <summary>The meaning of a short text (a search, a caption), in any of about 50 languages.</summary>
     public static float[] EmbedText(string text)
+    {
+        InUse.EnterReadLock();
+        try
+        {
+            return EmbedTextHeld(text);
+        }
+        finally
+        {
+            InUse.ExitReadLock();
+        }
+    }
+
+    private static float[] EmbedTextHeld(string text)
     {
         InferenceSession session;
         WordPiece tokenizer;
@@ -146,11 +170,19 @@ public static class Meaning
     /// <summary>Unloads the models (they hold a few hundred MB).</summary>
     public static void Release()
     {
-        lock (Gate)
+        InUse.EnterWriteLock();
+        try
         {
-            _vision?.Dispose();
-            _text?.Dispose();
-            _vision = _text = null;
+            lock (Gate)
+            {
+                _vision?.Dispose();
+                _text?.Dispose();
+                _vision = _text = null;
+            }
+        }
+        finally
+        {
+            InUse.ExitWriteLock();
         }
     }
 }

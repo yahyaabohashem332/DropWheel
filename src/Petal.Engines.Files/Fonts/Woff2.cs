@@ -10,12 +10,13 @@ namespace Petal.Engines.Files.Fonts;
 /// </summary>
 internal static class Woff2
 {
-    private static readonly string[] KnownTags =
+    /// <summary>The tags WOFF2 writes as a number: their place in W3C's table, so the order is the format.</summary>
+    internal static readonly string[] KnownTags =
     [
         "cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG", "EBDT",
         "EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea", "vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC", "JSTF", "MATH",
-        "CBDT", "CBLC", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar", "gvar", "hsty", "just",
-        "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill", "EBXX", "CFF2", "HVAR",
+        "CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar",
+        "gvar", "hsty", "just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill",
     ];
 
     // ---- Numbers as WOFF2 packs them.
@@ -90,6 +91,7 @@ internal static class Woff2
 
     public static byte[] Write(SfntFont font)
     {
+        font = WithRoomForPadding(font);
         // TrueType outlines are taken apart when that can be undone exactly; a font whose outlines can't be read goes as it is.
         byte[]? transformed = font.HasGlyfOutlines && font.Tables.ContainsKey("loca") ? TransformGlyf(font) : null;
         var directory = new MemoryStream();
@@ -99,7 +101,7 @@ internal static class Woff2
         foreach (var tag in tags)
         {
             var table = font.Tables[tag];
-            int known = Array.IndexOf(KnownTags, tag, 0, 55);
+            int known = Array.IndexOf(KnownTags, tag);
             int version = 0;
             bool glyf = tag == "glyf";
             if (glyf && transformed is null)
@@ -146,6 +148,46 @@ internal static class Woff2
         directory.ToArray().CopyTo(file, 48);
         packed.AsSpan(0, packedSize).CopyTo(file.AsSpan(48 + (int)directory.Length));
         return file;
+    }
+
+    /// <summary>The most a "loca" of short offsets reaches.</summary>
+    private const int ShortReach = 0xFFFF * 2;
+
+    /// <summary>
+    /// The font with long offsets where the short ones may not reach: whoever unpacks a WOFF2 puts each glyph at a
+    /// multiple of four, which can take "glyf" past what short offsets hold though it fitted before.
+    /// </summary>
+    private static SfntFont WithRoomForPadding(SfntFont font)
+    {
+        if (!font.Tables.TryGetValue("loca", out var loca) || !font.HasGlyfOutlines || !font.Tables.TryGetValue("head", out var head) || head.Length < 54
+            || BinaryPrimitives.ReadInt16BigEndian(head.AsSpan(50)) != 0)
+            return font;
+        int count = loca.Length / 2;
+        var wide = new byte[count * 4];
+        long padded = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int at = BinaryPrimitives.ReadUInt16BigEndian(loca.AsSpan(i * 2)) * 2;
+            BinaryPrimitives.WriteUInt32BigEndian(wide.AsSpan(i * 4), (uint)at);
+            if (i > 0)
+                padded += Math.Max(0, at - (int)BinaryPrimitives.ReadUInt32BigEndian(wide.AsSpan(i * 4 - 4)) + 3) & ~3;
+        }
+        // The points may be packed a little differently too, so the change comes somewhat before the limit.
+        if (padded <= ShortReach - 4096)
+            return font;
+        var result = new SfntFont { Flavor = font.Flavor };
+        foreach (var (tag, table) in font.Tables)
+            result.Tables[tag] = table;
+        result.Tables["loca"] = wide;
+        result.Tables["head"] = WithLongOffsets(head);
+        return result;
+    }
+
+    private static byte[] WithLongOffsets(byte[] head)
+    {
+        var copy = (byte[])head.Clone();
+        BinaryPrimitives.WriteInt16BigEndian(copy.AsSpan(50), 1);
+        return copy;
     }
 
     /// <summary>The "glyf" table taken apart into streams; null when a glyph isn't what a font should hold, so it goes as it is.</summary>
@@ -388,6 +430,7 @@ internal static class Woff2
         var font = new SfntFont { Flavor = flavor };
         int offset = 0;
         byte[]? xMins = null;
+        bool widened = false;
         var later = new List<(byte[] Data, int Length)>();
         foreach (var (tag, version, length, stored) in entries)
         {
@@ -395,7 +438,8 @@ internal static class Woff2
             offset += stored;
             if (tag == "glyf" && version == 0)
             {
-                var (glyf, loca, mins) = Untransform(part);
+                var (glyf, loca, mins, wide) = Untransform(part);
+                widened = wide;
                 font.Tables["glyf"] = glyf;
                 font.Tables["loca"] = loca;
                 xMins = mins;
@@ -407,12 +451,15 @@ internal static class Woff2
             else
                 font.Tables[tag] = part;
         }
+        if (widened && font.Tables.TryGetValue("head", out var head) && head.Length >= 54)
+            font.Tables["head"] = WithLongOffsets(head);
         foreach (var (part, length) in later)
             font.Tables["hmtx"] = UntransformMetrics(part, length, font, xMins ?? throw new InvalidDataException("This font file is damaged."));
         return font;
     }
 
-    private static (byte[] Glyf, byte[] Loca, byte[] XMins) Untransform(byte[] t)
+    /// <summary>The outlines put together again; <c>Widened</c> when they outgrew the short offsets the font says it has.</summary>
+    private static (byte[] Glyf, byte[] Loca, byte[] XMins, bool Widened) Untransform(byte[] t)
     {
         int glyphs = BinaryPrimitives.ReadUInt16BigEndian(t.AsSpan(4));
         bool longOffsets = BinaryPrimitives.ReadUInt16BigEndian(t.AsSpan(6)) != 0;
@@ -509,13 +556,15 @@ internal static class Woff2
                 output.WriteByte(0);
         }
         locaOut[glyphs] = (int)output.Length;
+        bool widened = !longOffsets && output.Length > ShortReach;
+        longOffsets |= widened;
         var loca = new byte[(glyphs + 1) * (longOffsets ? 4 : 2)];
         for (int g = 0; g <= glyphs; g++)
             if (longOffsets)
                 BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(g * 4), (uint)locaOut[g]);
             else
                 BinaryPrimitives.WriteUInt16BigEndian(loca.AsSpan(g * 2), (ushort)(locaOut[g] / 2));
-        return (output.ToArray(), loca, xMins);
+        return (output.ToArray(), loca, xMins, widened);
     }
 
     private static (int X, int Y) ReadTriplet(int flag, byte[] d, ref int at)

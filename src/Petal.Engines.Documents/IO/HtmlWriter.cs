@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Petal.Engines.Documents.Model;
+using Petal.Engines.Documents.Util;
 
 namespace Petal.Engines.Documents.IO;
 
@@ -82,6 +83,7 @@ internal sealed class HtmlWriter
 
     private void WriteBlock(Block block)
     {
+        Nesting.Check();
         switch (block)
         {
             case Heading h:
@@ -150,7 +152,8 @@ internal sealed class HtmlWriter
 
     private void WriteTable(Table t)
     {
-        _sb.Append("<table>\n");
+        TableLayout.Layout(t); // puts the cells' spans right
+        _sb.Append(t.RightToLeft ? "<table dir=\"rtl\">\n" : "<table>\n");
         var headerRows = t.Rows.TakeWhile(r => r.IsHeader).ToList();
         if (headerRows.Count > 0)
         {
@@ -211,13 +214,14 @@ internal sealed class HtmlWriter
     private void WriteRun(TextRun run)
     {
         var tags = new List<string>();
-        if (run.Link is not null)
+        var link = run.Link is { } target && SafeLink(target) ? target : null;
+        if (link is not null)
         {
-            _sb.Append("<a href=\"").Append(Attr(run.Link)).Append("\">");
+            _sb.Append("<a href=\"").Append(Attr(link)).Append("\">");
         }
         if (run.Has(TextStyle.Bold)) tags.Add("strong");
         if (run.Has(TextStyle.Italic)) tags.Add("em");
-        if (run.Has(TextStyle.Underline) && run.Link is null) tags.Add("u");
+        if (run.Has(TextStyle.Underline) && link is null) tags.Add("u");
         if (run.Has(TextStyle.Strike)) tags.Add("s");
         if (run.Has(TextStyle.Code)) tags.Add("code");
         if (run.Has(TextStyle.Superscript)) tags.Add("sup");
@@ -227,8 +231,19 @@ internal sealed class HtmlWriter
         _sb.Append(Text(run.Text));
         for (var i = tags.Count - 1; i >= 0; i--)
             _sb.Append("</").Append(tags[i]).Append('>');
-        if (run.Link is not null)
+        if (link is not null)
             _sb.Append("</a>");
+    }
+
+    /// <summary>A web, mail or phone address, or one relative to the page; never a script.</summary>
+    private static bool SafeLink(string link)
+    {
+        // As browsers read it: spaces and control characters inside the scheme don't count.
+        var plain = new string(link.Where(c => c > ' ').ToArray());
+        var colon = plain.IndexOf(':');
+        if (colon < 0 || plain.AsSpan(0, colon).IndexOfAny('/', '?', '#') >= 0)
+            return true;
+        return plain[..colon].ToLowerInvariant() is "http" or "https" or "mailto" or "tel";
     }
 
     private void WriteImage(ImageData image)
@@ -241,7 +256,7 @@ internal sealed class HtmlWriter
 
     public static string Text(string s)
     {
-        var encoded = WebUtility.HtmlEncode(s);
+        var encoded = WebUtility.HtmlEncode(DocxWriter.Sanitize(s));
         // HtmlEncode turns every non-ASCII character into an entity; keep real characters for readability.
         return DecodeNumericEntities(encoded);
     }

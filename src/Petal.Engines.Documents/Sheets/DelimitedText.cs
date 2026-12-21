@@ -3,12 +3,18 @@ using System.Text;
 namespace Petal.Engines.Documents.Sheets;
 
 /// <summary>CSV and TSV per RFC 4180: quoted fields, doubled quotes, embedded delimiters and newlines, any encoding in, UTF-8 with BOM out.</summary>
-internal static class DelimitedText
+internal static partial class DelimitedText
 {
     public static WorkbookModel Read(string path, char delimiter)
     {
         var text = Text.TextFile.ReadAllText(path);
-        if (delimiter == ',' && PrefersSemicolon(text))
+        // Excel's own first line "sep=;" names the delimiter and is not a row.
+        if (SeparatorLine().Match(text) is { Success: true } sep)
+        {
+            delimiter = sep.Groups[1].Value[0];
+            text = text[sep.Length..];
+        }
+        else if (delimiter == ',' && PrefersSemicolon(text))
             delimiter = ';';
         var sheet = new SheetModel(Petal.Core.Formats.Formats.BaseName(path));
         foreach (var record in Parse(text, delimiter))
@@ -18,6 +24,9 @@ internal static class DelimitedText
         wb.Sheets.Add(sheet);
         return wb;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^\"?sep=(.)\"?[ \t]*(\r\n|\n|\r|$)")]
+    private static partial System.Text.RegularExpressions.Regex SeparatorLine();
 
     /// <summary>European Excel writes ";"-separated "CSV"; detect it from the first line.</summary>
     private static bool PrefersSemicolon(string text)

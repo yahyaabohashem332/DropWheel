@@ -138,7 +138,8 @@ public static class ShortClip
         double toOutput(double t) => ToOutput(kept, t);
 
         var (width, height) = Size(options.Shape, info);
-        var picture = new StringBuilder($"fps={rateText}");
+        // Started with the clip: the first picture of a variable rate may come some way into it.
+        var picture = new StringBuilder($"fps=fps={rateText}:start_time=0");
         if (cuts)
             picture.Append(Inv($",select='{Expression()}',setpts=N/FRAME_RATE/TB"));
         safe.Report(0.02);

@@ -68,7 +68,7 @@ public static partial class FileChecksum
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         PublishedChecksum? Of(Match m) => AlgorithmOf(m.Length) is { } kind ? new PublishedChecksum(kind, m.Value.ToLowerInvariant()) : null;
         foreach (var line in lines)
-            if (line.Contains(fileName, StringComparison.OrdinalIgnoreCase) && Hex().Match(line) is { Success: true } named && Of(named) is { } found)
+            if (Names(line, fileName) && Hex().Match(line) is { Success: true } named && Of(named) is { } found)
                 return found;
         var all = Hex().Matches(text).Where(m => AlgorithmOf(m.Length) is not null).ToList();
         if (all.Count == 1 && lines.Length <= 3 && Of(all[0]) is { } only)
@@ -80,6 +80,21 @@ public static partial class FileChecksum
             return another ? null : only;
         }
         return null;
+    }
+
+    /// <summary>Whether a line names the file itself, not one whose name holds it ("mysetup.exe", "setup.exe.sig").</summary>
+    private static bool Names(string line, string fileName)
+    {
+        for (int at = line.IndexOf(fileName, StringComparison.OrdinalIgnoreCase); at >= 0;
+             at = line.IndexOf(fileName, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + fileName.Length;
+            bool before = at == 0 || line[at - 1] is ' ' or '\t' or '*' or '(' or '/' or '\\' or '"';
+            bool after = end == line.Length || line[end] is ' ' or '\t' or ')' or ':' or '"' or ',';
+            if (before && after)
+                return true;
+        }
+        return false;
     }
 
     private static readonly string[] Listings = ["SHA256SUMS", "SHA256SUMS.txt", "sha256sum.txt", "sha256sums.txt", "checksums.txt", "CHECKSUMS", "checksum.txt", "SHA512SUMS", "MD5SUMS", "md5sum.txt", "hashes.txt"];

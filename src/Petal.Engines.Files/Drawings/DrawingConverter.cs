@@ -38,7 +38,7 @@ public sealed class DrawingConverter : IConverter
                 }
                 else
                 {
-                    var drawing = Drawing.Read(doc, job.InputPath);
+                    var drawing = Drawing.Read(doc, job.InputPath, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     progress?.Report(0.6);
                     DrawingPicture.Write(drawing, temp, job.To == F.Pdf ? DrawingPicture.Kind.Pdf : job.To == F.Svg ? DrawingPicture.Kind.Svg : DrawingPicture.Kind.Png);

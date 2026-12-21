@@ -76,11 +76,33 @@ public static partial class PhotoshopTools
             if (layer.FrameIndex < 0 || layer.Hidden || layer.FrameIndex + 1 >= frames.Count)
                 continue;
             using var pixels = Prepare((MagickImage)frames[layer.FrameIndex + 1]);
-            canvas.Composite(pixels, frames[layer.FrameIndex + 1].Page.X, frames[layer.FrameIndex + 1].Page.Y, CompositeOperator.Over);
+            canvas.Composite(pixels, frames[layer.FrameIndex + 1].Page.X, frames[layer.FrameIndex + 1].Page.Y, Blend(layer.BlendMode));
         }
         ApplyProfile(canvas, psd);
         return canvas;
     }
+
+    /// <summary>Photoshop's blend modes as ImageMagick's; Normal for the rare ones.</summary>
+    internal static CompositeOperator Blend(string mode) => mode switch
+    {
+        "mul " => CompositeOperator.Multiply,
+        "scrn" => CompositeOperator.Screen,
+        "over" => CompositeOperator.Overlay,
+        "dark" => CompositeOperator.Darken,
+        "lite" => CompositeOperator.Lighten,
+        "sLit" => CompositeOperator.SoftLight,
+        "hLit" => CompositeOperator.HardLight,
+        "div " => CompositeOperator.ColorDodge,
+        "idiv" => CompositeOperator.ColorBurn,
+        "diff" => CompositeOperator.Difference,
+        "smud" => CompositeOperator.Exclusion,
+        "lddg" => CompositeOperator.LinearDodge,
+        "lbrn" => CompositeOperator.LinearBurn,
+        "vLit" => CompositeOperator.VividLight,
+        "lLit" => CompositeOperator.LinearLight,
+        "pLit" => CompositeOperator.PinLight,
+        _ => CompositeOperator.Over,
+    };
 
     /// <summary>A copy of a layer's pixels. ImageMagick has already applied the layer's opacity and mask.</summary>
     private static MagickImage Prepare(MagickImage frame)

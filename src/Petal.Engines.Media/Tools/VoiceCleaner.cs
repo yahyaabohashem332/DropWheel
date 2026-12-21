@@ -30,7 +30,8 @@ public static class VoiceCleaner
         var voice = scratch.File("voice.wav");
         int channels = Math.Clamp(info.Audio!.Channels, 1, 2);
         await Ffmpeg.RunAsync(["-i", input, "-map", $"0:{info.Audio.Index}", "-vn", "-sn", "-dn",
-            "-ac", channels.ToString(CultureInfo.InvariantCulture), "-ar", "48000", "-c:a", "pcm_s16le", "-f", "wav", voice],
+            // The model's file has no times: a sound that starts after the picture keeps its place by silence before it.
+            "-af", PauseRemover.WholeTimeline, "-ac", channels.ToString(CultureInfo.InvariantCulture), "-ar", "48000", "-c:a", "pcm_s16le", "-f", "wav", voice],
             info.DurationSeconds, safe.Slice(0, 0.15), cancellationToken).ConfigureAwait(false);
 
         var cleaned = scratch.File("clean");

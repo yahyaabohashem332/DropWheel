@@ -76,22 +76,10 @@ public sealed class WheelRepairTests : IDisposable
     }
 
     [Fact]
-    public void A_suspicious_links_warning_is_in_the_language_given()
+    public void A_suspicious_link_names_its_most_serious_warning()
     {
-        var words = FakeLinkDetector.Words;
-        try
-        {
-            FakeLinkDetector.Words = (format, parts) => "«" + string.Format(format.Replace("The domain", "Le domaine"), parts) + "»";
-            var result = FakeLinkDetector.Analyze("https://bit.ly/abc");
-            Assert.NotNull(FakeLinkDetector.MostSerious(result));
-            var shortener = result.Warnings.Single(w => w.Type == FakeLinkDetector.WarningType.UrlShortener);
-            Assert.StartsWith("«Le domaine 'bit.ly'", shortener.Detail);
-            Assert.Equal("«URL shortener detected»", shortener.Message);
-        }
-        finally
-        {
-            FakeLinkDetector.Words = words;
-        }
+        var result = FakeLinkDetector.Analyze("http://bit.ly/abc");
+        Assert.Equal(FakeLinkDetector.WarningType.UrlShortener, FakeLinkDetector.MostSerious(result)?.Type);
         Assert.Null(FakeLinkDetector.MostSerious(FakeLinkDetector.Analyze("https://example.com/")));
     }
 

@@ -183,7 +183,7 @@ public static partial class SpokenText
 
     /// <summary>A figure: a currency sign perhaps, the whole part (its thousands parted by commas or not), a decimal part, a percent sign.</summary>
     // An Arabic word of one letter (و, ب, ل, ك, ف) may lead into the figure: و3 is وثلاثة.
-    [GeneratedRegex(@"(?<![\p{L}\d.,])(?<prefix>[وبلكف])?(?<currency>[$€£])?(?<whole>\d{1,3}(?:[,٬]\d{3})+|\d+)(?:[.٫](?<part>\d+))?(?<percent>\s?%)?(?![\d])")]
+    [GeneratedRegex(@"(?<![\p{L}0-9.,])(?<prefix>[وبلكف])?(?<currency>[$€£])?(?<whole>[0-9]{1,3}(?:[,٬][0-9]{3})+|[0-9]+)(?:[.٫](?<part>[0-9]+))?(?<percent>\s?%)?(?![0-9])")]
     private static partial Regex Figures();
 
     [GeneratedRegex(@"\s{2,}")]

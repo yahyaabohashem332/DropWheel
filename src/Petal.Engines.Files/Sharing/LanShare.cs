@@ -131,10 +131,29 @@ public sealed class LanShare : IAsyncDisposable
         var items = paths
             .Where(p => File.Exists(p) || Directory.Exists(p))
             .Select(p => Directory.Exists(p)
-                ? new SharedItem(p, System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(p)), FolderSize(p), true)
+                ? new SharedItem(p, FolderName(p), FolderSize(p), true)
                 : new SharedItem(p, System.IO.Path.GetFileName(p), new FileInfo(p).Length, false))
             .ToList();
         return new LanShare(items, address, text ?? new SharePageText(), computerName ?? Environment.MachineName);
+    }
+
+    /// <summary>A folder's name; a drive, which has none, goes by its label or its letter.</summary>
+    internal static string FolderName(string path)
+    {
+        var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path)));
+        if (name.Length > 0)
+            return name;
+        var root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path)) ?? "";
+        try
+        {
+            if (new DriveInfo(root).VolumeLabel is { Length: > 0 } label)
+                return label;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+        }
+        var letters = root.Trim('\\', '/', ':');
+        return letters.Length > 0 ? letters : "Files";
     }
 
     public IReadOnlyList<SharedItem> Items { get; }
@@ -155,6 +174,9 @@ public sealed class LanShare : IAsyncDisposable
 
     /// <summary>Shown on the phone instead of the list of files, e.g. the scanner.</summary>
     public Func<string>? CustomPage { get; set; }
+
+    /// <summary>How long a phone that is sending may say nothing before it is taken to have left.</summary>
+    internal TimeSpan SendingPause { get; set; } = TimeSpan.FromSeconds(60);
 
     public DateTime LastActivity => new(Interlocked.Read(ref _lastActivityTicks), DateTimeKind.Utc);
 
@@ -210,11 +232,14 @@ public sealed class LanShare : IAsyncDisposable
         _ => false,
     };
 
+    /// <summary>Everything in a folder that can be read; one closed folder inside doesn't hide the rest.</summary>
+    private static readonly EnumerationOptions Inside = new() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+
     private static long FolderSize(string folder)
     {
         try
         {
-            return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+            return new DirectoryInfo(folder).EnumerateFiles("*", Inside).Sum(f => f.Length);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -232,6 +257,12 @@ public sealed class LanShare : IAsyncDisposable
             try
             {
                 client = await _listener.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false);
+            }
+            catch (SocketException) when (!_stop.IsCancellationRequested)
+            {
+                // A phone that went away while it waited to be let in; the others still can be.
+                await Task.Delay(100).ConfigureAwait(false);
+                continue;
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
             {
@@ -325,7 +356,7 @@ public sealed class LanShare : IAsyncDisposable
             return await SendTextAsync(stream, 413, "Content Too Large", "application/json", "{\"ok\":false}", ct, keepAlive: false);
         var call = new LanApiRequest(request.Method, path, request.Query, length, async (into, token) =>
         {
-            int read = await reader.ReadBodyAsync(into, token).ConfigureAwait(false);
+            int read = await ReadSentAsync(reader, into, token).ConfigureAwait(false);
             Touch();
             return read;
         });
@@ -343,6 +374,21 @@ public sealed class LanShare : IAsyncDisposable
         bool keepAlive = call.Consumed == call.Length;
         return await SendAsync(stream, response.Status, response.Status switch { 200 => "OK", 404 => "Not Found", 400 => "Bad Request", _ => "Error" },
             [("Content-Type", response.ContentType)], response.Body, ct, keepAlive: keepAlive);
+    }
+
+    /// <summary>The next bytes of what the phone sends; a phone that left the network without a word ends it.</summary>
+    private async ValueTask<int> ReadSentAsync(HeadReader reader, Memory<byte> into, CancellationToken ct)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(SendingPause);
+        try
+        {
+            return await reader.ReadBodyAsync(into, wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException("The phone stopped sending.");
+        }
     }
 
     private string ZipName()
@@ -432,45 +478,54 @@ public sealed class LanShare : IAsyncDisposable
         return (start, Math.Min(end, length - 1));
     }
 
-    /// <summary>Streams a ZIP made on the fly; the length isn't known, so the connection closes after it.</summary>
+    /// <summary>
+    /// Streams a ZIP made on the fly. Its length isn't known, so it goes in chunks, and the last one, which says it is
+    /// whole, is sent only when it is: whatever stops it before, the phone sees a download that failed.
+    /// </summary>
     private async Task<bool> SendZipAsync(NetworkStream stream, string name, IReadOnlyList<SharedItem> items, bool head, CancellationToken ct)
     {
-        await WriteHeadAsync(stream, 200, "OK", [("Content-Type", "application/zip"), ("Content-Disposition", Disposition(name))], keepAlive: false, ct);
+        await WriteHeadAsync(stream, 200, "OK", [("Content-Type", "application/zip"), ("Content-Disposition", Disposition(name)), ("Transfer-Encoding", "chunked")], keepAlive: false, ct);
         if (head)
             return false;
-        var output = new ActivityStream(stream, Touch);
-        await using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        var output = new ChunkStream(stream, Touch);
+        // Closed only at the end: closing writes the ZIP's own list, which would make half of one look whole.
+        var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
         {
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var item in items)
+            var files = item.IsFolder
+                ? Directory.EnumerateFiles(item.Path, "*", Inside)
+                    .Select(f => (File: f, Entry: item.Name + "/" + System.IO.Path.GetRelativePath(item.Path, f).Replace('\\', '/')))
+                : [(item.Path, item.Name)];
+            foreach (var (file, entryName) in files)
             {
-                var files = item.IsFolder
-                    ? Directory.EnumerateFiles(item.Path, "*", SearchOption.AllDirectories)
-                        .Select(f => (File: f, Entry: item.Name + "/" + System.IO.Path.GetRelativePath(item.Path, f).Replace('\\', '/')))
-                    : [(item.Path, item.Name)];
-                foreach (var (file, entryName) in files)
+                ct.ThrowIfCancellationRequested();
+                FileStream source;
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
+                    source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true);
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                {
+                    // A file that can't be opened (locked, removed) is left out rather than ending the ZIP.
+                    continue;
+                }
+                await using (source)
+                {
                     var unique = entryName;
                     for (int n = 2; !used.Add(unique); n++)
                         unique = System.IO.Path.ChangeExtension(entryName, null) + $" {n}" + System.IO.Path.GetExtension(entryName);
-                    try
-                    {
-                        await using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true);
-                        var entry = zip.CreateEntry(unique, IsCompressed(file) ? CompressionLevel.NoCompression : CompressionLevel.Fastest);
-                        entry.LastWriteTime = File.GetLastWriteTime(file);
-                        await using var target = await entry.OpenAsync(ct).ConfigureAwait(false);
-                        await source.CopyToAsync(target, 1 << 16, ct).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException && ex.InnerException is not SocketException)
-                    {
-                        // A file that can't be read (locked, removed) is left out rather than ending the ZIP;
-                        // a broken connection (a socket error) still ends it.
-                    }
+                    var entry = zip.CreateEntry(unique, IsCompressed(file) ? CompressionLevel.NoCompression : CompressionLevel.Fastest);
+                    // A ZIP's dates run from 1980 to 2107.
+                    if (File.GetLastWriteTime(file) is { Year: >= 1980 and <= 2107 } modified)
+                        entry.LastWriteTime = modified;
+                    await using var target = await entry.OpenAsync(ct).ConfigureAwait(false);
+                    await source.CopyToAsync(target, 1 << 16, ct).ConfigureAwait(false);
                 }
             }
         }
-        await stream.FlushAsync(ct).ConfigureAwait(false);
+        await zip.DisposeAsync().ConfigureAwait(false);
+        await output.EndAsync(ct).ConfigureAwait(false);
         Activity?.Invoke(new ShareActivity(ShareActivityKind.Downloaded, name));
         return false;
     }
@@ -501,7 +556,7 @@ public sealed class LanShare : IAsyncDisposable
                 long left = length;
                 while (left > 0)
                 {
-                    int read = await reader.ReadBodyAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
+                    int read = await ReadSentAsync(reader, buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
                     if (read == 0)
                         break;
                     await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
@@ -862,29 +917,74 @@ public sealed class LanShare : IAsyncDisposable
         }
     }
 
-    /// <summary>A write-only pass-through that notes activity while a ZIP streams out.</summary>
-    private sealed class ActivityStream(Stream inner, Action touch) : Stream
+    /// <summary>Sends what is written in HTTP chunks, and notes activity while a ZIP streams out.</summary>
+    private sealed class ChunkStream(Stream inner, Action touch) : Stream
     {
+        // Room for the chunk's own size line before it and its line end after it.
+        private const int Front = 10, Most = 1 << 16;
+        private readonly byte[] _buffer = new byte[Front + Most + 2];
+        private int _filled;
+
+        private ReadOnlyMemory<byte> Take()
+        {
+            var size = Encoding.ASCII.GetBytes(_filled.ToString("x", CultureInfo.InvariantCulture) + "\r\n");
+            size.CopyTo(_buffer, Front - size.Length);
+            _buffer[Front + _filled] = (byte)'\r';
+            _buffer[Front + _filled + 1] = (byte)'\n';
+            var chunk = _buffer.AsMemory(Front - size.Length, size.Length + _filled + 2);
+            _filled = 0;
+            return chunk;
+        }
+
+        private int Fill(ReadOnlySpan<byte> bytes)
+        {
+            int n = Math.Min(bytes.Length, Most - _filled);
+            bytes[..n].CopyTo(_buffer.AsSpan(Front + _filled));
+            _filled += n;
+            return n;
+        }
+
+        /// <summary>Sends what is left and the empty chunk that says this is all of it.</summary>
+        public async Task EndAsync(CancellationToken ct)
+        {
+            if (_filled > 0)
+                await inner.WriteAsync(Take(), ct).ConfigureAwait(false);
+            await inner.WriteAsync("0\r\n\r\n"u8.ToArray(), ct).ConfigureAwait(false);
+            await inner.FlushAsync(ct).ConfigureAwait(false);
+        }
+
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => inner.Flush();
-        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
 
-        public override void Write(byte[] buffer, int offset, int count)
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
         {
-            inner.Write(buffer, offset, count);
+            while (buffer.Length > 0)
+            {
+                buffer = buffer[Fill(buffer)..];
+                if (_filled == Most)
+                    inner.Write(Take().Span);
+            }
             touch();
         }
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            while (buffer.Length > 0)
+            {
+                buffer = buffer[Fill(buffer.Span)..];
+                if (_filled == Most)
+                    await inner.WriteAsync(Take(), cancellationToken).ConfigureAwait(false);
+            }
             touch();
         }
 

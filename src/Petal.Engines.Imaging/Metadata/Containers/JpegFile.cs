@@ -86,6 +86,20 @@ internal sealed class JpegFile
         throw new InvalidDataException("JPEG has no image data");
     }
 
+    /// <summary>
+    /// Leaves only what decoding needs: JFIF without its thumbnail, Adobe's colour transform, the colour profile when
+    /// <paramref name="keepIcc"/>, and the tables. Where and with what the picture was taken goes.
+    /// </summary>
+    public void KeepForDecoding(bool keepIcc)
+    {
+        var kept = Segments
+            .Where(s => !(s.IsApp || s.IsComment) || s.IsIcc && keepIcc || s.IsAdobe || s.IsJfif)
+            .Select(s => s.IsJfif ? CleanJfif(s) : s)
+            .ToList();
+        Segments.Clear();
+        Segments.AddRange(kept);
+    }
+
     /// <summary>Walks entropy-coded data (and any later DHT/SOS of progressive files) to EOI.</summary>
     private static int FindEndOfImage(byte[] data, int sos)
     {
@@ -172,8 +186,12 @@ internal sealed class JpegFile
         resources.RemoveAll(r => r.Id == 0x0404);
         if (iptc is { Length: > 0 })
             resources.Add((0x0404, [], iptc));
+        return new Segment(0xED, [.. PhotoshopHeader, .. WriteResources(resources)]);
+    }
+
+    internal static byte[] WriteResources(IEnumerable<(ushort Id, byte[] Name, byte[] Data)> resources)
+    {
         using var ms = new MemoryStream();
-        ms.Write(PhotoshopHeader);
         foreach (var (id, name, data) in resources)
         {
             ms.Write("8BIM"u8);
@@ -191,7 +209,7 @@ internal sealed class JpegFile
             if (data.Length % 2 != 0)
                 ms.WriteByte(0);
         }
-        return new Segment(0xED, ms.ToArray());
+        return ms.ToArray();
     }
 
     internal static List<(ushort Id, byte[] Name, byte[] Data)> ParseResources(ReadOnlySpan<byte> span)

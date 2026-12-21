@@ -24,9 +24,10 @@ internal static class CustomPetalRunner
         {
             runs = petal.Plan(files);
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            Hud.HudCard.ShowAt(at, petal.DisplayName(L.IsArabic), "").Fail(petal.DisplayName(L.IsArabic), L.T(ex.Message));
+            // The program went away after the petals were read.
+            Hud.HudCard.ShowAt(at, petal.DisplayName(L.IsArabic), "").Fail(petal.DisplayName(L.IsArabic), L.F("The program \"{0}\" wasn't found.", petal.Program));
             return;
         }
         if (SettingsStore.Current.ApprovedPetals.Contains(petal.Fingerprint))
@@ -41,8 +42,10 @@ internal static class CustomPetalRunner
     private static void Start(CustomPetal petal, IReadOnlyList<CustomPetal.Run> runs, JobRunner jobs, ScreenPoint at)
     {
         var name = petal.DisplayName(L.IsArabic);
+        // The names of the results are chosen again inside each run, where they are kept apart from the other runs' and
+        // from files that came while the question was open: "photo.png" and "photo.jpg" never write one "photo attributes.txt".
         var work = runs.Select(run => new WorkItem(run.Inputs[0], run.Inputs.Count == 1 ? Path.GetFileName(run.Inputs[0]) : L.P(run.Inputs.Count, "{0} file", "{0} files"),
-            (_, ct) => CustomPetal.RunAsync(run, ct))).ToList();
+            (_, ct) => CustomPetal.RunAsync(petal.Plan(run.Inputs)[0], ct))).ToList();
         _ = jobs.RunAsync(L.F("Running {0}", name), L.F("{0}: done", name), work, at);
     }
 

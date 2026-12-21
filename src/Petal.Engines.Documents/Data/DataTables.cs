@@ -14,7 +14,7 @@ namespace Petal.Engines.Documents.Data;
 /// </summary>
 internal static class DataTables
 {
-    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Compact = new() { MaxDepth = DataTree.WriteDepth, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // ---------- tables to records ----------
 

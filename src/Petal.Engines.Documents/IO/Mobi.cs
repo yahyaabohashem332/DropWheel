@@ -578,6 +578,8 @@ internal static partial class Mobi
                 for (var k = 0; k < c * perEntry; k++)
                 {
                     var (used, v) = Forward(data, at);
+                    if (used == 0)
+                        throw new InvalidDataException("This file is damaged.");
                     at += used;
                     values.Add(v);
                 }
@@ -587,6 +589,9 @@ internal static partial class Mobi
                 for (var consumed = 0; consumed < bytes!.Value;)
                 {
                     var (used, v) = Forward(data, at);
+                    // Past the end of the data nothing more is read, and the loop would never end.
+                    if (used == 0)
+                        throw new InvalidDataException("This file is damaged.");
                     at += used;
                     consumed += used;
                     values.Add(v);

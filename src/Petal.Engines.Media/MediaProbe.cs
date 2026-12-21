@@ -104,6 +104,7 @@ public static class MediaProbe
             fps = Inv.ParseRational(Str(s, "r_frame_rate"));
         if (fps > 1000)
             fps = 0;
+        var fullFps = Inv.ParseRational(Str(s, "r_frame_rate"));
 
         var bits = (int)Inv.ParseLong(Str(s, "bits_per_raw_sample"));
         if (bits == 0)
@@ -129,6 +130,7 @@ public static class MediaProbe
             ColorTransfer = Str(s, "color_transfer"),
             ColorPrimaries = Str(s, "color_primaries"),
             FrameRate = kind == MediaStreamKind.Video ? fps : 0,
+            FullFrameRate = kind == MediaStreamKind.Video ? fullFps : 0,
             Channels = Int(s, "channels"),
             ChannelLayout = Str(s, "channel_layout"),
             SampleRate = (int)Inv.ParseLong(Str(s, "sample_rate")),

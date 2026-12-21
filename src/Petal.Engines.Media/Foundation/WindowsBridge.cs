@@ -285,11 +285,14 @@ internal sealed class WindowsBridge : IAsyncDisposable
             var displayWidth = (int)Math.Round(v.Width * (double)v.AspectNumerator / v.AspectDenominator);
             var stream = track.Source.Stream;
             var fps = stream.FrameRate > 0 ? stream.FrameRate : v.FrameRate;
-            return new MatroskaVideoTrack(track.Number, v.Width, v.Height, Math.Max(1, displayWidth), v.Height,
+            return new MatroskaVideoTrack(track.Number, Label(stream), v.Width, v.Height, Math.Max(1, displayWidth), v.Height,
                 v.TenBit ? MatroskaWriter.Yuv420P10 : MatroskaWriter.Fourcc("NV12"), Colour.Of(stream), fps);
         }
-        return new MatroskaAudioTrack(track.Number, track.Audio!.SampleRate, track.Audio.Channels);
+        return new MatroskaAudioTrack(track.Number, Label(track.Source.Stream), track.Audio!.SampleRate, track.Audio.Channels);
     }
+
+    /// <summary>What the file says of a stream besides its format, which FFmpeg then writes on as it would from the file.</summary>
+    private static MatroskaLabel Label(MediaStreamInfo stream) => new(stream.Language, stream.Tags.GetValueOrDefault("title"), stream.IsDefault);
 
     /// <summary>Reads a track's next sample, dropping what comes before the start; marks it ended past the end.</summary>
     private static void Advance(WindowsReader reader, Track track, long start, long end)
@@ -302,8 +305,13 @@ internal sealed class WindowsBridge : IAsyncDisposable
             {
                 if (track.Video is not null)
                     track.Video = Settled(track.Video, reader.VideoFormat(track.Stream));
-                else
-                    track.Audio = reader.AudioFormat(track.Stream);
+                else if (reader.AudioFormat(track.Stream) != track.Audio)
+                {
+                    // A broadcast's sound may change from stereo to 5.1, or its rate, part way: FFmpeg was told the first,
+                    // so Windows is asked to keep to it.
+                    if (reader.SelectAudio(track.Stream, track.Audio) != track.Audio)
+                        throw new MediaException(WindowsMedia.SoundText);
+                }
             }
             if (sample is null)
             {
@@ -550,7 +558,8 @@ internal sealed class WindowsBridge : IAsyncDisposable
                 // A decoder that doesn't return: the thread is a background one and goes with the process.
             }
         }
-        if (_request.Copy is { } copy && !_thread.IsAlive)
+        // Asked of the work, which has let go of the file by then, and not of its thread, which may take a moment more to end.
+        if (_request.Copy is { } copy && _done.Task.IsCompleted)
         {
             try
             {

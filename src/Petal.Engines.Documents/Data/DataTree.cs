@@ -8,6 +8,8 @@ using System.Xml;
 using System.Xml.Linq;
 using Tomlyn;
 using Tomlyn.Model;
+using Petal.Engines.Documents.IO;
+using Petal.Engines.Documents.Text;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -25,9 +27,18 @@ internal static partial class DataTree
 {
     private static readonly JsonDocumentOptions ReadOptions = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 256 };
 
-    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// <summary>How deep YAML and XML may be nested; <see cref="WriteDepth"/> holds all that any reader here lets in.</summary>
+    private const int ReadDepth = 256;
 
-    private static readonly JsonSerializerOptions LineOptions = new() { WriteIndented = false, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// <summary>Repeated XML elements take two levels each (an object and its list).</summary>
+    public const int WriteDepth = 1024;
+
+    /// <summary>More values than any real YAML holds; a few lines of aliases to aliases would otherwise fill the memory.</summary>
+    private const int MostYamlValues = 5_000_000;
+
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true, MaxDepth = WriteDepth, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static readonly JsonSerializerOptions LineOptions = new() { WriteIndented = false, MaxDepth = WriteDepth, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // ---------- JSON ----------
 
@@ -98,15 +109,21 @@ internal static partial class DataTree
         }
         if (stream.Documents.Count == 0)
             return null;
+        int values = 0;
         if (stream.Documents.Count == 1)
-            return FromYaml(stream.Documents[0].RootNode, 0);
-        return new JsonArray(stream.Documents.Select(d => FromYaml(d.RootNode, 0)).ToArray());
+            return FromYaml(stream.Documents[0].RootNode, 0, ref values);
+        var documents = new JsonArray();
+        foreach (var document in stream.Documents)
+            documents.Add(FromYaml(document.RootNode, 0, ref values));
+        return documents;
     }
 
-    private static JsonNode? FromYaml(YamlNode node, int depth)
+    private static JsonNode? FromYaml(YamlNode node, int depth, ref int values)
     {
-        if (depth > 256)
+        if (depth > ReadDepth)
             throw new DataShapeException("This YAML is nested too deeply.");
+        if (++values > MostYamlValues)
+            throw new DataShapeException("This YAML grows too large when its aliases are written out.");
         switch (node)
         {
             case YamlMappingNode map:
@@ -114,23 +131,30 @@ internal static partial class DataTree
                 var obj = new JsonObject();
                 foreach (var (key, value) in map.Children)
                 {
+                    if (key is not YamlScalarNode)
+                        _ = FromYaml(key, depth + 1, ref values); // counted: its text writes its aliases out too
                     var name = key is YamlScalarNode s ? s.Value ?? "" : key.ToString();
                     // "<<" merges another mapping in (YAML 1.1); its own keys win.
                     if (name == "<<" && value is YamlMappingNode or YamlSequenceNode)
                     {
                         foreach (var merged in value is YamlSequenceNode many ? many.Children : [value])
-                            if (FromYaml(merged, depth + 1) is JsonObject from)
+                            if (FromYaml(merged, depth + 1, ref values) is JsonObject from)
                                 foreach (var (k, v) in from)
                                     if (!obj.ContainsKey(k) && !map.Children.Keys.Any(x => x is YamlScalarNode xs && xs.Value == k))
                                         obj[k] = v?.DeepClone();
                         continue;
                     }
-                    obj[name] = FromYaml(value, depth + 1);
+                    obj[name] = FromYaml(value, depth + 1, ref values);
                 }
                 return obj;
             }
             case YamlSequenceNode sequence:
-                return new JsonArray(sequence.Children.Select(c => FromYaml(c, depth + 1)).ToArray());
+            {
+                var array = new JsonArray();
+                foreach (var child in sequence.Children)
+                    array.Add(FromYaml(child, depth + 1, ref values));
+                return array;
+            }
             case YamlScalarNode scalar:
                 return Scalar(scalar);
             default:
@@ -158,10 +182,12 @@ internal static partial class DataTree
         return JsonValue.Create(text);
     }
 
-    /// <summary>A number as YAML or TOML writes it, kept with its own digits; hex, octal and binary become decimal.</summary>
-    private static JsonNode? Number(string text)
+    /// <summary>
+    /// A number as YAML 1.2 writes it, kept with its own digits; hex, octal and binary become decimal. A phone number
+    /// or a postcode with a zero in front (08540) and digits parted by "_" are text.
+    /// </summary>
+    private static JsonNode? Number(string t)
     {
-        var t = text.Replace("_", "");
         if (YamlInteger().IsMatch(t))
         {
             if (long.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
@@ -179,7 +205,7 @@ internal static partial class DataTree
                 return null;
             }
         }
-        if (YamlFloat().IsMatch(t) && double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d))
+        if (!LeadingZero().IsMatch(t) && YamlFloat().IsMatch(t) && double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d))
             return JsonNode.Parse(Normalise(t));
         return null;
     }
@@ -199,6 +225,13 @@ internal static partial class DataTree
 
     [GeneratedRegex(@"^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$")]
     private static partial Regex YamlFloat();
+
+    [GeneratedRegex(@"^[-+]?0[0-9]")]
+    private static partial Regex LeadingZero();
+
+    /// <summary>What other YAML readers (YAML 1.1's above all) may take for a number though it is text here.</summary>
+    [GeneratedRegex(@"^[-+]?(\.?[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9]+)?|0[xob][0-9a-fA-F_]+|\.(inf|Inf|INF|nan|NaN|NAN))$")]
+    private static partial Regex LooksNumeric();
 
     public static string WriteYaml(JsonNode? node)
     {
@@ -231,7 +264,7 @@ internal static partial class DataTree
     {
         bool ambiguous = Scalar(new YamlScalarNode(text) { Style = ScalarStyle.Plain }) is not JsonValue v || v.GetValueKind() != JsonValueKind.String
             || text.Length == 0 || text != text.Trim() || text.IndexOfAny(['\n', '\r', '\t', '#', ':', '\'', '"', '{', '}', '[', ']', ',', '&', '*', '!', '|', '>', '%', '@', '`']) >= 0
-            || text[0] is '-' or '?' || text is "yes" or "no" or "on" or "off" or "Yes" or "No" or "On" or "Off" or "y" or "n" or "Y" or "N";
+            || text[0] is '-' or '?' || LooksNumeric().IsMatch(text) || text is "yes" or "no" or "on" or "off" or "Yes" or "No" or "On" or "Off" or "y" or "n" or "Y" or "N";
         return new YamlScalarNode(text) { Style = ambiguous ? ScalarStyle.DoubleQuoted : ScalarStyle.Plain };
     }
 
@@ -331,7 +364,9 @@ internal static partial class DataTree
                     JsonValueKind.False => false,
                     JsonValueKind.Number => value.TryGetValue<long>(out var l) ? l
                         : long.TryParse(value.ToJsonString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out l) ? l
-                        : double.Parse(value.ToJsonString(), CultureInfo.InvariantCulture),
+                        // A whole number too long for TOML stays exact as text rather than being rounded.
+                        : value.ToJsonString() is var digits && YamlInteger().IsMatch(digits) ? digits
+                        : double.Parse(digits, CultureInfo.InvariantCulture),
                     _ => null,
                 };
             default:
@@ -343,8 +378,23 @@ internal static partial class DataTree
 
     /// <summary>
     /// XML as a tree: the root element by its name; an element with only text is that text; otherwise attributes
-    /// are "@name", the element's own text "#text", and children that repeat a name a list.
+    /// are "@name", the element's own text "#text", and children that repeat a name a list. The bytes are read in the
+    /// encoding the file declares; a file whose declaration is wrong is read as any other text.
     /// </summary>
+    public static JsonNode ReadXml(byte[] bytes)
+    {
+        TextFile.EnsureCodePages();
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            return FromDocument(XDocument.Load(stream));
+        }
+        catch (XmlException)
+        {
+            return ReadXml(TextFile.Decode(bytes));
+        }
+    }
+
     public static JsonNode ReadXml(string text)
     {
         XDocument document;
@@ -356,8 +406,13 @@ internal static partial class DataTree
         {
             throw new DataShapeException($"This isn't valid XML (line {ex.LineNumber}).", ex);
         }
+        return FromDocument(document);
+    }
+
+    private static JsonObject FromDocument(XDocument document)
+    {
         var root = document.Root ?? throw new DataShapeException("This XML has no elements.");
-        return new JsonObject { [Name(root)] = FromXml(root) };
+        return new JsonObject { [Name(root)] = FromXml(root, 0) };
     }
 
     private static string Name(XElement element) =>
@@ -366,8 +421,10 @@ internal static partial class DataTree
     private static string Name(XAttribute attribute) =>
         attribute.Parent?.GetPrefixOfNamespace(attribute.Name.Namespace) is { Length: > 0 } prefix ? $"{prefix}:{attribute.Name.LocalName}" : attribute.Name.LocalName;
 
-    private static JsonNode? FromXml(XElement element)
+    private static JsonNode? FromXml(XElement element, int depth)
     {
+        if (depth > ReadDepth)
+            throw new DataShapeException("This XML is nested too deeply.");
         var attributes = element.Attributes().Where(a => !a.IsNamespaceDeclaration).ToList();
         var children = element.Elements().ToList();
         var ownText = string.Concat(element.Nodes().OfType<XText>().Select(t => t.Value)).Trim();
@@ -378,7 +435,7 @@ internal static partial class DataTree
             obj["@" + Name(attribute)] = attribute.Value;
         foreach (var group in children.GroupBy(Name))
         {
-            var items = group.Select(FromXml).ToArray();
+            var items = group.Select(e => FromXml(e, depth + 1)).ToArray();
             obj[group.Key] = items.Length == 1 ? items[0] : new JsonArray(items);
         }
         if (ownText.Length > 0)
@@ -422,10 +479,12 @@ internal static partial class DataTree
             case JsonObject obj:
                 foreach (var (key, value) in obj)
                 {
+                    if (key == "@xmlns" || key.StartsWith("@xmlns:", StringComparison.Ordinal))
+                        continue; // names are written without namespaces, so there is none to declare
                     if (key.StartsWith('@') && key.Length > 1 && value is JsonValue attribute)
-                        element.SetAttributeValue(XmlName(key[1..]), Plain(attribute));
+                        element.SetAttributeValue(XmlName(key[1..]), DocxWriter.Sanitize(Plain(attribute)));
                     else if (key == "#text" && value is JsonValue text)
-                        element.Add(new XText(Plain(text)));
+                        element.Add(new XText(DocxWriter.Sanitize(Plain(text))));
                     else if (value is JsonArray items)
                         foreach (var item in items)
                             element.Add(Element(key, item));
@@ -438,7 +497,7 @@ internal static partial class DataTree
                     element.Add(Element("item", item));
                 break;
             case JsonValue value:
-                element.Value = Plain(value);
+                element.Value = DocxWriter.Sanitize(Plain(value));
                 break;
         }
         return element;

@@ -38,10 +38,16 @@ public static class ImageCropper
             if (r.IsEmpty)
                 throw new ArgumentException("The crop rectangle is outside the image.", nameof(rect));
             Crop(image, r);
+            var target = ToolSupport.OutputFormat(outputPath, format);
+            using var more = ToolSupport.MorePages(inputPath, format, target, page =>
+            {
+                if (rect.ClampTo((int)page.Width, (int)page.Height) is { IsEmpty: false } own)
+                    Crop(page, own);
+                return page;
+            });
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.6);
-            var target = ToolSupport.OutputFormat(outputPath, format);
-            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target), cancellationToken);
+            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target) with { MorePages = more.Pages }, cancellationToken);
             progress?.Report(1);
         }, cancellationToken);
 
@@ -54,10 +60,15 @@ public static class ImageCropper
             using var image = ImageLoader.Load(inputPath, format);
             progress?.Report(0.4);
             Apply(image, spec);
+            var target = ToolSupport.OutputFormat(outputPath, format);
+            using var more = ToolSupport.MorePages(inputPath, format, target, page =>
+            {
+                Apply(page, spec);
+                return page;
+            });
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.6);
-            var target = ToolSupport.OutputFormat(outputPath, format);
-            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target), cancellationToken);
+            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target) with { MorePages = more.Pages }, cancellationToken);
             progress?.Report(1);
         }, cancellationToken);
 

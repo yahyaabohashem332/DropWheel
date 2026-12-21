@@ -252,6 +252,188 @@ public class ArchiveTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_dir, "..", "escaped.txt")));
         Assert.True(File.Exists(Path.Combine(result, "ok.txt")));
     }
+
+    private string MakeTar(string name, params (string Path, string Content)[] files)
+    {
+        var path = Path.Combine(_dir, name);
+        using var tar = new System.Formats.Tar.TarWriter(File.Create(path), System.Formats.Tar.TarEntryFormat.Pax);
+        foreach (var (p, content) in files)
+        {
+            var entry = new System.Formats.Tar.PaxTarEntry(p.EndsWith('/') ? System.Formats.Tar.TarEntryType.Directory : System.Formats.Tar.TarEntryType.RegularFile, p);
+            if (!p.EndsWith('/'))
+                entry.DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content));
+            tar.WriteEntry(entry);
+        }
+        return path;
+    }
+
+    [Fact]
+    public async Task Names_the_same_to_Windows_each_keep_their_file()
+    {
+        var tar = MakeTar("linux.tar", ("A.txt", "one"), ("a.txt", "two"), ("a:b.txt", "three"), ("a?b.txt", "four"), ("a.txt", "five"),
+            ("Dir/x.txt", "six"), ("dir/X.txt", "seven"), ("thing", "eight"), ("thing/inner.txt", "nine"), ("aux.c", "ten"));
+        var result = await ArchiveExtractor.ExtractAsync(tar, null, default);
+        var found = Directory.GetFiles(result, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(result, f).Replace('\\', '/'), File.ReadAllText);
+        Assert.Equal(["eight", "five", "four", "nine", "one", "seven", "six", "ten", "three", "two"], found.Values.Order());
+        Assert.Equal(("one", "two", "five"), (found["A.txt"], found["a 2.txt"], found["a 3.txt"]));
+        Assert.Equal(("three", "four"), (found["a_b.txt"], found["a_b 2.txt"]));
+        Assert.Equal(("eight", "nine", "ten"), (found["thing"], found["thing 2/inner.txt"], found["_aux.c"]));
+    }
+
+    [Theory]
+    [InlineData("./a.txt", "dots", "a.txt")]
+    [InlineData("What?/a.txt", "What_", "a.txt")]
+    [InlineData("C:evil/a.txt", "C_evil", "a.txt")]
+    [InlineData("../up/a.txt", "up", "a.txt")]
+    public async Task A_top_folder_Windows_refuses_is_renamed(string entry, string folder, string file)
+    {
+        var tar = entry.StartsWith("./", StringComparison.Ordinal) ? MakeTar("dots.tar", ("./", ""), (entry, "x"), ("./b.txt", "y")) : MakeTar("dots.tar", (entry, "x"));
+        var result = await ArchiveExtractor.ExtractAsync(tar, null, default);
+        Assert.Equal(Path.Combine(_dir, folder), result);
+        Assert.Equal("x", File.ReadAllText(Path.Combine(result, file)));
+    }
+
+    [Fact]
+    public async Task Old_zip_names_are_read_in_the_pcs_own_code_page()
+    {
+        // As an older program on an Arabic PC writes them: DOS code page 720, and no flag that says anything.
+        var arabic = new ZipNames(720);
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var old = System.Text.Encoding.GetEncoding(720);
+        Assert.Equal("تقرير.docx", arabic.GetString(old.GetBytes("تقرير.docx")));
+        // The same names in UTF-8 without the flag, as macOS writes them.
+        Assert.Equal("تقرير.docx", arabic.GetString(System.Text.Encoding.UTF8.GetBytes("تقرير.docx")));
+        Assert.Equal("plain.txt", arabic.GetString("plain.txt"u8.ToArray()));
+
+        // é and ç are where they are in 437, 720, 850 and 857 alike.
+        var zip = Path.Combine(_dir, "old.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create, old))
+        {
+            foreach (var name in new[] { "é.txt", "ç.txt" })
+            {
+                using var w = new StreamWriter(archive.CreateEntry(name).Open());
+                w.Write(name);
+            }
+        }
+        var result = await ArchiveExtractor.ExtractAsync(zip, null, default);
+        Assert.Equal(2, Directory.GetFiles(result).Length);
+        Assert.DoesNotContain(Directory.GetFiles(result), f => f.Contains('\uFFFD'));
+        Assert.Equal(["ç.txt", "é.txt"], Directory.GetFiles(result).Select(File.ReadAllText).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task An_encrypted_zip_says_so_and_leaves_nothing()
+    {
+        var photo = Path.Combine(_dir, "photo.jpg");
+        File.WriteAllText(photo, "not really a picture");
+        var aes = await ZipCreator.CreateAsync([photo], Path.Combine(_dir, "aes.zip"), new ZipOptions { Password = "test-only" });
+        var old = Path.Combine(_dir, "zipcrypto.zip");
+        using (var zip = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(File.Create(old)) { Password = "test-only" })
+        {
+            zip.PutNextEntry(new ICSharpCode.SharpZipLib.Zip.ZipEntry("photo.jpg") { CompressionMethod = ICSharpCode.SharpZipLib.Zip.CompressionMethod.Stored });
+            zip.Write("not really a picture"u8);
+            zip.CloseEntry();
+        }
+        foreach (var path in new[] { aes, old })
+        {
+            await Assert.ThrowsAsync<EncryptedArchiveException>(() => ArchiveExtractor.ExtractAsync(path, null, default));
+            await Assert.ThrowsAsync<EncryptedArchiveException>(() => new ArchiveConverter().ConvertAsync(new ConversionJob(path, F.Zip, F.Tar, path + ".tar", ConversionSettings.Default), null, default));
+        }
+        Assert.Equal(["aes.zip", "photo.jpg", "zipcrypto.zip"], Directory.GetFileSystemEntries(_dir).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public async Task Files_from_an_archive_of_the_internet_carry_its_mark()
+    {
+        var zip = MakeZip("download.zip", ("invoice.docm", "x"), ("b/setup.exe", "y"));
+        const string mark = "[ZoneTransfer]\r\nZoneId=3\r\n";
+        try
+        {
+            File.WriteAllText(zip + ":Zone.Identifier", mark);
+        }
+        catch (IOException)
+        {
+            return; // A temporary folder on a drive that keeps no marks.
+        }
+        var result = await ArchiveExtractor.ExtractAsync(zip, null, default);
+        Assert.Equal(mark, File.ReadAllText(Path.Combine(result, "invoice.docm") + ":Zone.Identifier"));
+        Assert.Equal(mark, File.ReadAllText(Path.Combine(result, "b", "setup.exe") + ":Zone.Identifier"));
+        var tar = Path.Combine(_dir, "again.tar");
+        await new ArchiveConverter().ConvertAsync(new ConversionJob(zip, F.Zip, F.Tar, tar, ConversionSettings.Default), null, default);
+        Assert.Equal(mark, File.ReadAllText(tar + ":Zone.Identifier"));
+    }
+
+    [Fact]
+    public async Task A_damaged_cabinet_is_an_error_and_not_a_crash()
+    {
+        var cab = Path.Combine(_dir, "a.cab");
+        await new ArchiveConverter().ConvertAsync(new ConversionJob(MixedZip("m.zip"), F.Zip, F.Cab, cab, ConversionSettings.Default), null, default);
+        var bytes = File.ReadAllBytes(cab);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(36), 0xFFFFFFF0);
+        File.WriteAllBytes(cab, bytes);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveExtractor.ExtractAsync(cab, null, default));
+    }
+
+    [Fact]
+    public async Task A_cabinets_names_that_differ_in_capitals_are_both_kept()
+    {
+        var zip = MakeZip("caps.zip", ("File.txt", "one"), ("file.txt", "two"));
+        var cab = Path.Combine(_dir, "caps.cab");
+        await new ArchiveConverter().ConvertAsync(new ConversionJob(zip, F.Zip, F.Cab, cab, ConversionSettings.Default), null, default);
+        var result = await ArchiveExtractor.ExtractAsync(cab, null, default);
+        Assert.Equal(["one", "two"], Directory.GetFiles(result).Select(File.ReadAllText).Order());
+        // A disc image can't hold both: it says so rather than keep one.
+        var iso = Path.Combine(_dir, "caps.iso");
+        try
+        {
+            await new ArchiveConverter().ConvertAsync(new ConversionJob(zip, F.Zip, F.Iso, iso, ConversionSettings.Default), null, default);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Assert.False(File.Exists(iso));
+            return;
+        }
+        var disc = await ArchiveExtractor.ExtractAsync(iso, null, default);
+        Assert.Equal(["one", "two"], Directory.GetFiles(disc).Select(File.ReadAllText).Order());
+    }
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("tgz")]
+    public async Task Cancelling_stops_in_the_middle_of_a_file(string id)
+    {
+        var zip = Path.Combine(_dir, "big.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        using (var s = archive.CreateEntry("big.bin", CompressionLevel.NoCompression).Open())
+        {
+            var noise = new byte[24 << 20];
+            new Random(1).NextBytes(noise);
+            s.Write(noise);
+        }
+        var path = zip;
+        if (id == "tgz")
+        {
+            path = Path.Combine(_dir, "big.tar.gz");
+            await new ArchiveConverter().ConvertAsync(new ConversionJob(zip, F.Zip, F.Tgz, path, ConversionSettings.Default), null, default);
+        }
+        using var stop = new CancellationTokenSource();
+        var last = 0.0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ArchiveExtractor.ExtractAsync(path, new Direct(p =>
+        {
+            Assert.True(p >= last, "The bar went back.");
+            last = p;
+            if (p > 0.1)
+                stop.Cancel();
+        }), stop.Token));
+        Assert.InRange(last, 0.1, 0.5);
+        Assert.Empty(Directory.GetDirectories(_dir));
+    }
+
+    private sealed class Direct(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
 }
 
 public class SubtitleTests

@@ -538,13 +538,13 @@ public static class TextCut
         var info = await ToolSupport.ProbeAsync(input, output, cancellationToken).ConfigureAwait(false);
         if (kept.Count == 0)
             throw new MediaException("Nothing would be left of this recording.");
-        double rate = info.Video is not null && info.FrameRate is > 1 and < 1000 ? info.FrameRate : 0;
         var sound = kept.Where(k => k.End > k.Start).OrderBy(k => k.Start).ToList();
         double length = sound.Sum(k => k.End - k.Start);
         var target = Containers.ForOutput(output, input);
         var plan = ToolSupport.Plan(input, info, target, options.EffectiveSettings) with
         {
-            VideoFilter = info.Video is null ? null : $"select='{PauseRemover.Expression(rate > 0 ? Frames(sound, rate) : sound)}',setpts=N/FRAME_RATE/TB",
+            VideoFilter = info.Video is { } video && ToolSupport.SteadyRateOf(video) is var clock
+                ? PauseRemover.PictureSelect(PauseRemover.Expression(Frames(sound, clock.Value)), clock) : null,
             AudioFilter = info.HasAudio ? PauseRemover.AudioSelect(PauseRemover.Expression(sound)) : null,
             AllAudioTracks = false,
             Subtitles = false,

@@ -74,8 +74,9 @@ internal sealed class SheetView : FloatView
         {
             _sheets = await Task.Run(() => Viewing.ReadSheets(Path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Xml.XmlException or FormatException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // ExcelDataReader's errors (a password, a damaged file) come straight from Exception.
             Log.Info($"float: {System.IO.Path.GetFileName(Path)} not read as a sheet ({ex.Message})");
             Children.Clear();
             Children.Add(QuickLookWindow.Fallback(Path));

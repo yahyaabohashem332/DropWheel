@@ -114,7 +114,8 @@ public static class IdPhoto
         {
             var image = ImageLoader.Load(path);
             image.AutoOrient();
-            image.ColorSpace = ColorSpace.sRGB;
+            // The print's background is given in sRGB, and the print carries no profile: a phone's wider colours become sRGB's.
+            ImageLoader.ToPlainSrgb(image);
             MagickImage? mask = null;
             try
             {

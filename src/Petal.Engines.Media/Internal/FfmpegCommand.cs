@@ -266,11 +266,19 @@ internal static partial class FfmpegCommand
             return null;
         var copy = Path.Combine(Path.GetTempPath(), "petal-windows-" + Guid.NewGuid().ToString("N") + ".mkv");
         string[] args = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", info.Path, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-copyts", "-f", "matroska", copy];
-        var result = await FfmpegProcess.RunAsync(Ffmpeg.Exe, args, null, cancellationToken).ConfigureAwait(false);
-        if (result.Succeeded)
-            return copy;
-        TryDelete(copy);
-        throw new MediaException("Couldn't make the file ready for Windows to decode: " + result.StandardError.Trim());
+        var made = false;
+        try
+        {
+            var result = await FfmpegProcess.RunAsync(Ffmpeg.Exe, args, null, cancellationToken).ConfigureAwait(false);
+            made = result.Succeeded;
+            return made ? copy : throw new MediaException("Couldn't make the file ready for Windows to decode: " + result.StandardError.Trim());
+        }
+        finally
+        {
+            // Failed or cancelled part way: it can be as large as the video.
+            if (!made)
+                TryDelete(copy);
+        }
     }
 
     private static void TryDelete(string path)
@@ -438,7 +446,7 @@ internal static partial class FfmpegCommand
     private static async Task<MediaInfo?> InfoOfAsync(List<string> tokens, FileArg input, CancellationToken cancellationToken)
     {
         var path = tokens[input.PathToken];
-        if (path == "-" || path.StartsWith("pipe:", StringComparison.Ordinal) || path.StartsWith(@"\\.\pipe\", StringComparison.Ordinal) || path.Contains('%'))
+        if (path == "-" || path.StartsWith("pipe:", StringComparison.Ordinal) || path.StartsWith(@"\\.\pipe\", StringComparison.Ordinal))
             return null;
         if (input.Value(tokens, "f") is { } format && RawFormats.Contains(format))
             return null;

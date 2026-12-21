@@ -11,7 +11,10 @@ namespace Petal.Engines.Documents.Sheets;
 internal static class OdsSheets
 {
     /// <summary>Repeated empty rows and columns (LibreOffice writes a million of them) are only kept when followed by data.</summary>
-    private const int MaxRepeat = 10_000;
+
+    // A sheet's own limits, for repeated cells that hold a value; past them nothing could stand where it belongs.
+    private const int MostColumns = 16_384, MostRows = 1_048_576;
+    private const long MostCells = 20_000_000;
 
     public static WorkbookModel Read(string path)
     {
@@ -21,9 +24,18 @@ internal static class OdsSheets
         var spreadsheet = content.Root?.Element(OfficeNs + "body")?.Element(OfficeNs + "spreadsheet");
         if (spreadsheet is null)
             return model;
+        // Tables set right to left, by their automatic style.
+        var rtlStyles = content.Root?.Element(OfficeNs + "automatic-styles")?.Elements(StyleNs + "style")
+            .Where(s => (string?)s.Attribute(StyleNs + "family") == "table"
+                        && ((string?)s.Element(StyleNs + "table-properties")?.Attribute(StyleNs + "writing-mode"))?.StartsWith("rl", StringComparison.Ordinal) == true)
+            .Select(s => (string?)s.Attribute(StyleNs + "name")).ToHashSet() ?? [];
+        long total = 0;
         foreach (var table in spreadsheet.Elements(TableNs + "table"))
         {
-            var sheet = new SheetModel((string?)table.Attribute(TableNs + "name") ?? $"Sheet{model.Sheets.Count + 1}");
+            var sheet = new SheetModel((string?)table.Attribute(TableNs + "name") ?? $"Sheet{model.Sheets.Count + 1}")
+            {
+                RightToLeft = rtlStyles.Contains((string?)table.Attribute(TableNs + "style-name")),
+            };
             var pendingEmptyRows = 0;
             foreach (var row in Rows(table))
             {
@@ -34,10 +46,13 @@ internal static class OdsSheets
                     pendingEmptyRows += repeat;
                     continue;
                 }
-                for (var i = 0; i < Math.Min(pendingEmptyRows, MaxRepeat); i++)
+                for (var i = 0; i < pendingEmptyRows && sheet.Rows.Count < MostRows; i++)
                     sheet.Rows.Add([]);
                 pendingEmptyRows = 0;
-                for (var i = 0; i < Math.Min(repeat, MaxRepeat); i++)
+                total += (long)Math.Min(repeat, MostRows) * Math.Max(1, cells.Count);
+                if (total > MostCells)
+                    throw new InvalidDataException("This sheet is too large to convert.");
+                for (var i = 0; i < repeat && sheet.Rows.Count < MostRows; i++)
                     sheet.Rows.Add([.. cells]);
             }
             sheet.Trim();
@@ -71,10 +86,10 @@ internal static class OdsSheets
                 pendingEmpty += repeat;
                 continue;
             }
-            for (var i = 0; i < Math.Min(pendingEmpty, MaxRepeat); i++)
+            for (var i = 0; i < pendingEmpty && cells.Count < MostColumns; i++)
                 cells.Add(default);
             pendingEmpty = 0;
-            for (var i = 0; i < Math.Min(repeat, 1024); i++)
+            for (var i = 0; i < repeat && cells.Count < MostColumns; i++)
                 cells.Add(value);
         }
         return cells;
@@ -138,7 +153,9 @@ internal static class OdsSheets
             new XElement(StyleNs + "style", new XAttribute(StyleNs + "name", "ceDateTime"), new XAttribute(StyleNs + "family", "table-cell"), new XAttribute(StyleNs + "data-style-name", "N2")),
             new XElement(StyleNs + "style", new XAttribute(StyleNs + "name", "ceTime"), new XAttribute(StyleNs + "family", "table-cell"), new XAttribute(StyleNs + "data-style-name", "N3")),
             new XElement(StyleNs + "style", new XAttribute(StyleNs + "name", "ceWrap"), new XAttribute(StyleNs + "family", "table-cell"),
-                new XElement(StyleNs + "table-cell-properties", new XAttribute(FoNs + "wrap-option", "wrap"))));
+                new XElement(StyleNs + "table-cell-properties", new XAttribute(FoNs + "wrap-option", "wrap"))),
+            new XElement(StyleNs + "style", new XAttribute(StyleNs + "name", "taRtl"), new XAttribute(StyleNs + "family", "table"),
+                new XElement(StyleNs + "table-properties", new XAttribute(StyleNs + "writing-mode", "rl-tb"))));
 
         var spreadsheet = new XElement(OfficeNs + "spreadsheet");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -146,6 +163,8 @@ internal static class OdsSheets
         foreach (var sheet in model.Sheets.Count > 0 ? model.Sheets : [new SheetModel("Sheet1")])
         {
             var table = new XElement(TableNs + "table", new XAttribute(TableNs + "name", ExcelSheets.SheetName(sheet.Name, names)));
+            if (sheet.RightToLeft)
+                table.Add(new XAttribute(TableNs + "style-name", "taRtl"));
             var columns = Math.Max(1, sheet.ColumnCount);
             for (var c = 0; c < columns; c++)
             {

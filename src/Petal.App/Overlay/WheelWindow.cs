@@ -1032,7 +1032,7 @@ public sealed partial class WheelWindow : Window
     {
         if (FakeLinkDetector.MostSerious(link.LinkAnalysis) is not { } warning)
             return;
-        Hud.HudCard.ShowAt(at, L.T("⚠ Suspicious link detected"), "").Fail("⚠ " + warning.Message, warning.Detail);
+        Hud.HudCard.ShowAt(at, L.T("⚠ Suspicious link detected"), "").Fail("⚠ " + L.T(warning.Message), L.T(warning.Detail));
     }
 
     private static string LinkTitle(Shell.LinkDownload link)
@@ -1050,7 +1050,7 @@ public sealed partial class WheelWindow : Window
     {
         // A suspicious link says so in the centre while it is dragged, before anything else.
         if (FakeLinkDetector.MostSerious(link.LinkAnalysis) is { } warning)
-            return "⚠ " + warning.Message;
+            return "⚠ " + L.T(warning.Message);
         var name = link.Name ?? link.Address.Host;
         if (link.Received == 0 || link.Done.IsCompleted)
             return name;

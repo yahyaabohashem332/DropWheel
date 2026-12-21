@@ -64,8 +64,9 @@ internal sealed class PdfImage
     }
 
     /// <summary>
-    /// Embeds a JPEG file byte-for-byte (no generation loss) when PDF readers can display it
-    /// as stored: 8-bit baseline/progressive, grey or RGB, upright.
+    /// Embeds a JPEG file's picture exactly as it is coded (no generation loss) when PDF readers can display it
+    /// as stored: 8-bit baseline/progressive, grey or RGB, upright. Its metadata stays out: nobody would look for a
+    /// place or a name inside a PDF's picture.
     /// </summary>
     public static PdfImage? TryJpegPassthrough(string path)
     {
@@ -98,6 +99,16 @@ internal sealed class PdfImage
         if (icc is not null && icc.ColorSpace != (gray ? ColorSpace.Gray : ColorSpace.sRGB))
             icc = null;
         var (dpiX, dpiY) = DpiOf(ping.Density);
+        try
+        {
+            var jpeg = Metadata.JpegFile.Parse(bytes);
+            jpeg.KeepForDecoding(keepIcc: false); // The profile is written beside the picture.
+            bytes = jpeg.Build(keepTrailer: false);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
         return new PdfImage
         {
             Width = sof.Width, Height = sof.Height, Gray = gray, IsJpeg = true, Data = bytes,
@@ -255,7 +266,8 @@ internal sealed class PdfDocumentWriter
         WriteObject(2, $"<< /Type /Pages /Kids [{string.Join(" ", _pages.Select(p => $"{p} 0 R"))}] /Count {_pages.Count} >>");
         var date = DateTimeOffset.Now;
         var offset = date.Offset;
-        var stamp = $"D:{date:yyyyMMddHHmmss}{(offset < TimeSpan.Zero ? '-' : '+')}{Math.Abs(offset.Hours):00}'{Math.Abs(offset.Minutes):00}'";
+        // In the calendar PDF means, whatever this region's own is.
+        var stamp = $"D:{date.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}{(offset < TimeSpan.Zero ? '-' : '+')}{Math.Abs(offset.Hours):00}'{Math.Abs(offset.Minutes):00}'";
         var info = $"<< /Producer (DropWheel) /CreationDate ({stamp})";
         if (!string.IsNullOrEmpty(title))
             info += $" /Title {PdfText(title)}";

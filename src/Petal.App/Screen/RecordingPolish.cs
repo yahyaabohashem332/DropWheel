@@ -200,7 +200,7 @@ internal static class RecordingPolish
             encode.ArgumentList.Add(a);
         // The recording is H.264, which Windows decodes for FFmpeg.
         Petal.Engines.Media.Foundation.FfmpegRun readerRun, writerRun;
-        Petal.Engines.Media.Foundation.FfmpegRun? faceRun = null;
+        Petal.Engines.Media.Foundation.FfmpegRun? faceRun;
         try
         {
             readerRun = await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(decode, cancellationToken);
@@ -214,15 +214,27 @@ internal static class RecordingPolish
         try
         {
             writerRun = await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(encode, cancellationToken);
-            if (faces is not null)
-                faceRun = await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(faces, cancellationToken);
         }
         catch (Petal.Engines.Media.MediaException ex)
         {
             Log.Info($"Polishing the recording: {ex.Message}");
+            End(readerRun.Process);
             return false;
         }
+        // Owned from the moment it starts: an FFmpeg left waiting on its input would hold the output file.
         await using var writerOwner = writerRun;
+        try
+        {
+            faceRun = faces is null ? null : await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(faces, cancellationToken);
+        }
+        catch (Petal.Engines.Media.MediaException ex)
+        {
+            Log.Info($"Polishing the recording: {ex.Message}");
+            End(readerRun.Process);
+            End(writerRun.Process);
+            Forget(output);
+            return false;
+        }
         await using var faceOwner = faceRun;
         var reader = readerRun.Process;
         var writer = writerRun.Process;
@@ -298,14 +310,39 @@ internal static class RecordingPolish
                 faceReader.Kill();
             await readerRun.FinishAsync();
             await writerRun.FinishAsync();
-            return writer.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 0;
+            bool done = writer.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 0;
+            if (!done)
+                Forget(output);
+            return done;
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or InvalidOperationException or Petal.Engines.Media.MediaException)
         {
             foreach (var p in new[] { reader, writer, faceReader })
-                try { if (p is { HasExited: false }) p.Kill(); } catch (InvalidOperationException) { }
+                if (p is not null)
+                    End(p);
+            Forget(output);
             return false;
         }
+    }
+
+    /// <summary>Ends an FFmpeg and waits until it has, so that the files it held are free.</summary>
+    private static void End(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill();
+            process.WaitForExit(5000);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    /// <summary>A half written result goes, so nobody takes it for the finished one.</summary>
+    private static void Forget(string output)
+    {
+        try { File.Delete(output); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static bool ReadFull(Stream stream, byte[] buffer)

@@ -49,6 +49,12 @@ public sealed record MediaStreamInfo
 
     public double FrameRate { get; init; }
 
+    /// <summary>
+    /// The lowest rate every picture's time falls on (FFprobe's r_frame_rate), 0 when unknown. In a video of variable
+    /// rate it is the rate of its busiest parts, where <see cref="FrameRate"/> is the average.
+    /// </summary>
+    public double FullFrameRate { get; init; }
+
     public int Channels { get; init; }
 
     public string? ChannelLayout { get; init; }

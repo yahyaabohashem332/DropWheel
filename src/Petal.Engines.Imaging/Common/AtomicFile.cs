@@ -23,7 +23,8 @@ internal sealed class AtomicFile : IDisposable
         var full = Path.GetFullPath(finalPath);
         var dir = Path.GetDirectoryName(full) ?? Environment.CurrentDirectory;
         Directory.CreateDirectory(dir);
-        var temp = Path.Combine(dir, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.petal-tmp");
+        // Without the file's own name, which may already be as long as a name can be.
+        var temp = Path.Combine(dir, $".{Guid.NewGuid():N}.petal-tmp");
         return new AtomicFile(full, temp);
     }
 

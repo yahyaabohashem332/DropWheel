@@ -454,7 +454,8 @@ public static partial class StudySceneReader
         foreach (Match m in Regex.Matches(passage, @"[\d٠-٩۰-۹]+(?:[.,٫][\d٠-٩۰-۹]+)?"))
             if (Number(m.Value) is { } n)
                 given.Add(n);
-        foreach (Match m in Regex.Matches(formula, @"(\^?)\s*(\d*\.?\d+)"))
+        // A number standing alone: the 2 of a slider named "m2" is part of its name, not a number of the rule.
+        foreach (Match m in Regex.Matches(formula, @"(\^?)\s*(?<![\p{L}\p{N}_.])([0-9]*\.?[0-9]+)"))
         {
             var n = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
             bool power = m.Groups[1].Value == "^" && n is 2 or 3;

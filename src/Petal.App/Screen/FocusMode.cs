@@ -24,6 +24,7 @@ internal static class FocusMode
 {
     private static FocusPill? _pill;
     private static System.Windows.Threading.DispatcherTimer? _watch;
+    // In universal time, so a change to or from summer time doesn't move the end or the minutes counted.
     private static DateTime _ends, _started;
     private static HashSet<string> _hidden = [];
     private static bool? _wasMuted;
@@ -31,7 +32,7 @@ internal static class FocusMode
 
     public static bool IsOn => _pill is not null;
 
-    public static TimeSpan Left => IsOn ? _ends - DateTime.Now : TimeSpan.Zero;
+    public static TimeSpan Left => IsOn ? _ends - DateTime.UtcNow : TimeSpan.Zero;
 
     /// <summary>Opens the window to start a session, or ends the one running.</summary>
     public static void Toggle()
@@ -44,7 +45,7 @@ internal static class FocusMode
 
     public static void Start(TimeSpan length, IReadOnlyCollection<string> apps, bool mute)
     {
-        _started = DateTime.Now;
+        _started = DateTime.UtcNow;
         _ends = _started + length;
         _hidden = new HashSet<string>(apps, StringComparer.OrdinalIgnoreCase);
         if (mute)
@@ -64,12 +65,12 @@ internal static class FocusMode
     /// <summary>Every second: the time, and any distracting app that came to the front goes back down.</summary>
     private static void Watch()
     {
-        if (DateTime.Now >= _ends)
+        if (DateTime.UtcNow >= _ends)
         {
             End(early: false);
             return;
         }
-        _pill?.Tick(_ends - DateTime.Now);
+        _pill?.Tick(_ends - DateTime.UtcNow);
         var front = GetForegroundWindow();
         if (front == IntPtr.Zero || RunningApps.ProgramOf(front) is not { } program || !_hidden.Contains(program))
             return;
@@ -77,7 +78,7 @@ internal static class FocusMode
         if (DateTime.Now - _lastCard > TimeSpan.FromSeconds(20))
         {
             _lastCard = DateTime.Now;
-            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.F("{0} waits until {1}", program, _ends.ToString("t", System.Globalization.CultureInfo.CurrentCulture)), L.T("You're in a focus session"), null);
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.F("{0} waits until {1}", program, _ends.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture)), L.T("You're in a focus session"), null);
         }
     }
 
@@ -85,6 +86,23 @@ internal static class FocusMode
     {
         if (IsOn)
             _ends = _ends.AddMinutes(5);
+    }
+
+    /// <summary>
+    /// DropWheel is closing (Windows may be shutting down): the sound comes back as it was and the minutes are counted,
+    /// without a card or a chime.
+    /// </summary>
+    public static void Leave()
+    {
+        if (!IsOn)
+            return;
+        _watch?.Stop();
+        _watch = null;
+        _pill = null;
+        if (_wasMuted is { } muted)
+            SystemToggles.SetMuted(muted);
+        _wasMuted = null;
+        FocusLog.Add((int)Math.Round((DateTime.UtcNow - _started).TotalMinutes));
     }
 
     public static void End(bool early)
@@ -98,7 +116,7 @@ internal static class FocusMode
         if (_wasMuted is { } muted)
             SystemToggles.SetMuted(muted);
         _wasMuted = null;
-        int minutes = (int)Math.Round((DateTime.Now - _started).TotalMinutes);
+        int minutes = (int)Math.Round((DateTime.UtcNow - _started).TotalMinutes);
         FocusLog.Add(minutes);
         if (!early)
             Chime.Play();
@@ -275,10 +293,14 @@ internal sealed class FocusPill : Window
         };
         Loaded += (_, _) =>
         {
+            // In pixels: the monitor under the pointer may have another scale than the one the window opened on.
             var monitor = ScreenNative.UnderPointer();
             double s = monitor.Scale;
-            Left = monitor.Work.Right / s - ActualWidth - 12;
-            Top = monitor.Work.Top / s + 8;
+            int width = (int)Math.Round(ActualWidth * s);
+            int x = monitor.Work.Right - width - (int)Math.Round(12 * s), y = monitor.Work.Top + (int)Math.Round(8 * s);
+            var handle = new WindowInteropHelper(this).Handle;
+            for (int i = 0; i < 2; i++)
+                SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         };
     }
 

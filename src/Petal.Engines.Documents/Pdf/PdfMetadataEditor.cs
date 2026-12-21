@@ -119,7 +119,91 @@ public static class PdfMetadataEditor
         }
         foreach (var obj in document.Internals.GetAllObjects())
             if (obj is PdfDictionary dict && dict.Elements.GetName("/Subtype") is "/Image" or "/Form")
+            {
                 dict.Elements.Remove("/Metadata");
+                // A photo put in as it was keeps its camera, time and place inside the picture's own bytes.
+                if (dict.Elements.GetName("/Subtype") == "/Image" && dict.Elements.GetName("/Filter") == "/DCTDecode"
+                    && dict.Stream?.Value is { } jpeg && JpegWithoutMetadata(jpeg) is { } clean)
+                    dict.Stream.Value = clean;
+            }
+    }
+
+    /// <summary>
+    /// A JPEG with only what decoding needs (JFIF without its thumbnail, Adobe's colour transform, its colour profile and
+    /// tables), or null when it has nothing else or can't be followed.
+    /// </summary>
+    internal static byte[]? JpegWithoutMetadata(byte[] jpeg)
+    {
+        if (jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8)
+            return null;
+        using var kept = new MemoryStream(jpeg.Length);
+        kept.Write(jpeg, 0, 2);
+        bool dropped = false;
+        int i = 2;
+        while (i + 4 <= jpeg.Length && jpeg[i] == 0xFF)
+        {
+            byte marker = jpeg[i + 1];
+            if (marker == 0xFF)
+            {
+                i++;
+                continue;
+            }
+            if (marker == 0xDA)
+            {
+                // The picture itself, to its end; what follows the end (a gain map, a maker's trailer) is no picture's.
+                int end = EndOfImage(jpeg, i);
+                kept.Write(jpeg, i, end - i);
+                return dropped || end < jpeg.Length ? kept.ToArray() : null;
+            }
+            int length = (jpeg[i + 2] << 8) | jpeg[i + 3];
+            if (length < 2 || i + 2 + length > jpeg.Length)
+                return null;
+            var payload = jpeg.AsSpan(i + 4, length - 2);
+            bool jfif = marker == 0xE0 && payload.StartsWith("JFIF\0"u8) && payload.Length >= 14;
+            bool needed = marker is not (>= 0xE0 and <= 0xEF or 0xFE)
+                || jfif
+                || marker == 0xE2 && payload.StartsWith("ICC_PROFILE\0"u8)
+                || marker == 0xEE && payload.StartsWith("Adobe"u8);
+            if (jfif && payload.Length > 14)
+            {
+                // Its thumbnail goes; its density stays.
+                kept.Write([0xFF, 0xE0, 0, 16]);
+                kept.Write(payload[..12]);
+                kept.Write([0, 0]);
+                dropped = true;
+            }
+            else if (needed)
+                kept.Write(jpeg, i, 2 + length);
+            else
+                dropped = true;
+            i += 2 + length;
+        }
+        return null;
+    }
+
+    /// <summary>Where the coded picture ends: after its end marker, past every scan and the tables between them.</summary>
+    private static int EndOfImage(byte[] jpeg, int at)
+    {
+        while (at + 1 < jpeg.Length)
+        {
+            if (jpeg[at] != 0xFF)
+            {
+                at++;
+                continue;
+            }
+            byte m = jpeg[at + 1];
+            if (m is 0x00 or 0xFF or (>= 0xD0 and <= 0xD7))
+            {
+                at += m == 0xFF ? 1 : 2;
+                continue;
+            }
+            if (m == 0xD9)
+                return at + 2;
+            if (at + 4 > jpeg.Length)
+                break;
+            at += 2 + ((jpeg[at + 2] << 8) | jpeg[at + 3]);
+        }
+        return jpeg.Length;
     }
 
     /// <summary>The information dictionary as encoded PDF values, for restoring it after a PDFsharp save.</summary>

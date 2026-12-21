@@ -58,6 +58,7 @@ internal static partial class MhtmlReader
     /// <summary>The message's parts, each decoded from its transfer encoding; a message of one part is that part.</summary>
     internal static List<Part> Parse(byte[] bytes)
     {
+        Util.Nesting.Check();
         var (headers, bodyStart) = Headers(bytes, 0);
         var message = new Part(headers, bytes[bodyStart..]);
         if (!message.MediaType.StartsWith("multipart/", StringComparison.Ordinal))

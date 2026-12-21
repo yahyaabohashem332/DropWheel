@@ -123,9 +123,29 @@ internal sealed class TextFloatView : FloatView
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var buffer = new byte[Math.Min(stream.Length, most)];
         int read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
-        using var reader = new StreamReader(new MemoryStream(buffer, 0, read), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var text = await reader.ReadToEndAsync();
-        return stream.Length > read ? text + Environment.NewLine + "…" : text;
+        bool cut = stream.Length > read;
+        // A file cut in the middle of a letter would not read as UTF-8 any more: the piece of that letter goes.
+        bool wide = read >= 2 && (buffer[0], buffer[1]) is (0xFF, 0xFE) or (0xFE, 0xFF);
+        int length = cut && !wide ? WholeUtf8(buffer, read) : cut ? read & ~1 : read;
+        // UTF-8 or UTF-16 by its mark, UTF-8 when it reads as such, else the PC's own code page (older Arabic text is
+        // often Windows-1256, Turkish 1254).
+        var text = Petal.Engines.Files.Subtitles.SubtitleFile.Decode(buffer[..length]).TrimStart('\uFEFF');
+        return cut ? text + Environment.NewLine + "…" : text;
+    }
+
+    /// <summary>How many of the bytes end at a whole UTF-8 character (all of them when they aren't UTF-8 at the end).</summary>
+    internal static int WholeUtf8(byte[] bytes, int count)
+    {
+        // The last lead byte, within the longest character's reach.
+        for (int back = 1; back <= Math.Min(4, count); back++)
+        {
+            byte b = bytes[count - back];
+            if ((b & 0xC0) == 0x80)
+                continue;
+            int needs = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+            return needs > back ? count - back : count;
+        }
+        return count;
     }
 
     /// <summary>Lines wrapped at the window's edge, or each on one line; numbered only when they aren't wrapped.</summary>
@@ -165,7 +185,8 @@ internal sealed class TextFloatView : FloatView
         if (at < 0)
             at = forward ? 0 : places.Count - 1;
         _foundAt = places[at];
-        _text.Focus();
+        // The focus stays in the find box, so Enter goes on to the next; the match stays marked all the same.
+        _text.IsInactiveSelectionHighlightEnabled = true;
         _text.Select(_foundAt, text.Length);
         _text.ScrollToLine(_text.GetLineIndexFromCharacterIndex(_foundAt));
         return Task.FromResult((at + 1, places.Count));

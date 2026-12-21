@@ -941,7 +941,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         foreach (var file in files)
         {
             var folder = OutputNaming.ForTool(file, tool, outputDirectory: outDir);
-            var extension = F.FromPath(file)?.Family == FormatFamily.Audio ? OutputNaming.ExtensionOf(file) : "m4a";
+            var extension = F.FromPath(file)?.Family == FormatFamily.Audio ? OutputNaming.WritableExtensionOf(file) : "m4a";
             try
             {
                 var stems = await StemSplitter.SplitAsync(file, folder, extension, options, new Progress<double>(f => ShowProgress(Path.GetFileName(file), f)), ct);

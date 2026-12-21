@@ -160,7 +160,7 @@ public static class AutoBlur
         var run = FfmpegRun.StartAsync(start, cancellationToken).GetAwaiter().GetResult();
         using var finish = new Finally(() => run.DisposeAsync().AsTask().GetAwaiter().GetResult());
         var process = run.Process;
-        _ = process.StandardError.ReadToEndAsync(cancellationToken);
+        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var frames = new List<(double, IReadOnlyList<BlurSighting>)>();
         var largest = new List<(BlurSighting Sighting, double Time, byte[] Picture)>();
         var frame = new byte[width * height * 3];
@@ -190,6 +190,9 @@ public static class AutoBlur
         }
         process.WaitForExit();
         run.FinishAsync().GetAwaiter().GetResult();
+        // A video read only in part must not pass for one with nobody in it.
+        if (process.ExitCode != 0 || frames.Count == 0)
+            throw new MediaException(CouldntReadText, new InvalidDataException(errors.GetAwaiter().GetResult().Trim()));
         var tracks = Follow(frames);
         foreach (var track in tracks)
         {
@@ -204,6 +207,8 @@ public static class AutoBlur
         progress?.Report(1);
         return tracks;
     }
+
+    internal const string CouldntReadText = "This video couldn't be read to its end.";
 
     private static bool Near(BlurTrack track, double time, in BlurSighting s)
     {
@@ -326,7 +331,7 @@ public static class AutoBlur
         var target = plan.Target;
         int width = Even(info.Width), height = Even(info.Height);
         double rate = info.FrameRate > 0 ? info.FrameRate : 30;
-        var temporary = Path.Combine(Path.GetDirectoryName(output) ?? ".", Path.GetFileNameWithoutExtension(output) + ".part" + Path.GetExtension(output));
+        var temporary = TempOutput.PathFor(output);
         var read = new ProcessStartInfo(Ffmpeg.Exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input, "-an", "-sn", "-dn",
                      "-vf", $"fps={Inv(rate)},scale={width}:{height}", "-pix_fmt", "bgr24", "-f", "rawvideo", "-" })
@@ -354,7 +359,8 @@ public static class AutoBlur
         var reader = readRun.Process;
         var writer = writeRun.Process;
         var writeErrors = writer.StandardError.ReadToEndAsync(CancellationToken.None);
-        _ = reader.StandardError.ReadToEndAsync(CancellationToken.None);
+        var readErrors = reader.StandardError.ReadToEndAsync(CancellationToken.None);
+        MediaException CantWrite() => new("FFmpeg couldn't write the video: " + writeErrors.GetAwaiter().GetResult().Trim());
         try
         {
             var frame = new byte[width * height * 3];
@@ -369,29 +375,44 @@ public static class AutoBlur
                 foreach (var track in tracks)
                     if (track.At(time, Margin) is { } key)
                         Cover(frame, width, height, Covered(key, track.Kind, width, height), track.Kind == BlurKind.Face);
-                sink.Write(frame);
+                try
+                {
+                    sink.Write(frame);
+                }
+                catch (IOException)
+                {
+                    // The writer has ended (a full disk, a refused format), and says why itself.
+                    writer.WaitForExit();
+                    throw CantWrite();
+                }
                 number++;
                 if (number % 8 == 0)
                     progress?.Report(Math.Min(0.99, number / total));
             }
-            sink.Close();
+            try { sink.Close(); } catch (IOException) { }
             writer.WaitForExit();
             reader.WaitForExit();
             readRun.FinishAsync().GetAwaiter().GetResult();
             writeRun.FinishAsync().GetAwaiter().GetResult();
             if (writer.ExitCode != 0)
-                throw new MediaException("FFmpeg couldn't write the video: " + writeErrors.GetAwaiter().GetResult());
+                throw CantWrite();
+            if (reader.ExitCode != 0)
+                throw new MediaException(CouldntReadText, new InvalidDataException(readErrors.GetAwaiter().GetResult().Trim()));
             if (number == 0)
                 throw new MediaException("No frames could be read from this video.");
-            File.Move(temporary, output, true);
+            TempOutput.Commit(temporary, output);
             progress?.Report(1);
         }
         catch
         {
             foreach (var p in new[] { reader, writer })
-                if (!p.HasExited)
-                    try { p.Kill(); } catch (InvalidOperationException) { }
-            try { File.Delete(temporary); } catch (IOException) { }
+            {
+                if (p.HasExited)
+                    continue;
+                try { p.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                p.WaitForExit();
+            }
+            TempOutput.Discard(temporary);
             throw;
         }
         finally

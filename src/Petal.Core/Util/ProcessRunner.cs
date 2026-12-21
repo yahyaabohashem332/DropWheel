@@ -67,14 +67,20 @@ public static class ProcessRunner
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        if (standardInput is not null)
-        {
-            await standardInput.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
-            process.StandardInput.Close();
-        }
-
         try
         {
+            if (standardInput is not null)
+            {
+                try
+                {
+                    await standardInput.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                    // The tool stopped reading because it ended early: its exit code and its own words say why.
+                }
+            }
             await process.WaitForExitAsync(cancellationToken);
         }
         catch (OperationCanceledException)
