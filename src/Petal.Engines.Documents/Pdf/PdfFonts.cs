@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
@@ -158,24 +159,52 @@ internal static class PdfFonts
     {
         var lines = new List<string>();
         var rtl = rightToLeft ?? Bidi.IsRtlParagraph(text);
+        // A small safety margin: MigraDoc measures with the same fonts but rounds differently.
+        bool Fits(string line) => Measure(Bidi.ToVisual(line, rtl), family, size, bold, italic) <= width * 0.97;
         foreach (var hardLine in TextFile.NormalizeNewlines(text).Split('\n'))
         {
-            var words = hardLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var current = "";
-            foreach (var word in words)
+            // Spaces the writer typed stay, several in a row and at the start too; only those where a line breaks go.
+            string? current = null;
+            foreach (var word in hardLine.Split(' '))
             {
-                var candidate = current.Length == 0 ? word : current + " " + word;
-                // A small safety margin: MigraDoc measures with the same fonts but rounds differently.
-                if (current.Length > 0 && Measure(Bidi.ToVisual(candidate, rtl), family, size, bold, italic) > width * 0.97)
+                var candidate = current is null ? word : current + " " + word;
+                if (word.Length > 0 && current is not null && current.Trim().Length > 0 && !Fits(candidate))
                 {
-                    lines.Add(Bidi.ToVisual(current, rtl));
+                    lines.Add(Bidi.ToVisual(current.TrimEnd(), rtl));
                     current = word;
                 }
                 else
                     current = candidate;
+                // A word wider than the box (a long link, Chinese with no spaces) breaks where it has to.
+                while (!Fits(current.TrimEnd()) && Cut(current.TrimEnd(), Fits) is { } cut)
+                {
+                    lines.Add(Bidi.ToVisual(current[..cut], rtl));
+                    current = current[cut..];
+                }
             }
-            lines.Add(Bidi.ToVisual(current, rtl));
+            lines.Add(Bidi.ToVisual(current ?? "", rtl));
         }
         return lines;
+    }
+
+    /// <summary>Where to break a line too wide for its box: after as many of its letters as fit, at least one; null if it is one letter.</summary>
+    private static int? Cut(string line, Func<string, bool> fits)
+    {
+        var ends = new List<int>();
+        var letters = StringInfo.GetTextElementEnumerator(line);
+        while (letters.MoveNext())
+            ends.Add(letters.ElementIndex + letters.GetTextElement().Length);
+        if (ends.Count < 2)
+            return null;
+        int low = 0, high = ends.Count - 2;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (fits(line[..ends[middle]]))
+                low = middle;
+            else
+                high = middle - 1;
+        }
+        return ends[low];
     }
 }
