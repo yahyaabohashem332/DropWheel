@@ -122,11 +122,14 @@ internal static class ScreenRecorder
         }
     }
 
+    /// <summary>The start of a recording's folder in the temporary folder, while it is under way.</summary>
+    internal const string WorkName = "Petal recording ";
+
     /// <summary>Held open in a recording's folder while it is under way; Windows deletes it when DropWheel ends, however it ends.</summary>
-    internal const string InUse = "in use";
+    internal const string InUse = "in-use.lock";
 
     /// <summary>Put in a recording's folder once it is saved or thrown away: nothing in it is wanted any more.</summary>
-    internal const string Finished = "finished";
+    internal const string Finished = "finished.mark";
 
     /// <summary>The folders a recording may go to, the chosen one first: when one can't be written to, the next.</summary>
     internal static IEnumerable<string> Folders() => new[]
@@ -251,7 +254,7 @@ internal static class ScreenRecorder
         var saved = new List<string>();
         if (ToolLocator.Ffmpeg is null || !Directory.Exists(temp))
             return saved;
-        foreach (var work in Directory.EnumerateDirectories(temp, "Petal recording *").ToList())
+        foreach (var work in Directory.EnumerateDirectories(temp, WorkName + "*").ToList())
         {
             // Under way in a DropWheel still running: not left behind.
             try
@@ -295,7 +298,7 @@ internal sealed class RecordingSession
     private readonly Action<string, ScreenPoint>? _openFiles;
     private readonly MonitorWindow _frame;
     private readonly RecordBar _bar;
-    private readonly string _work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Petal recording " + Guid.NewGuid().ToString("N")[..8]);
+    private readonly string _work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), ScreenRecorder.WorkName + Guid.NewGuid().ToString("N")[..8]);
     private Process? _ffmpeg;
     private Thread? _grabber;
     private volatile bool _stopping, _cancelled;
