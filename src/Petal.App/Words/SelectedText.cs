@@ -13,7 +13,14 @@ namespace Petal.App.Words;
 internal static class SelectedText
 {
     private static readonly KeyChord Copy = new(ModifierKeys.Control, Key.C);
+    private static readonly KeyChord CopyInConsole = new(ModifierKeys.Control, Key.Insert);
     private static readonly KeyChord Paste = new(ModifierKeys.Control, Key.V);
+
+    /// <summary>
+    /// Command windows: there Ctrl+C with nothing selected stops the program that runs (a build, a server). Ctrl+Insert
+    /// copies the selection all the same, and does nothing without one.
+    /// </summary>
+    internal static bool IsConsole(string windowClass) => windowClass is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS" or "PseudoConsoleWindow";
 
     /// <summary>The selection in <paramref name="target"/>, or "" when nothing is selected or the app is gone.</summary>
     public static async Task<string> GetAsync(IntPtr target)
@@ -30,7 +37,7 @@ internal static class SelectedText
         {
             Clips.ClipboardHistory.Pause();
             uint before = ScreenNative.GetClipboardSequenceNumber();
-            if (!await KeySender.SendAsync(target, [Copy]))
+            if (!await KeySender.SendAsync(target, [IsConsole(Interop.NativeMethods.ClassNameOf(target)) ? CopyInConsole : Copy]))
                 return "";
             for (int i = 0; i < 20 && ScreenNative.GetClipboardSequenceNumber() == before; i++)
                 await Task.Delay(30);
@@ -108,8 +115,16 @@ internal static class SelectedText
 internal sealed class ClipboardSnapshot
 {
     private readonly DataObject? _data;
+    private readonly bool _known;
+    private readonly uint _sequence;
 
-    private ClipboardSnapshot(DataObject? data) => _data = data;
+    /// <param name="known">False when what the clipboard held couldn't be read: then it is never cleared.</param>
+    private ClipboardSnapshot(DataObject? data, bool known)
+    {
+        _data = data;
+        _known = known;
+        _sequence = ScreenNative.GetClipboardSequenceNumber();
+    }
 
     public static ClipboardSnapshot Take()
     {
@@ -117,10 +132,11 @@ internal sealed class ClipboardSnapshot
         {
             var current = Clipboard.GetDataObject();
             if (current is null)
-                return new ClipboardSnapshot(null);
+                return new ClipboardSnapshot(null, true);
             var copy = new DataObject();
             bool any = false;
-            foreach (var format in current.GetFormats(false))
+            var formats = current.GetFormats(false);
+            foreach (var format in formats)
             {
                 try
                 {
@@ -135,16 +151,22 @@ internal sealed class ClipboardSnapshot
                     // Some formats can't be read back (delayed rendering by an app that closed); the rest are kept.
                 }
             }
-            return new ClipboardSnapshot(any ? copy : null);
+            return new ClipboardSnapshot(any ? copy : null, any || formats.Length == 0);
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            return new ClipboardSnapshot(null);
+            // Another app holds the clipboard: what is on it is unknown, not empty.
+            return new ClipboardSnapshot(null, false);
         }
     }
 
     public void Restore()
     {
+        // Nothing was put on the clipboard after all: it still holds the user's own, every format of it.
+        if (ScreenNative.GetClipboardSequenceNumber() == _sequence)
+            return;
+        if (!_known)
+            return;
         for (int i = 0; i < 5; i++)
         {
             try

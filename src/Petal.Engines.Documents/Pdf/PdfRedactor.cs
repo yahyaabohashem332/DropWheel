@@ -39,6 +39,7 @@ internal static class PdfRedactor
 
         using var document = PdfSharpIO.Open(erased, PdfDocumentOpenMode.Modify);
         int pictures = failed.Count(p => p >= 0 && p < document.PageCount);
+        var leftovers = new PdfLeftovers(document);
         int done = 0;
         foreach (var (index, areas) in boxes)
         {
@@ -46,12 +47,15 @@ internal static class PdfRedactor
             if (index < 0 || index >= document.PageCount)
                 continue;
             var page = document.Pages[index];
-            RemoveAnnotations(document, page, areas);
+            RemoveAnnotations(document, page, areas, leftovers);
             page.Elements.Remove("/Thumb");
             page.Elements.Remove("/PieceInfo");
             page.Elements.Remove("/Metadata");
             if (failed.Contains(index))
+            {
+                leftovers.TakePage(page);
                 RedrawAsPicture(page, erased, index, areas);
+            }
             else
                 Burn(page, areas);
             progress?.Report(0.3 + 0.5 * ++done / Math.Max(1, boxes.Count));
@@ -62,13 +66,16 @@ internal static class PdfRedactor
         catalog.Remove("/StructTreeRoot");
         catalog.Remove("/MarkInfo");
         catalog.GetDictionary("/AcroForm")?.Elements.Remove("/XFA");
+        // Hidden pages kept for scripts to add: whole copies of pages.
+        catalog.GetDictionary("/Names")?.Elements.Remove("/Templates");
         foreach (PdfPage page in document.Pages)
             page.Elements.Remove("/StructParents");
         var needles = words.Concat(phrases).ToList();
         if (needles.Count > 0)
-            Purge(document, needles, phrases);
+            Purge(document, needles, phrases, leftovers);
         if (removeHidden)
             RemoveHiddenDetails(document);
+        leftovers.Cut();
         cancellationToken.ThrowIfCancellationRequested();
 
         var bytes = PdfSharpIO.SaveToBytes(document);
@@ -178,7 +185,7 @@ internal static class PdfRedactor
     }
 
     /// <summary>Annotations and fields on the area leave the file, with any popup that belongs to them.</summary>
-    private static void RemoveAnnotations(PdfDocument document, PdfPage page, List<PdfArea> areas)
+    private static void RemoveAnnotations(PdfDocument document, PdfPage page, List<PdfArea> areas, PdfLeftovers leftovers)
     {
         if (page.Elements.GetArray("/Annots") is not { } annots)
             return;
@@ -193,11 +200,16 @@ internal static class PdfRedactor
                 gone.Add(annotation);
         }
         foreach (var annotation in gone)
-            RemoveAnnotation(document, annots, annotation);
+            RemoveAnnotation(document, annots, annotation, leftovers);
     }
 
-    private static void RemoveAnnotation(PdfDocument document, PdfArray annots, PdfDictionary annotation)
+    private static void RemoveAnnotation(PdfDocument document, PdfArray annots, PdfDictionary annotation, PdfLeftovers? leftovers)
     {
+        leftovers?.TakeAnnotation(annotation);
+        // Its popup may only name it, and its replies quote it.
+        var tied = annots.Elements.Select(PdfWalk.Dictionary).OfType<PdfDictionary>().Where(a => !ReferenceEquals(a, annotation)
+            && (ReferenceEquals(PdfWalk.Dictionary(a.Elements["/IRT"]), annotation)
+                || (a.Elements.GetName("/Subtype") == "/Popup" && ReferenceEquals(PdfWalk.Dictionary(a.Elements["/Parent"]), annotation)))).ToList();
         var popup = annotation.Elements.GetDictionary("/Popup");
         for (int i = annots.Elements.Count - 1; i >= 0; i--)
         {
@@ -207,6 +219,9 @@ internal static class PdfRedactor
         }
         if (annotation.Elements.GetName("/Subtype") == "/Widget")
             PdfForms.RemoveWidget(document, annotation);
+        foreach (var other in tied)
+            if (annots.Elements.Any(e => ReferenceEquals(PdfWalk.Dictionary(e), other)))
+                RemoveAnnotation(document, annots, other, leftovers);
     }
 
     /// <summary>
@@ -214,7 +229,7 @@ internal static class PdfRedactor
     /// An annotation or a field whose words hold them goes altogether, for its appearance shows them too; a phrase the person named also goes
     /// from a field's name, and from streams of plain words (XMP, XFA).
     /// </summary>
-    private static void Purge(PdfDocument document, List<string> needles, List<string> phrases)
+    private static void Purge(PdfDocument document, List<string> needles, List<string> phrases, PdfLeftovers leftovers)
     {
         bool Holds(string? text, IEnumerable<string> what) => what.Any(n => PdfTextReader.Holds(text, n));
         foreach (PdfPage page in document.Pages)
@@ -227,7 +242,7 @@ internal static class PdfRedactor
                     || Holds(PdfWalk.Text(annotation.Elements["/V"]), needles) || Holds(PdfWalk.Text(annotation.Elements["/DV"]), needles)
                     || (annotation.Elements.GetDictionary("/Parent") is { } parent && (Holds(PdfWalk.Text(parent.Elements["/V"]), needles) || Holds(PdfWalk.Text(parent.Elements["/DV"]), needles)));
                 if (holds)
-                    RemoveAnnotation(document, annots, annotation);
+                    RemoveAnnotation(document, annots, annotation, leftovers);
             }
         }
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
@@ -284,7 +299,28 @@ internal static class PdfRedactor
         {
             page.Elements.Remove("/AA");
             page.Elements.Remove("/Thumb");
+            // A file pinned to a page as a comment is an attachment too.
+            if (page.Elements.GetArray("/Annots") is { } annots)
+                foreach (var pinned in annots.Elements.Select(PdfWalk.Dictionary).OfType<PdfDictionary>().Where(a => a.Elements.GetName("/Subtype") == "/FileAttachment").ToList())
+                    RemoveAnnotation(document, annots, pinned, null);
         }
+        static bool Script(PdfItem? item) => PdfWalk.Dictionary(item) is { } action && action.Elements.GetName("/S") == "/JavaScript";
+        PdfLeftovers.Everything(document, dictionary =>
+        {
+            // Told by what they are and not only by name: a font or a picture can be called "/AA" in a page's lists.
+            if (PdfWalk.Dictionary(dictionary.Elements["/AA"]) is { Stream: null } triggers && !triggers.Elements.ContainsKey("/Type") && !triggers.Elements.ContainsKey("/Subtype"))
+                dictionary.Elements.Remove("/AA");
+            if (PdfWalk.Value(dictionary.Elements["/AF"]) is PdfArray || PdfWalk.Dictionary(dictionary.Elements["/AF"])?.Elements.ContainsKey("/EF") == true)
+                dictionary.Elements.Remove("/AF");
+            foreach (var key in new[] { "/A", "/PA", "/Next" })
+                if (Script(dictionary.Elements[key]))
+                    dictionary.Elements.Remove(key);
+        }, (array, key) =>
+        {
+            for (int i = array.Elements.Count - 1; i >= 0; i--)
+                if (key == "/Next" && Script(array.Elements[i]))
+                    array.Elements.RemoveAt(i);
+        });
     }
 
     /// <summary>The last word: nothing is saved with a letter still in a box.</summary>
@@ -345,7 +381,8 @@ internal static class PdfTextReader
                 var places = new List<PdfArea>();
                 foreach (var word in segment.Ordered)
                 {
-                    if (text.Length > 0)
+                    // A full stop the reading order moved off the front of a word stays stuck to the word before it.
+                    if (text.Length > 0 && word.SpaceBefore != false)
                     {
                         text.Append(' ');
                         places.Add(default);
@@ -381,7 +418,8 @@ internal static class PdfTextReader
         var runs = new List<TextRun>();
         var size = PdfRaster.PageSizes(pdf)[index];
         var maxSide = Math.Min(OcrService.MaxImageDimension, 4200);
-        var dpi = (int)Math.Max(72, Math.Min(300, maxSide / (Math.Max(size.Width, size.Height) / 72)));
+        // Within the recogniser's limit even for a poster: below 72 dpi rather than over it.
+        var dpi = (int)Math.Clamp(maxSide / (Math.Max(size.Width, size.Height) / 72), 18, 300);
         using var bitmap = PdfRaster.Render(pdf, index, dpi, annotations: false);
         var words = await OcrService.RecognizeAsync(bitmap, null, cancellationToken).ConfigureAwait(false);
         double scale = bitmap.Width / Math.Max(1, pageWidth);

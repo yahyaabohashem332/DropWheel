@@ -338,7 +338,9 @@ internal static partial class PdfSharpIO
         var offset = date.Offset;
         var sign = offset < TimeSpan.Zero ? '-' : '+';
         var abs = offset.Duration();
-        return $"(D:{date:yyyyMMddHHmmss}{sign}{abs.Hours:00}'{abs.Minutes:00}')";
+        // Always the Gregorian calendar and Western digits, whatever the PC's region (Persian, Arabic and Thai ones use others).
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        return $"(D:{date.ToString("yyyyMMddHHmmss", inv)}{sign}{abs.Hours.ToString("00", inv)}'{abs.Minutes.ToString("00", inv)}')";
     }
 
     [GeneratedRegex(@"\d+")]

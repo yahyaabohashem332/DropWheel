@@ -21,7 +21,9 @@ public partial class LocalizationTests
         // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
         "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.",
         "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft Edge", "Firefox", "Visual Studio", "Google Chrome", "Visual Studio Code", "Telegram",
-        "text/x-moz-url", "image/", "video/", "audio/", "x.", "www.", "application/octet-stream", "binary/octet-stream",
+        "text/x-moz-url", "image/", "video/", "audio/", ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=",
+        // Answers to other programs through the local API, which are read by scripts in English.
+        "DropWheel's trial is over: buy it in the Microsoft Store to go on.", "x.", "www.", "application/octet-stream", "binary/octet-stream",
         "Photosynthesis", "Making food from light.", "Where does it happen?", "Leaves", "Roots", "Soil", "Air", "The text says so.", "Page 1",
         "Cells take in food and turn it into energy they can use.", "Chapter 1: The cell", "1.1 What cells are made of", "1.2 The cell membrane",
         "1.3 Transport across the membrane", "Chapter 2: Energy in cells", "2.1 Photosynthesis", "2.2 Respiration", "Index", "Biology for Schools",

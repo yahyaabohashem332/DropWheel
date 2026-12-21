@@ -58,6 +58,12 @@ public static partial class Packaged
 
     public static Licence? Current { get; private set; }
 
+    /// <summary>
+    /// The Store says the trial is over and this copy isn't bought: nothing runs but the window that says so. Never
+    /// saved, so a copy bought in the Store app (or while DropWheel runs) works at once.
+    /// </summary>
+    public static bool Locked => Current is { Active: false };
+
     public static event Action<Licence>? LicenceChanged;
 
     private static StoreContext? _context;

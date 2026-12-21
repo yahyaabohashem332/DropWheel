@@ -99,8 +99,22 @@ internal static class Screenshots
     /// </summary>
     public static string Keep(BitmapSource picture, string title = "Screenshot saved and copied", string? note = null)
     {
-        var path = Save(picture);
+        // On the clipboard first: if it can't be saved, it isn't lost.
         bool copied = Copy(picture);
+        string path;
+        try
+        {
+            path = Save(picture);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Kept in the temporary folder for the wheel that opens on it, and the card says why.
+            path = SaveTemporary(picture);
+            var reason = Jobs.JobRunner.Friendly(ex);
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Couldn't save"),
+                copied ? L.F("It is on the clipboard, but not in the screenshots folder: {0}", reason) : reason);
+            return path;
+        }
         Hud.HudCard.ShowSaved(copied ? title : "Screenshot saved", path, copied ? note : note ?? L.T("The clipboard is busy, so it wasn't copied."));
         return path;
     }
@@ -154,10 +168,25 @@ internal static class Screenshots
     /// </summary>
     public static void ChooseArea(string hint, bool wholeScreen, Action<BitmapSource, RECT> done)
     {
+        // One at a time: a second over the first would be a still of the first, and both would answer.
+        if (_choosing is { } open)
+        {
+            open.Activate();
+            return;
+        }
         if (CaptureScreenUnderPointer() is not { } shot)
             return;
-        new AreaWindow(shot.Picture, shot.Bounds, L.T(hint), wholeScreen, done).Show();
+        var window = new AreaWindow(shot.Picture, shot.Bounds, L.T(hint), wholeScreen, done);
+        _choosing = window;
+        window.Closed += (_, _) =>
+        {
+            if (_choosing == window)
+                _choosing = null;
+        };
+        window.Show();
     }
+
+    private static Window? _choosing;
 
     /// <summary>A still of one monitor, covering it, to drag out an area.</summary>
     private sealed class AreaWindow : Window
@@ -210,8 +239,9 @@ internal static class Screenshots
                 Activate();
                 Focus();
             };
+            // Placed twice when needed: the first move to a monitor of another scale makes Windows resize it.
             SourceInitialized += (_, _) =>
-                SetWindowPos(new WindowInteropHelper(this).Handle, new IntPtr(-1), _bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height, SWP_SHOWWINDOW);
+                Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, _bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height, new IntPtr(-1), SWP_SHOWWINDOW);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

@@ -20,6 +20,8 @@ internal sealed record PdfWord(string Text, double Left, double Right, double To
     public bool IsRtl => Bidi.ContainsRtl(Text);
     /// <summary>Fill colour as 0xRRGGBB when known.</summary>
     public int? Color { get; init; }
+    /// <summary>Whether a space comes before the word where its line's reading order differs from its order on the page.</summary>
+    public bool? SpaceBefore { get; init; }
 }
 
 internal sealed record PdfPicture(double Left, double Top, double Right, double Bottom, ImageData Image);
@@ -151,6 +153,9 @@ internal static class PdfContent
             // Right-to-left words may be stored in visual order; positions tell the logical one.
             var rtl = letters.Count(l => l.Value.Length > 0 && Bidi.IsRtlChar(l.Value[0])) * 2 > letters.Count;
             var ordered = rtl ? letters.OrderByDescending(l => l.StartBaseLine.X).ToList() : letters;
+            // Digits and Latin letters inside an Arabic word ("2019م", "بـ15") still read from the left.
+            if (letters.Any(l => l.Value.Length > 0 && PdfReadingOrder.IsRtlLetter(l.Value[0])))
+                ordered = LeftToRightRuns(letters.OrderByDescending(l => l.StartBaseLine.X).ToList());
             var text = string.Concat(ordered.Select(l => l.Value));
             if (rtl)
                 text = Bidi.NormalizeExtracted(text);
@@ -195,6 +200,25 @@ internal static class PdfContent
         if (options.Pictures)
             ReadPictures(page, content, Map);
         return content;
+    }
+
+    /// <summary>Letters from the right, with each run of digits or Latin letters (and the signs inside it) put back to read from the left.</summary>
+    private static List<Letter> LeftToRightRuns(List<Letter> fromRight)
+    {
+        bool Rtl(Letter l) => l.Value.Length > 0 && Bidi.IsRtlChar(l.Value[0]);
+        bool Strong(Letter l) => l.Value.Length > 0 && char.IsLetterOrDigit(l.Value[0]) && !Rtl(l);
+        for (int i = 0; i < fromRight.Count; i++)
+        {
+            if (!Strong(fromRight[i]))
+                continue;
+            int end = i;
+            for (int j = i + 1; j < fromRight.Count && !Rtl(fromRight[j]); j++)
+                if (Strong(fromRight[j]))
+                    end = j;
+            fromRight.Reverse(i, end - i + 1);
+            i = end;
+        }
+        return fromRight;
     }
 
     private static void ReadPictures(Page page, PdfPageContent content, Func<double, double, (double X, double Y)> map)
@@ -257,6 +281,27 @@ internal static class PdfContent
         }
     }
 
+    /// <summary>
+    /// Whether a picture on a page is a photo rather than a scanned sheet of paper: on paper most of the picture is one colour,
+    /// the paper's; a photo's colours spread.
+    /// </summary>
+    private static bool IsPhoto(SkiaSharp.SKBitmap page, double scale, PdfPicture picture)
+    {
+        int left = Math.Clamp((int)(picture.Left * scale), 0, page.Width - 1), right = Math.Clamp((int)(picture.Right * scale), left + 1, page.Width);
+        int top = Math.Clamp((int)(picture.Top * scale), 0, page.Height - 1), bottom = Math.Clamp((int)(picture.Bottom * scale), top + 1, page.Height);
+        var counts = new Dictionary<int, int>();
+        int all = 0;
+        for (int y = top; y < bottom; y += 4)
+            for (int x = left; x < right; x += 4)
+            {
+                var c = page.GetPixel(x, y);
+                int key = (c.Red >> 4 << 8) | (c.Green >> 4 << 4) | (c.Blue >> 4);
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+                all++;
+            }
+        return all > 0 && counts.Values.Max() < 0.5 * all;
+    }
+
     private static bool HasWeight(string fontName) =>
         fontName.Contains("Bold", StringComparison.OrdinalIgnoreCase) || fontName.Contains("Black", StringComparison.OrdinalIgnoreCase) ||
         fontName.Contains("Heavy", StringComparison.OrdinalIgnoreCase) || fontName.Contains("Semibold", StringComparison.OrdinalIgnoreCase) ||
@@ -284,7 +329,8 @@ internal static class PdfContent
         SkiaSharp.SKBitmap bitmap;
         try
         {
-            bitmap = PdfRaster.Render(pdf, page.Index, (int)Math.Max(72, dpi));
+            // Within the limit even for a poster: below 72 dpi rather than over what the recogniser takes.
+            bitmap = PdfRaster.Render(pdf, page.Index, (int)Math.Clamp(dpi, 18, 300));
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -292,10 +338,23 @@ internal static class PdfContent
         }
         using (bitmap)
         {
-            var words = await OcrService.RecognizeAsync(bitmap, languages, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<OcrWordBox> words;
+            try
+            {
+                words = await OcrService.RecognizeAsync(bitmap, languages, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // One page the recogniser can't read doesn't sink the document.
+                return;
+            }
             if (words.Count == 0)
                 return;
             var scale = bitmap.Width / page.Width;
+            // A photo with a word or two in it (a sign, a label) is a picture, not a scanned page of text: it stays a picture.
+            var covered = words.Sum(w => (double)w.Width * w.Height) / scale / scale;
+            if (words.Count < 25 && covered < 0.1 * page.Width * page.Height && page.Pictures.Count > 0 && IsPhoto(bitmap, scale, page.Pictures.MaxBy(p => (p.Right - p.Left) * (p.Bottom - p.Top))!))
+                return;
             page.Words.Clear();
             page.Pictures.Clear();
             page.Scanned = true;

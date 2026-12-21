@@ -173,8 +173,19 @@ internal sealed class ImportWheelWindow : ToolWindow
         open.Click += (_, _) =>
         {
             var dialog = new OpenFileDialog { Filter = L.T("DropWheel wheel") + $"|*{WheelSharing.Extension}" };
-            if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) != true)
+                return;
+            try
+            {
                 Check(File.ReadAllText(dialog.FileName));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error(ex, "Opening a shared wheel");
+                _wheel = null;
+                PrimaryButton.IsEnabled = false;
+                _about.Text = L.T("The file couldn't be read.");
+            }
         };
         Body.Children.Add(open);
         _about = Text("", "Petal.Caption");
@@ -193,12 +204,21 @@ internal sealed class ImportWheelWindow : ToolWindow
             _added();
             Close();
         };
-        if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
-            _code.Text = Clipboard.GetText().Trim();
+        // Another program may be holding the clipboard: then there is simply nothing to paste.
+        try
+        {
+            if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
+                _code.Text = Clipboard.GetText().Trim();
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            Log.Error(ex, "Reading the clipboard");
+        }
     }
 
     private void Check(string text)
     {
+        _wheel = null;
         if (text.Trim().Length == 0)
         {
             _about.Text = "";
@@ -213,14 +233,20 @@ internal sealed class ImportWheelWindow : ToolWindow
             _about.Text = L.T(problem ?? "This isn't a DropWheel wheel.");
             return;
         }
-        var (petals, scripts, unknown) = WheelSharing.Summary(wheel);
-        var lines = new List<string> { L.F("“{0}”: {1}", wheel.Name, L.P(petals, "{0} petal", "{0} petals")) };
+        var contents = WheelSharing.Summary(wheel);
+        var lines = new List<string> { L.F("“{0}”: {1}", wheel.Name, L.P(contents.Petals, "{0} petal", "{0} petals")) };
         if (wheel.Kind == WheelKind.App)
             lines.Add(L.F("First while {0} is in front", string.Join(", ", wheel.Apps)));
-        if (scripts > 0)
-            lines.Add(L.P(scripts, "It has {0} script; DropWheel shows it before its first run.", "It has {0} scripts; DropWheel shows each before its first run."));
-        if (unknown > 0)
-            lines.Add(L.P(unknown, "{0} petal is from a newer DropWheel and stays dim.", "{0} petals are from a newer DropWheel and stay dim."));
+        if (contents.Scripts > 0)
+            lines.Add(L.P(contents.Scripts, "It has {0} script; DropWheel shows it before its first run.", "It has {0} scripts; DropWheel shows each before its first run."));
+        if (contents.Programs > 0)
+            lines.Add(L.P(contents.Programs, "It starts {0} program; DropWheel shows it, with what it is given, before its first run.", "It starts {0} programs; DropWheel shows each, with what it is given, before its first run."));
+        if (contents.Links > 0)
+            lines.Add(L.P(contents.Links, "It opens {0} address that isn't a web page; DropWheel shows it before it first opens.", "It opens {0} addresses that aren't web pages; DropWheel shows each before it first opens."));
+        if (contents.Keys > 0)
+            lines.Add(L.P(contents.Keys, "It presses keys in {0} petal; DropWheel shows the keys before they are first pressed.", "It presses keys in {0} petals; DropWheel shows the keys before they are first pressed."));
+        if (contents.Unknown > 0)
+            lines.Add(L.P(contents.Unknown, "{0} petal is from a newer DropWheel and stays dim.", "{0} petals are from a newer DropWheel and stay dim."));
         _about.Text = string.Join(Environment.NewLine, lines);
     }
 }

@@ -48,7 +48,7 @@ public static class Previews
         {
             stream.Position = 0;
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            if (Entry(zip, "mimetype") is { } mime && Text(mime).Trim() == "application/epub+zip")
+            if (Entry(zip, "mimetype") is { } mime && Text(mime, 64 * 1024).Trim() == "application/epub+zip")
                 return Cover(zip) is { } cover ? EmbeddedPreview.Fit(cover, size) : null;
             if (zip.Entries.Any(e => e.FullName.StartsWith("3D/", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".model", StringComparison.OrdinalIgnoreCase)))
             {
@@ -71,11 +71,11 @@ public static class Previews
     internal static Bitmap? Cover(ZipArchive zip)
     {
         var container = Entry(zip, "META-INF/container.xml");
-        var opfPath = container is null ? null : Regex.Match(Text(container), "full-path\\s*=\\s*\"([^\"]+)\"").Groups[1].Value;
+        var opfPath = container is null ? null : Regex.Match(Text(container, 64 * 1024), "full-path\\s*=\\s*\"([^\"]+)\"").Groups[1].Value;
         if (!string.IsNullOrEmpty(opfPath) && Entry(zip, opfPath!) is { } opf)
         {
             var package = new XmlDocument { XmlResolver = null };
-            using (var reader = XmlReader.Create(new StringReader(Text(opf)), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null }))
+            using (var reader = XmlReader.Create(new StringReader(Text(opf, 8 * 1024 * 1024)), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null }))
                 package.Load(reader);
             var items = package.GetElementsByTagName("item").OfType<XmlElement>().ToList();
             var coverId = package.GetElementsByTagName("meta").OfType<XmlElement>().FirstOrDefault(m => m.GetAttribute("name") == "cover")?.GetAttribute("content");
@@ -116,26 +116,44 @@ public static class Previews
     private static ZipArchiveEntry? Entry(ZipArchive zip, string name) =>
         zip.Entries.FirstOrDefault(e => e.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private static string Text(ZipArchiveEntry entry)
+    /// <summary>An entry's text, when it holds no more than <paramref name="most"/> bytes unpacked; "" otherwise.</summary>
+    private static string Text(ZipArchiveEntry entry, int most)
     {
-        using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
-        return reader.ReadToEnd();
+        using var inner = entry.Open();
+        return ReadAtMost(inner, most) is { } bytes ? Encoding.UTF8.GetString(bytes) : "";
     }
+
+    /// <summary>The most a picture in a ZIP may unpack to.</summary>
+    internal const long MostPicture = 128L * 1024 * 1024;
 
     private static Bitmap? Picture(ZipArchiveEntry entry)
     {
-        if (entry.Length > 128 * 1024 * 1024)
-            return null;
         using var inner = entry.Open();
+        return ReadAtMost(inner, MostPicture) is { } bytes ? EmbeddedPreview.Decode(bytes) : null;
+    }
+
+    /// <summary>
+    /// What a stream holds, or null when it is more than <paramref name="most"/> bytes. Counted while unpacking: the size a
+    /// ZIP's directory states is only a claim, and a small file can unpack to gigabytes.
+    /// </summary>
+    internal static byte[]? ReadAtMost(Stream stream, long most)
+    {
         using var copy = new MemoryStream();
-        inner.CopyTo(copy);
-        return EmbeddedPreview.Decode(copy.ToArray());
+        var buffer = new byte[81920];
+        int n;
+        while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (copy.Length + n > most)
+                return null;
+            copy.Write(buffer, 0, n);
+        }
+        return copy.ToArray();
     }
 
     private static byte[]? Bytes(Stream stream, long most) => PdfPages.Bytes(stream, most);
 
     /// <summary>Names in the order people number pages: "page 2" before "page 10".</summary>
-    private sealed class NaturalOrder : System.Collections.Generic.IComparer<string>
+    internal sealed class NaturalOrder : System.Collections.Generic.IComparer<string>
     {
         public static readonly NaturalOrder Instance = new();
 

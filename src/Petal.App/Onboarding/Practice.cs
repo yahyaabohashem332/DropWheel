@@ -22,7 +22,11 @@ namespace Petal.App.Onboarding;
 /// </summary>
 public static class Practice
 {
-    public static bool IsOn { get; private set; }
+    // Several windows and pages can practise at once (the welcome window and Settings' page, or the window of the
+    // old language while the new one opens): practice lasts until the last of them stops.
+    private static int _holders;
+
+    public static bool IsOn => Volatile.Read(ref _holders) > 0;
 
     /// <summary>What a choice would have done, for the practice window and the welcome exercise.</summary>
     public static event Action<string>? Explained;
@@ -32,9 +36,19 @@ public static class Practice
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "DropWheel Practice");
 
-    public static void Start() => IsOn = true;
+    public static void Start() => Interlocked.Increment(ref _holders);
 
-    public static void Stop() => IsOn = false;
+    public static void Stop()
+    {
+        int now;
+        do
+        {
+            now = Volatile.Read(ref _holders);
+            if (now == 0)
+                return;
+        }
+        while (Interlocked.CompareExchange(ref _holders, now - 1, now) != now);
+    }
 
     public static bool Owns(IReadOnlyList<string> files) =>
         files.Count > 0 && files.All(f => f.StartsWith(Folder, StringComparison.OrdinalIgnoreCase));
@@ -112,7 +126,7 @@ public sealed class PracticeWindow : ToolWindow
     {
         if (_open is { IsLoaded: true })
         {
-            _open.Activate();
+            Settings.SettingsWindow.Bring(_open);
             return;
         }
         _open = new PracticeWindow();

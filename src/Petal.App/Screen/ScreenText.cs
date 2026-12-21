@@ -25,6 +25,7 @@ internal sealed class ScreenTextWindow : ToolWindow
 {
     private Button[] _needText = [];
     private readonly TextBox _text = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private TextBox? _lastBox;
     private readonly TextBox _translated = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _status;
     private readonly StackPanel _codes = new();
@@ -112,7 +113,10 @@ internal sealed class ScreenTextWindow : ToolWindow
         _needText = [_translate, fix, tidy, _search];
         fix.IsEnabled = tidy.IsEnabled = PrimaryButton.IsEnabled = false;
         PrimaryButton.Content = L.T("Copy Text");
-        PrimaryButton.Click += (_, _) => Copy(_translated.Visibility == Visibility.Visible && _translated.Text.Length > 0 && _translated.IsFocused ? _translated.Text : _text.Text);
+        // The box clicked last, remembered as it gets the keyboard: pressing the button takes the keyboard away from it.
+        _text.GotKeyboardFocus += (_, _) => _lastBox = _text;
+        _translated.GotKeyboardFocus += (_, _) => _lastBox = _translated;
+        PrimaryButton.Click += (_, _) => Copy(_translated.Visibility == Visibility.Visible && _translated.Text.Length > 0 && _lastBox == _translated ? _translated.Text : _text.Text);
         Loaded += async (_, _) => await ReadAsync(picture);
     }
 
@@ -192,10 +196,17 @@ internal sealed class ScreenTextWindow : ToolWindow
             _translated.Text = result;
             _translated.FlowDirection = KeyboardLayout.LooksArabic(result) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             _translated.Visibility = Visibility.Visible;
+            _lastBox = _translated;
             _status.Text = L.T("Translated. Copy Text copies the box you clicked last.");
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
+        catch (Petal.Recipes.Cloud.CloudException ex)
         {
+            // A wrong key, no connection, a used-up quota: said in the words the cloud's message was given.
+            _status.Text = L.T(ex.Message);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Info($"Translating text from the screen: {ex.Message}");
             _status.Text = L.T("The translation didn't work.");
         }
         finally
@@ -231,7 +242,7 @@ internal sealed class ScreenTextWindow : ToolWindow
             var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
             var output = Petal.Core.Jobs.OutputNaming.Unique(folder, L.T("Table") + " " + stamp, "xlsx");
             await Task.Run(() => PictureTables.SaveXlsx(table, output, L.T("Table")));
-            _status.Text = L.T("The table is saved in Documents.");
+            _status.Text = L.F("Saved in {0}", folder);
             HudCard.ShowAt(HudCard.CornerPoint(), "", "").Succeed(L.T("Table saved"), size, () => Open(output));
             Open(output);
         }

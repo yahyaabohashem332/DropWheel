@@ -45,6 +45,33 @@ public sealed class ClipItem
         _ => Files is { Count: 1 } one ? Path.GetFileName(one[0]) : Localization.L.P(Files?.Count ?? 0, "{0} file", "{0} files"),
     };
 
+    [JsonIgnore] private BitmapSource? _thumbnail;
+
+    /// <summary>A small picture for lists and petals, made once (a full-size decode each time made typing stutter).</summary>
+    public BitmapSource? Thumbnail()
+    {
+        if (_thumbnail is not null)
+            return _thumbnail;
+        var png = Png ?? (PngFile is { } f && File.Exists(f) ? File.ReadAllBytes(f) : null);
+        if (png is null)
+            return null;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.StreamSource = new MemoryStream(png);
+            image.DecodePixelWidth = Math.Min(Math.Max(Width, 1), 160);
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return _thumbnail = image;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     public BitmapSource? Picture()
     {
         var png = Png ?? (PngFile is { } f && File.Exists(f) ? File.ReadAllBytes(f) : null);
@@ -64,6 +91,19 @@ public sealed class ClipItem
     }
 }
 
+/// <summary>What became of pasting a clip.</summary>
+public enum ClipPaste
+{
+    /// <summary>Put on the clipboard and pasted into the app.</summary>
+    Pasted,
+    /// <summary>On the clipboard, but the keys to paste couldn't be pressed.</summary>
+    OnClipboard,
+    /// <summary>Its files or its picture aren't there any more.</summary>
+    Gone,
+    /// <summary>Another app holds the clipboard.</summary>
+    Busy,
+}
+
 /// <summary>
 /// What was copied lately, to paste again from the Clipboard wheel or its window. Kept while Petal runs
 /// (and after it closes, when the user asks). Copies that password managers and other apps mark as private
@@ -77,6 +117,10 @@ public static class ClipboardHistory
     private static readonly List<ClipItem> Items = [];
     private static HwndSource? _window;
     private static int _paused;
+    // The clipboard's number after DropWheel put a clip back on it: that change isn't something new the user copied.
+    private static uint _ownChange;
+    // Copies longer than this aren't kept: a shortened text would paste wrong without a word.
+    internal const int LongestText = 1_000_000;
     private static System.Windows.Threading.DispatcherTimer? _settle;
 
     public static event Action? Changed;
@@ -146,12 +190,14 @@ public static class ClipboardHistory
         return IntPtr.Zero;
     }
 
-    private static void Capture()
+    private static async void Capture()
     {
         if (_paused > 0)
             return;
         try
         {
+            if (_ownChange != 0 && ScreenNative.GetClipboardSequenceNumber() == _ownChange)
+                return;
             var data = Clipboard.GetDataObject();
             if (data is null || IsPrivate(data))
                 return;
@@ -159,20 +205,26 @@ public static class ClipboardHistory
             if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
                 item = new ClipItem { Kind = ClipKind.Files, Files = [.. files] };
             else if (data.GetDataPresent(DataFormats.UnicodeText) && data.GetData(DataFormats.UnicodeText) is string text && text.Trim().Length > 0)
-                item = new ClipItem { Kind = ClipKind.Text, Text = text.Length > 200_000 ? text[..200_000] : text };
+                item = text.Length > LongestText ? null : new ClipItem { Kind = ClipKind.Text, Text = text };
             else if (Clipboard.ContainsImage() && Clipboard.GetImage() is { } image)
             {
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(image));
-                using var stream = new MemoryStream();
-                encoder.Save(stream);
-                if (stream.Length < 40_000_000)
-                    item = new ClipItem { Kind = ClipKind.Picture, Png = stream.ToArray(), Width = image.PixelWidth, Height = image.PixelHeight };
+                // Encoded away from the interface: a 4K picture takes a while.
+                image.Freeze();
+                var png = await Task.Run(() =>
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(image));
+                    using var stream = new MemoryStream();
+                    encoder.Save(stream);
+                    return stream.Length < 40_000_000 ? stream.ToArray() : null;
+                });
+                if (png is not null)
+                    item = new ClipItem { Kind = ClipKind.Picture, Png = png, Width = image.PixelWidth, Height = image.PixelHeight };
             }
             if (item is not null)
                 Add(item);
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or System.Runtime.InteropServices.COMException or OutOfMemoryException or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or System.Runtime.InteropServices.COMException or OutOfMemoryException or InvalidOperationException or NotSupportedException or IOException)
         {
             // The app that copied keeps the clipboard busy, or renders it late; this one is let go.
         }
@@ -265,8 +317,8 @@ public static class ClipboardHistory
         Changed?.Invoke();
     }
 
-    /// <summary>Puts a clip back on the clipboard.</summary>
-    public static bool Put(ClipItem item)
+    /// <summary>Puts a clip back on the clipboard: <see cref="ClipPaste.OnClipboard"/>, or why it couldn't be.</summary>
+    public static ClipPaste Put(ClipItem item)
     {
         try
         {
@@ -280,81 +332,143 @@ public static class ClipboardHistory
                     var list = new StringCollection();
                     list.AddRange(item.Files!.Where(f => File.Exists(f) || Directory.Exists(f)).ToArray());
                     if (list.Count == 0)
-                        return false;
+                        return ClipPaste.Gone;
                     data.SetFileDropList(list);
                     break;
                 default:
                     if (item.Picture() is not { } picture)
-                        return false;
+                        return ClipPaste.Gone;
                     data.SetImage(picture);
                     break;
             }
             Clipboard.SetDataObject(data, true);
+            _ownChange = ScreenNative.GetClipboardSequenceNumber();
             item.Copied = DateTime.Now;
-            return true;
+            return ClipPaste.OnClipboard;
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            return false;
+            return ClipPaste.Busy;
         }
     }
 
     /// <summary>Pastes a clip into the app that was in front, and leaves it on the clipboard.</summary>
-    public static async Task<bool> PasteAsync(ClipItem item, IntPtr target)
+    public static async Task<ClipPaste> PasteAsync(ClipItem item, IntPtr target)
     {
-        if (!Put(item))
-            return false;
+        var put = Put(item);
+        if (put != ClipPaste.OnClipboard)
+            return put;
         Changed?.Invoke();
-        return await KeySender.SendAsync(target, [new KeyChord(ModifierKeys.Control, Key.V)]);
+        return await KeySender.SendAsync(target, [new KeyChord(ModifierKeys.Control, Key.V)]) ? ClipPaste.Pasted : ClipPaste.OnClipboard;
     }
+
+    /// <summary>The card for a paste that didn't happen, or null when it did.</summary>
+    public static (string Title, string Subtitle, bool Ok)? Card(ClipPaste result) => result switch
+    {
+        ClipPaste.OnClipboard => (Localization.L.T("On the clipboard"), Localization.L.T("Paste it with Ctrl+V."), true),
+        ClipPaste.Gone => (Localization.L.T("Couldn't paste"), Localization.L.T("What was copied isn't there any more."), false),
+        ClipPaste.Busy => (Localization.L.T("Couldn't paste"), Localization.L.T("The clipboard is busy. Try again."), false),
+        _ => null,
+    };
 
     // ---------- kept on disk ----------
 
-    private static void Load()
+    // The file was read (or there was none): only then may it be written over, or pinned clips would be lost.
+    private static bool _readWell;
+
+    internal static void Load()
     {
+        _readWell = false;
         try
         {
-            if (!File.Exists(FilePath))
-                return;
-            var items = JsonSerializer.Deserialize<List<ClipItem>>(File.ReadAllText(FilePath), SettingsStore.Options) ?? [];
+            var items = Petal.Core.Util.SafeFile.ReadAllText(FilePath) is { } json
+                ? (JsonSerializer.Deserialize<List<ClipItem>>(json, SettingsStore.Options) ?? []).Where(i => i is not null).ToList()
+                : [];
             lock (Items)
             {
                 Items.Clear();
                 // Without "remember", only the pinned ones come back.
                 Items.AddRange(items.Where(i => i.Pinned || SettingsStore.Current.RememberClipboardHistory));
             }
+            _readWell = true;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException ex)
         {
+            // Damaged: kept beside itself before a new one is written.
+            Log.Error(ex, "Reading the clipboard history");
+            _readWell = Petal.Core.Util.SafeFile.PutAside(FilePath) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Held or refused: never written over this time.
             Log.Error(ex, "Reading the clipboard history");
         }
+        if (_readWell)
+            Save();
     }
 
-    /// <summary>The pinned clips always; the rest only when the history is to be remembered.</summary>
-    private static void Save()
+    /// <summary>The pinned clips always; the rest only when the history is to be remembered. Pictures not kept leave the disk.</summary>
+    internal static void Save()
     {
+        if (!_readWell)
+            return;
         try
         {
-            List<ClipItem> keep;
+            List<ClipItem> keep, drop;
             lock (Items)
+            {
                 keep = Items.Where(i => i.Pinned || SettingsStore.Current.RememberClipboardHistory).ToList();
+                drop = Items.Except(keep).Where(i => i.PngFile is not null).ToList();
+            }
+            // A picture no longer kept stays in memory for this session, and its file goes.
+            foreach (var item in drop)
+            {
+                try
+                {
+                    if (item.Png is null && File.Exists(item.PngFile))
+                        item.Png = File.ReadAllBytes(item.PngFile!);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+                item.PngFile = null;
+            }
             if (keep.Count == 0)
             {
                 if (File.Exists(FilePath))
                     File.Delete(FilePath);
-                return;
             }
-            Directory.CreateDirectory(Folder);
-            foreach (var item in keep.Where(i => i.Kind == ClipKind.Picture && i.PngFile is null && i.Png is not null))
+            else
             {
-                item.PngFile = Path.Combine(Folder, item.Id + ".png");
-                File.WriteAllBytes(item.PngFile, item.Png!);
+                Directory.CreateDirectory(Folder);
+                foreach (var item in keep.Where(i => i.Kind == ClipKind.Picture && i.PngFile is null && i.Png is not null))
+                {
+                    item.PngFile = Path.Combine(Folder, item.Id + ".png");
+                    File.WriteAllBytes(item.PngFile, item.Png!);
+                }
+                Petal.Core.Util.SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(keep, SettingsStore.Options));
             }
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(keep, SettingsStore.Options));
+            // Any picture in the folder that no kept clip names (left by an older version too) goes.
+            if (Directory.Exists(Folder))
+            {
+                var named = keep.Where(i => i.PngFile is not null).Select(i => Path.GetFullPath(i.PngFile!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var png in Directory.EnumerateFiles(Folder, "*.png"))
+                    if (!named.Contains(Path.GetFullPath(png)))
+                        try { File.Delete(png); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error(ex, "Saving the clipboard history");
         }
+    }
+
+    /// <summary>For tests: the history as it would be after a start, and its folder.</summary>
+    internal static string FolderForTest => Folder;
+
+    internal static void ForgetAllForTest()
+    {
+        lock (Items)
+            Items.Clear();
     }
 }

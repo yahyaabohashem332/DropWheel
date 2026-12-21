@@ -73,14 +73,25 @@ public static class StickyNotes
         _loaded = true;
         try
         {
-            if (File.Exists(FilePath))
-                Notes.AddRange(JsonSerializer.Deserialize<List<StickyNote>>(File.ReadAllText(FilePath), SettingsStore.Options) ?? []);
+            if (Petal.Core.Util.SafeFile.ReadAllText(FilePath) is { } json)
+                Notes.AddRange((JsonSerializer.Deserialize<List<StickyNote>>(json, SettingsStore.Options) ?? []).Where(n => n is not null));
+            _readWell = true;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException ex)
         {
+            // Damaged: kept beside itself, so the notes in it can still be found, before a new file is written.
+            Log.Error(ex, "Reading the notes");
+            _readWell = Petal.Core.Util.SafeFile.PutAside(FilePath) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Held by another program or refused: the notes are in it, so it is never written over this time.
             Log.Error(ex, "Reading the notes");
         }
     }
+
+    // The file was read (or there was none): only then may it be written, or the notes in it would be lost.
+    private static bool _readWell;
 
     /// <summary>A new note, near the pointer.</summary>
     public static void New()
@@ -171,10 +182,11 @@ public static class StickyNotes
 
     public static void Save()
     {
+        if (!_loaded || !_readWell)
+            return;
         try
         {
-            Directory.CreateDirectory(SettingsStore.Directory);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(Notes, SettingsStore.Options));
+            Petal.Core.Util.SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(Notes, SettingsStore.Options));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -239,6 +251,7 @@ internal sealed class NoteWindow : Window
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
+        SourceInitialized += (_, _) => KeepOnScreen();
         _text = new TextBox
         {
             Text = note.Text,
@@ -364,6 +377,25 @@ internal sealed class NoteWindow : Window
     }
 
     private void ShowPin() => _pin.Opacity = _note.OnTop ? 1 : 0.4;
+
+    /// <summary>
+    /// A note left on a screen that isn't there any more (unplugged, or arranged otherwise) comes onto the nearest
+    /// one, or it couldn't be reached: it has no taskbar button.
+    /// </summary>
+    private void KeepOnScreen()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (!Interop.NativeMethods.GetWindowRect(hwnd, out var r))
+            return;
+        // Its band, by which it is dragged, must be on a screen.
+        int bandBottom = r.Top + Math.Min(r.Height, 30);
+        if (ScreenNative.Monitors().Any(m => r.Left < m.Work.Right - 40 && r.Right > m.Work.Left + 40 && r.Top >= m.Work.Top && bandBottom <= m.Work.Bottom))
+            return;
+        var work = ScreenNative.OfWindow(hwnd).Work;
+        int x = Interop.OnScreen.Inside(r.Left, r.Width, work.Left, work.Right);
+        int y = Interop.OnScreen.Inside(r.Top, r.Height, work.Top, work.Bottom);
+        Interop.OnScreen.Place(hwnd, x, y, r.Width, r.Height);
+    }
 
     private void Remember()
     {

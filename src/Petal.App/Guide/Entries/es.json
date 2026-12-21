@@ -547,7 +547,7 @@
  "tool:NormalizeAudio": {
   "category": "audio",
   "summary": "Iguala el volumen de una grabación y lo deja tan alto como elijas, para que los archivos bajos y altos acaben sonando igual.",
-  "details": "Normalizar volumen mide la sonoridad de una grabación y la lleva a un nivel objetivo en dos pasadas, con el estándar de sonoridad EBU R128. Con un archivo, la ventana muestra la forma de onda, un botón Reproducir y su nivel actual (LUFS, pico y rango). Ajustas Sonoridad objetivo (de -24 a -5 LUFS, -16 por defecto), Rango de sonoridad (de 1 a 20 LU, 11 por defecto) y Límite de pico real (de -9 a 0 dBTP, -1,5 por defecto), que ayuda a evitar la saturación; Restablecer vuelve a los valores predeterminados. El resultado conserva el formato original y se guarda junto a él como «nombre Normalized». Un archivo totalmente en silencio no se puede normalizar.",
+  "details": "Normalizar volumen mide la sonoridad de una grabación y la lleva a un nivel objetivo en dos pasadas, con el estándar de sonoridad EBU R128. Con un archivo, la ventana muestra la forma de onda, un botón Reproducir y su nivel actual (LUFS, pico y rango). Ajustas Sonoridad objetivo (de -24 a -5 LUFS, -16 por defecto), Rango de sonoridad (de 1 a 20 LU, 11 por defecto) y Límite de pico real (de -9 a 0 dBTP, -1,5 por defecto), que ayuda a evitar la saturación; Restablecer vuelve a los valores predeterminados. El resultado conserva el formato original (un WMA pasa a M4A, que DropWheel puede escribir) y se guarda junto a él como «nombre Normalized». Un archivo totalmente en silencio no se puede normalizar.",
   "how": "Arrastra uno o varios archivos de audio, pulsa Ctrl y suéltalos sobre NIVELAR; cambia los controles si quieres y elige Normalizar audio.",
   "worksOn": "Archivos de audio (MP3, M4A, WAV, FLAC, OGG, OPUS, AIFF, WMA); uno o muchos a la vez.",
   "examples": [
@@ -671,7 +671,7 @@
  "tool:RemoveAudio": {
   "category": "video",
   "summary": "Quita todo el sonido de un video y deja la imagen exactamente como estaba.",
-  "details": "Quitar audio crea una copia muda de un video. No hay ventana: empieza en cuanto sueltas. La imagen se copia intacta, sin recodificar, así que es rápido y no pierde calidad, y se dejan fuera todas las pistas de audio. La copia se guarda junto al original como «nombre Muted», en el mismo formato. Puedes soltar muchos videos a la vez.",
+  "details": "Quitar audio crea una copia muda de un video. No hay ventana: empieza en cuanto sueltas. La imagen se copia intacta, sin recodificar, así que es rápido y no pierde calidad, y se dejan fuera todas las pistas de audio. La copia se guarda junto al original como «nombre Muted», en el mismo formato (un WMV pasa a MP4, que DropWheel puede escribir). Puedes soltar muchos videos a la vez.",
   "how": "Arrastra uno o varios videos, pulsa Ctrl y suéltalos sobre SILENCIAR; las copias mudas aparecen junto a los originales.",
   "worksOn": "Videos (MP4, MOV, MKV, WEBM, AVI, WMV); uno o muchos a la vez. No GIF.",
   "examples": [

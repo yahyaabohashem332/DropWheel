@@ -54,11 +54,31 @@ public sealed class UnitTests
     }
 
     [Theory]
+    [InlineData("fa-IR")]
+    [InlineData("ar-SA")]
+    [InlineData("th-TH")]
+    public void Pdf_dates_are_written_in_the_gregorian_calendar_whatever_the_region(string region)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(region);
+            Assert.Equal("(D:20261221093000+03'00')", PdfSharpIO.EncodeDate(new DateTimeOffset(2026, 12, 21, 9, 30, 0, TimeSpan.FromHours(3))));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
     [InlineData("1,250", 1250.0, "#,##0")]
     [InlineData("12.5%", 0.125, "0.0%")]
     [InlineData("(42)", -42.0, null)]
     [InlineData("$3.10", 3.1, "\"$\"#,##0.00")]
     [InlineData("3.14", 3.14, "0.00")]
+    [InlineData("12 500", 12500.0, null)]
+    [InlineData("$ 1 250.50", 1250.5, "\"$\"#,##0.00")]
     public void Pdf_table_numbers_are_parsed(string text, double value, string? format)
     {
         var parsed = PdfToXlsx.ParseNumber(text);
@@ -72,6 +92,10 @@ public sealed class UnitTests
     [InlineData("Rose")]
     [InlineData("1,23")]
     [InlineData("12-05")]
+    [InlineData("2023 2024")]
+    [InlineData("555 1234")]
+    [InlineData("12345678901234567890")]
+    [InlineData("4111111111111111")]
     public void Pdf_table_text_stays_text(string text) => Assert.Null(PdfToXlsx.ParseNumber(text));
 
     [Theory]

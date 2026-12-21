@@ -532,7 +532,7 @@
  "tool:NormalizeAudio": {
   "category": "audio",
   "summary": "Makes a recording's volume even and as loud as you choose, so quiet and loud files end up matching.",
-  "details": "Normalize Volume measures how loud a recording is and brings it to a target level in two passes, using the EBU R128 loudness standard. For one file the window shows the waveform, a Play button and the level it has now (LUFS, peak and range). You set Target loudness (-24 to -5 LUFS, default -16), Loudness range (1 to 20 LU, default 11) and True peak limit (-9 to 0 dBTP, default -1.5), which helps prevent clipping; Reset puts the defaults back. The result keeps the original format and is saved beside it as 'name Normalized'. A completely silent file can't be normalized.",
+  "details": "Normalize Volume measures how loud a recording is and brings it to a target level in two passes, using the EBU R128 loudness standard. For one file the window shows the waveform, a Play button and the level it has now (LUFS, peak and range). You set Target loudness (-24 to -5 LUFS, default -16), Loudness range (1 to 20 LU, default 11) and True peak limit (-9 to 0 dBTP, default -1.5), which helps prevent clipping; Reset puts the defaults back. The result keeps the original format (a WMA becomes an M4A, which DropWheel can write) and is saved beside it as 'name Normalized'. A completely silent file can't be normalized.",
   "how": "Drag one or more audio files, tap Ctrl and drop on NORMALIZE; change the sliders if you want and choose Normalize Audio.",
   "examples": [
    "Six podcast episodes recorded at different levels: drop them all and each is saved as 'episode Normalized.mp3' at the same loudness.",
@@ -651,7 +651,7 @@
  "tool:RemoveAudio": {
   "category": "video",
   "summary": "Removes all sound from a video and keeps the picture exactly as it was.",
-  "details": "Remove Audio makes a silent copy of a video. There is no window: it starts as soon as you drop. The picture is copied untouched, not re-encoded, so it is quick and loses no quality, and every audio track is left out. The copy is saved beside the original as 'name Muted', in the same format. You can drop many videos at once.",
+  "details": "Remove Audio makes a silent copy of a video. There is no window: it starts as soon as you drop. The picture is copied untouched, not re-encoded, so it is quick and loses no quality, and every audio track is left out. The copy is saved beside the original as 'name Muted', in the same format (a WMV becomes an MP4, which DropWheel can write). You can drop many videos at once.",
   "how": "Drag one or more videos, tap Ctrl and drop on MUTE; the silent copies appear next to the originals.",
   "examples": [
    "A phone video full of wind noise that you want to put music under later.",

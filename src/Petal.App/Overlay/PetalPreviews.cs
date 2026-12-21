@@ -31,6 +31,9 @@ public sealed class PetalPreviews(JobRunner jobs)
     private readonly Dictionary<string, PetalPreview?> _made = [];
     private readonly Queue<string> _order = new();
     private readonly object _gate = new();
+    // One at a time: a picture's decode doesn't stop when the pointer moves on, so resting on petal after
+    // petal would otherwise pile up full decodes of a large picture side by side.
+    private readonly SemaphoreSlim _one = new(1, 1);
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "Petal Previews");
 
@@ -45,6 +48,8 @@ public sealed class PetalPreviews(JobRunner jobs)
             if (_made.TryGetValue(key, out var known))
                 return known;
         }
+        // Those still waiting leave as soon as the pointer moves on.
+        await _one.WaitAsync(cancellationToken);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(Longest);
         PetalPreview? preview;
@@ -68,6 +73,10 @@ public sealed class PetalPreviews(JobRunner jobs)
         {
             Log.Info($"preview: {item.Name} gave nothing ({ex.GetType().Name}: {ex.Message})");
             preview = null;
+        }
+        finally
+        {
+            _one.Release();
         }
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)

@@ -543,7 +543,7 @@
  "tool:NormalizeAudio": {
   "category": "audio",
   "summary": "Membuat volume rekaman merata dan sekeras yang Anda pilih, sehingga file yang pelan dan yang keras menjadi setara.",
-  "details": "Normalkan Volume mengukur seberapa keras sebuah rekaman dan membawanya ke tingkat target dalam dua tahap, menggunakan standar kenyaringan EBU R128. Untuk satu file, jendela menampilkan bentuk gelombang, tombol Putar, dan tingkatnya saat ini (LUFS, puncak, dan rentang). Anda mengatur Target kenyaringan (-24 sampai -5 LUFS, bawaan -16), Rentang kenyaringan (1 sampai 20 LU, bawaan 11), dan Batas puncak sebenarnya (-9 sampai 0 dBTP, bawaan -1,5), yang membantu mencegah clipping; Atur Ulang mengembalikan nilai bawaan. Hasilnya mempertahankan format asli dan disimpan di sampingnya sebagai 'nama Normalized'. File yang sepenuhnya hening tidak bisa dinormalkan.",
+  "details": "Normalkan Volume mengukur seberapa keras sebuah rekaman dan membawanya ke tingkat target dalam dua tahap, menggunakan standar kenyaringan EBU R128. Untuk satu file, jendela menampilkan bentuk gelombang, tombol Putar, dan tingkatnya saat ini (LUFS, puncak, dan rentang). Anda mengatur Target kenyaringan (-24 sampai -5 LUFS, bawaan -16), Rentang kenyaringan (1 sampai 20 LU, bawaan 11), dan Batas puncak sebenarnya (-9 sampai 0 dBTP, bawaan -1,5), yang membantu mencegah clipping; Atur Ulang mengembalikan nilai bawaan. Hasilnya mempertahankan format asli (WMA menjadi M4A, yang dapat ditulis DropWheel) dan disimpan di sampingnya sebagai 'nama Normalized'. File yang sepenuhnya hening tidak bisa dinormalkan.",
   "how": "Seret satu file audio atau lebih, ketuk Ctrl, lalu lepaskan di NORMALKAN; ubah penggesernya jika mau, lalu pilih Normalkan Audio.",
   "worksOn": "File audio (MP3, M4A, WAV, FLAC, OGG, OPUS, AIFF, WMA); satu atau banyak sekaligus.",
   "examples": [
@@ -669,7 +669,7 @@
  "tool:RemoveAudio": {
   "category": "video",
   "summary": "Menghapus semua suara dari video dan mempertahankan gambarnya persis seperti semula.",
-  "details": "Hapus Audio membuat salinan video tanpa suara. Tidak ada jendela: alat ini mulai begitu Anda melepaskan. Gambar disalin tanpa disentuh, tidak dienkode ulang, sehingga cepat dan tidak kehilangan kualitas, dan setiap trek audio ditinggalkan. Salinannya disimpan di samping file asli sebagai 'nama Muted', dalam format yang sama. Anda bisa melepaskan banyak video sekaligus.",
+  "details": "Hapus Audio membuat salinan video tanpa suara. Tidak ada jendela: alat ini mulai begitu Anda melepaskan. Gambar disalin tanpa disentuh, tidak dienkode ulang, sehingga cepat dan tidak kehilangan kualitas, dan setiap trek audio ditinggalkan. Salinannya disimpan di samping file asli sebagai 'nama Muted', dalam format yang sama (WMV menjadi MP4, yang dapat ditulis DropWheel). Anda bisa melepaskan banyak video sekaligus.",
   "how": "Seret satu video atau lebih, ketuk Ctrl, lalu lepaskan di BISUKAN; salinan tanpa suara muncul di samping file aslinya.",
   "worksOn": "Video (MP4, MOV, MKV, WEBM, AVI, WMV); satu atau banyak sekaligus. Bukan GIF.",
   "examples": [

@@ -80,11 +80,31 @@ internal sealed class TimerWindow : Window
         Setup();
         Loaded += (_, _) =>
         {
+            // In pixels: Left and Top would use the scale of the monitor the window was made on.
             var monitor = ScreenNative.UnderPointer();
-            var s = monitor.Scale;
-            Left = monitor.Work.Right / s - ActualWidth - 8;
-            Top = monitor.Work.Bottom / s - ActualHeight - 8;
+            int gap = (int)Math.Round(8 * monitor.Scale);
+            ScreenUi.PlaceInPixels(this, (w, h) => (monitor.Work.Right - w - gap, monitor.Work.Bottom - h - gap));
         };
+        SizeChanged += (_, e) => KeepCorner(e);
+    }
+
+    /// <summary>
+    /// When it grows ("Bigger or smaller", another view) or shrinks, its right and bottom edges stay where they were, and
+    /// it stays inside the screen, so the digits and the buttons never go past the edge.
+    /// </summary>
+    private void KeepCorner(SizeChangedEventArgs e)
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (!IsLoaded || e.PreviousSize.Width <= 0 || handle == IntPtr.Zero || !Interop.NativeMethods.GetWindowRect(handle, out var r))
+            return;
+        double s = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int width = (int)Math.Ceiling(e.NewSize.Width * s), height = (int)Math.Ceiling(e.NewSize.Height * s);
+        int right = r.Left + (int)Math.Round(e.PreviousSize.Width * s), bottom = r.Top + (int)Math.Round(e.PreviousSize.Height * s);
+        var (_, work, _) = Interop.NativeMethods.MonitorAt(new Interop.NativeMethods.POINT(right - 1, bottom - 1));
+        int x = Interop.OnScreen.Inside(right - width, width, work.Left, work.Right);
+        int y = Interop.OnScreen.Inside(bottom - height, height, work.Top, work.Bottom);
+        if (x != r.Left || y != r.Top)
+            Interop.NativeMethods.SetWindowPos(handle, Interop.NativeMethods.HWND_TOPMOST, x, y, 0, 0, Interop.NativeMethods.SWP_NOSIZE | Interop.NativeMethods.SWP_NOACTIVATE);
     }
 
     private TimeSpan Current => _stopwatch ? _clock.Elapsed : _length + _added - _clock.Elapsed;
@@ -107,8 +127,7 @@ internal sealed class TimerWindow : Window
         var presets = new UniformGrid { Columns = 3 };
         foreach (var minutes in new[] { 1, 3, 5, 10, 15, 25 })
         {
-            var button = Chip(L.F("{0} min", minutes));
-            button.MouseLeftButtonUp += (_, e) => { e.Handled = true; Start(TimeSpan.FromMinutes(minutes)); };
+            var button = Chip(L.F("{0} min", minutes), () => Start(TimeSpan.FromMinutes(minutes)));
             presets.Children.Add(button);
         }
         stack.Children.Add(presets);
@@ -134,18 +153,18 @@ internal sealed class TimerWindow : Window
         };
         custom.PreviewTextInput += (_, _) => custom.Foreground = Brushes.White;
         stack.Children.Add(new Grid { Children = { custom, placeholder } });
-        var watch = Chip(L.T("Stopwatch"));
+        var watch = Chip(L.T("Stopwatch"), StartStopwatch);
         watch.Margin = new Thickness(3, 8, 3, 0);
-        watch.MouseLeftButtonUp += (_, e) => { e.Handled = true; StartStopwatch(); };
         stack.Children.Add(watch);
         _view.Content = stack;
         Dispatcher.BeginInvoke(() => custom.Focus(), DispatcherPriority.Input);
     }
 
-    private static Border Chip(string text)
+    private static Border Chip(string text, Action choose)
     {
-        var chip = new Border
+        var chip = new PressBorder
         {
+            Pressed = choose,
             CornerRadius = new CornerRadius(10),
             Margin = new Thickness(3),
             Padding = new Thickness(6, 7, 6, 8),
@@ -155,6 +174,12 @@ internal sealed class TimerWindow : Window
         };
         chip.MouseEnter += (_, _) => chip.Background = new SolidColorBrush(Color.FromArgb(0x48, 0xFF, 0xFF, 0xFF));
         chip.MouseLeave += (_, _) => chip.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        chip.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            choose();
+        };
+        System.Windows.Automation.AutomationProperties.SetName(chip, text);
         return chip;
     }
 

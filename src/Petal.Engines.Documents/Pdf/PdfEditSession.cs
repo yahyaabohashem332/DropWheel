@@ -47,9 +47,15 @@ public sealed class PdfEditSession : IDisposable
     public static PdfEditSession Open(string path, string? password = null)
     {
         var bytes = File.ReadAllBytes(path);
-        var (working, isProtected, rights, limits) = Plain(bytes, password, System.IO.Path.GetFileName(path));
-        return new PdfEditSession(path, working, password, isProtected, rights, limits);
+        var (working, isProtected, rights, limits, byOwner) = Plain(bytes, password, System.IO.Path.GetFileName(path));
+        return new PdfEditSession(path, working, password, isProtected, rights, limits) { OpenedByOwnerPassword = byOwner };
     }
+
+    /// <summary>
+    /// The password typed is the one its author keeps to change it, not the one readers open it with. The saved copy can only
+    /// be protected with the password typed, so it no longer opens with the readers' one: the window should say so.
+    /// </summary>
+    public bool OpenedByOwnerPassword { get; private init; }
 
     public string Path { get; }
 
@@ -189,15 +195,16 @@ public sealed class PdfEditSession : IDisposable
     /// may be changed at will. PDFsharp otherwise won't let a document go past reading, though it has decrypted it by then and
     /// the file itself says what is allowed: that is honoured here, so a locked form that may be filled can be filled and no more.
     /// </summary>
-    private static (byte[] Working, bool IsProtected, PdfEditRights Rights, PdfReadLimits Limits) Plain(byte[] bytes, string? password, string name)
+    private static (byte[] Working, bool IsProtected, PdfEditRights Rights, PdfReadLimits Limits, bool ByOwner) Plain(byte[] bytes, string? password, string name)
     {
         try
         {
             using var document = PdfSharpIO.Open(bytes, PdfDocumentOpenMode.Modify, password, name);
             if (!IsEncrypted(bytes, password))
-                return (bytes, false, PdfEditRights.Full, PdfReadLimits.None);
+                return (bytes, false, PdfEditRights.Full, PdfReadLimits.None, false);
+            bool byOwner = ByOwner(document, password);
             document.SecurityHandler.SetEncryptionToNoneAndResetPasswords();
-            return (PdfSharpIO.SaveToBytes(document), true, PdfEditRights.Full, PdfReadLimits.None);
+            return (PdfSharpIO.SaveToBytes(document), true, PdfEditRights.Full, PdfReadLimits.None, byOwner);
         }
         catch (PdfOpenException ex) when (ex.LockedForChanges)
         {
@@ -214,9 +221,28 @@ public sealed class PdfEditSession : IDisposable
             openMode.SetValue(document, PdfDocumentOpenMode.Modify);
             document.SecurityHandler.SetEncryptionToNoneAndResetPasswords();
             _ = document.Pages;
-            return (PdfSharpIO.SaveToBytes(document), true, rights, limits);
+            return (PdfSharpIO.SaveToBytes(document), true, rights, limits, false);
         }
     }
+
+    /// <summary>Whether the password typed is the owner's and not the readers'. PDFsharp knows but keeps it to itself; unknown is taken as no.</summary>
+    private static bool ByOwner(PdfDocument document, string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+            return false;
+        var owner = typeof(PdfSharp.Pdf.Security.PdfSecuritySettings).GetProperty("HasOwnerPermissions", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        try
+        {
+            return owner?.GetGetMethod(nonPublic: true)?.Invoke(document.SecuritySettings, null) is true;
+        }
+        catch (TargetInvocationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The whole document as it is, without its protection.</summary>
+    internal static byte[] Unprotected(byte[] bytes, string password, string name) => Plain(bytes, password, name).Working;
 
     private static bool IsEncrypted(byte[] bytes, string? password)
     {

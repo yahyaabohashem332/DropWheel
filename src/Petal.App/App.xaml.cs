@@ -29,6 +29,9 @@ public partial class App : Application
     /// <summary>The system-wide shortcut; null in design-snapshot runs.</summary>
     public GlobalHotkey? Hotkey => _hotkey;
 
+    /// <summary>The wheels' own shortcuts; null in design-snapshot runs.</summary>
+    internal Shell.WheelHotkeys? WheelKeys => _wheelKeys;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Before anything else: numbers are written 3.4, never "3,4", whatever the PC's region.
@@ -139,9 +142,28 @@ public partial class App : Application
         if (!first)
         {
             // Already running: hand our request to that instance, then leave.
-            CommandChannel.Send(command ?? new PetalCommand("settings", [], 0, 0));
-            Shutdown();
-            return;
+            if (CommandChannel.Send(command ?? new PetalCommand("settings", [], 0, 0)))
+            {
+                Shutdown();
+                return;
+            }
+            // Nobody answered: the running copy is closing. Once it has, this one starts in its place.
+            try
+            {
+                first = _instanceMutex.WaitOne(TimeSpan.FromSeconds(10));
+            }
+            catch (AbandonedMutexException)
+            {
+                first = true;
+            }
+            if (!first)
+            {
+                var options = L.IsRightToLeft ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None;
+                MessageBox.Show(L.T("DropWheel is busy and didn't answer. Try again in a moment."), "DropWheel",
+                    MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK, options);
+                Shutdown();
+                return;
+            }
         }
         _commands.Received += c => Dispatcher.BeginInvoke(() => Handle(c));
         _commands.Listen();
@@ -164,7 +186,10 @@ public partial class App : Application
         ConverterRegistry converters;
         try
         {
+            bool firstRun = !File.Exists(SettingsStore.FilePath);
             settings = SettingsStore.Load();
+            if (firstRun)
+                TakeSetupChoices(settings);
             // Ready-made wheels the settings don't have yet (all of them on first run).
             if (Wheels.WheelTemplates.Upgrade(settings))
                 SettingsStore.Save();
@@ -208,6 +233,11 @@ public partial class App : Application
         Shell.UpdateService.Found += _ => Dispatcher.BeginInvoke(() =>
         {
             _tray?.SetBadge(true, Theme.Current.Accent);
+            BuildTrayMenu();
+        });
+        Shell.UpdateService.Withdrawn += () => Dispatcher.BeginInvoke(() =>
+        {
+            _tray?.SetBadge(false, Theme.Current.Accent);
             BuildTrayMenu();
         });
         StartupParts.Run("Settings", () => SettingsStore.Watch(Dispatcher));
@@ -260,7 +290,7 @@ public partial class App : Application
         StartupParts.Run("Receiving files from other PCs", () => _ = Actions.PcDrop.ApplyAsync(settings.ReceiveFromPcs));
         if (command is not null)
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Handle(command));
-        else if (!settings.OnboardingDone && !e.Args.Contains("--background"))
+        else if (!settings.OnboardingDone && !e.Args.Contains("--background") && !StartedAtSignIn())
             StartupParts.Run("Welcome to DropWheel", Onboarding.WelcomeWindow.ShowSingle);
         else if (e.Args.Contains("--installed"))
             // Started by the setup after an update: the main window, and a word on where Petal lives.
@@ -271,19 +301,66 @@ public partial class App : Application
                     L.F("DropWheel {0} is installed", UpdateService.Current.ToString(3)),
                     L.T("It waits in the notification area, by the clock."), null);
             });
+        else if (args.Length == 0 && !StartedAtSignIn())
+            // Opened from the Start menu or a shortcut: the main window, or nothing would show but an icon
+            // Windows often hides.
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShowSettings);
         StartupParts.Run("Updates", () => _ = UpdateService.CheckInBackgroundAsync());
         if (Shell.Packaged.IsPackaged)
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
-            {
-                // The Store's trial: once it is over, Petal asks to be bought before it does anything.
-                if (await Shell.Packaged.CheckAsync() is { Active: false })
-                    Shell.TrialEndedWindow.ShowSingle();
-            });
+            // The Store's trial: once it is over, even while DropWheel runs, it asks to be bought before it does anything.
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Shell.TrialEndedWindow.Watch(Dispatcher));
+        // DropWheel can run for weeks on a PC that only sleeps: updates (at most once a day) are looked at again every
+        // few hours, not only at start. The trial is watched by the window above.
+        _again = new DispatcherTimer(TimeSpan.FromHours(6), DispatcherPriority.Background, (_, _) => _ = UpdateService.CheckInBackgroundAsync(), Dispatcher);
         Log.Info($"DropWheel started, {converters.Converters.Count} converters");
         // Last of all, once the notes have had their turn: a word about any part that didn't start.
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TellWhatDidNotStart);
     }
 
+    /// <summary>
+    /// Started by Windows at sign-in. The setup's own entry says "--background"; the Store's startup task passes
+    /// nothing, so the package is asked how it was started.
+    /// </summary>
+    private static bool StartedAtSignIn()
+    {
+        if (!Shell.Packaged.IsPackaged)
+            return false;
+        try
+        {
+            return global::Windows.ApplicationModel.AppInstance.GetActivatedEventArgs()?.Kind == global::Windows.ApplicationModel.Activation.ActivationKind.StartupTask;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Not known: as before, quietly.
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// What the setup was told about starting with Windows and the right-click menu, for the first start: the
+    /// settings' own defaults would turn both on again.
+    /// </summary>
+    private static void TakeSetupChoices(AppSettings settings)
+    {
+        if (Shell.Packaged.IsPackaged)
+            return;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Petal\Setup");
+            if (key?.GetValue("Startup") is int startup)
+                settings.LaunchAtStartup = startup != 0;
+            if (key?.GetValue("ContextMenu") is int menu)
+                settings.ExplorerContextMenu = menu != 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Error(ex, "Reading the setup's choices");
+        }
+    }
+
+    private DispatcherTimer? _again;
+
+    /// <summary>The Store's trial: once it is over, DropWheel asks to be bought before it does anything.</summary>
     private readonly CommandChannel _commands = new();
 
     /// <summary>
@@ -337,16 +414,24 @@ public partial class App : Application
         Words.Dictation.RegisterShortcut();
         Commands.CommandPalette.RegisterShortcut();
         Words.VoiceCommand.RegisterShortcut();
+        Screen.CircleWindow.RegisterShortcut();
+        if (s.SearchEnabled && _controller is not null)
+            Search.SearchService.Start(_controller.Jobs.Converters);
+        else if (!s.SearchEnabled)
+            Search.SearchService.Stop();
+        var thumbnails = s.ExplorerThumbnails;
+        _ = Task.Run(() => Shell.ExplorerThumbnails.Apply(thumbnails));
         _ = Actions.PcDrop.ApplyAsync(s.ReceiveFromPcs);
         ApplyLocalApi(s.LocalApi);
         Jobs.History.Reload();
         BuildTrayMenu();
     }
 
+
     private Shell.LocalApi? _api;
 
     /// <summary>Starts or stops answering other programs, as the setting says.</summary>
-    private void ApplyLocalApi(bool on)
+    internal void ApplyLocalApi(bool on)
     {
         if (on && _api is null && _controller is not null)
         {
@@ -365,6 +450,8 @@ public partial class App : Application
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Petal.ico");
         _tray = new TrayIcon(icon, L.T("DropWheel — drag a file and tap Shift"));
         _tray.Clicked += ShowSettings;
+        // Recordings, captions and floating windows come and go: the menu is made again each time it opens.
+        _tray.Opening += BuildTrayMenu;
         BuildTrayMenu();
     }
 
@@ -378,6 +465,13 @@ public partial class App : Application
         var pause = new MenuItem { Header = L.T("Pause DropWheel"), IsCheckable = true, IsChecked = SettingsStore.Current.Paused };
         pause.Click += (_, _) =>
         {
+            // Once the Store's trial is over, DropWheel stays paused until it is bought.
+            if (!pause.IsChecked && Shell.Packaged.Current is { Active: false })
+            {
+                pause.IsChecked = true;
+                Shell.TrialEndedWindow.ShowSingle();
+                return;
+            }
             SettingsStore.Current.Paused = pause.IsChecked;
             SettingsStore.Save();
             _tray?.SetTooltip(L.T(pause.IsChecked ? "DropWheel — paused" : "DropWheel — drag a file and tap Shift"));

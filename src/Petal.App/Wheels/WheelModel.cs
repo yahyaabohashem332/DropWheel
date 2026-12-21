@@ -83,6 +83,12 @@ public sealed class WheelEntry
     /// <summary>For <see cref="EntryKind.Group"/>: up to eight petals.</summary>
     public List<WheelEntry>? Children { get; set; }
 
+    /// <summary>
+    /// Came in with a shared wheel or imported settings rather than being made here: a program, an address or
+    /// keys it holds are shown once before they first run (<see cref="EntryTrust"/>).
+    /// </summary>
+    public bool FromElsewhere { get; set; }
+
     public static string NewId() => Guid.NewGuid().ToString("N")[..10];
 
     /// <summary>A copy with new ids throughout, for templates and duplicates.</summary>
@@ -90,7 +96,7 @@ public sealed class WheelEntry
     {
         var copy = (WheelEntry)MemberwiseClone();
         copy.Id = NewId();
-        copy.Children = Children?.Select(c => c.Clone()).ToList();
+        copy.Children = Children?.Where(c => c is not null).Select(c => c.Clone()).ToList();
         return copy;
     }
 }

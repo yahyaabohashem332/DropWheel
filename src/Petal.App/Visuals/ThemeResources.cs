@@ -13,6 +13,12 @@ public static class ThemeResources
     {
         Apply(app, Theme.Current);
         Theme.Changed += () => app.Dispatcher.BeginInvoke(() => Apply(app, Theme.Current));
+        // A contrast theme turned on or off in Windows' settings while DropWheel runs.
+        SystemParameters.StaticPropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast))
+                app.Dispatcher.BeginInvoke(() => Apply(app, Theme.Current));
+        };
     }
 
     private static void Apply(Application app, Palette p)
@@ -46,9 +52,50 @@ public static class ThemeResources
         Set("Petal.Popup", p.IsDark ? Color.FromRgb(0x2C, 0x2C, 0x32) : Colors.White);
         Set("Petal.Hover", p.IsDark ? Color.FromArgb(0x16, 255, 255, 255) : Color.FromArgb(0x0C, 0, 0, 0));
         Set("Petal.Selection", Color.FromArgb(0x38, p.Accent.R, p.Accent.G, p.Accent.B));
+        Set("Petal.SelectionText", p.Text);
         SetColor("Petal.AccentColor", p.Accent);
         SetColor("Petal.ShadowColor", p.IsDark ? Colors.Black : Color.FromRgb(0x20, 0x20, 0x40));
         r["Petal.ShadowOpacity"] = p.IsDark ? 0.5 : 0.16;
+        if (SystemParameters.HighContrast)
+            Contrast(r);
+    }
+
+    /// <summary>
+    /// With a Windows contrast theme on, the windows take the colours the person chose there, which they need to read
+    /// at all; DropWheel's own soft greys and see-through tints would be lost against them.
+    /// </summary>
+    internal static void Contrast(ResourceDictionary r)
+    {
+        void Set(string key, Color c) => r[key] = Palette.Brush(c);
+        Set("Petal.Text", SystemColors.WindowTextColor);
+        Set("Petal.TextSecondary", SystemColors.WindowTextColor);
+        Set("Petal.TextDisabled", SystemColors.GrayTextColor);
+        Set("Petal.Accent", SystemColors.HighlightColor);
+        Set("Petal.AccentHover", SystemColors.HighlightColor);
+        Set("Petal.AccentPressed", SystemColors.HighlightColor);
+        Set("Petal.AccentSoft", SystemColors.WindowColor);
+        Set("Petal.OnAccent", SystemColors.HighlightTextColor);
+        Set("Petal.Window", SystemColors.WindowColor);
+        Set("Petal.Surface", SystemColors.WindowColor);
+        Set("Petal.SurfaceStrong", SystemColors.WindowColor);
+        Set("Petal.Divider", SystemColors.WindowTextColor);
+        Set("Petal.Control", SystemColors.ControlColor);
+        // Text stays the window's text colour everywhere, so nothing it lies on may be the highlight colour, which
+        // goes with another text colour; a hover or a selection shows by its border instead.
+        Set("Petal.ControlHover", SystemColors.ControlColor);
+        Set("Petal.ControlPressed", SystemColors.ControlColor);
+        Set("Petal.ControlBorder", SystemColors.WindowTextColor);
+        Set("Petal.Track", SystemColors.GrayTextColor);
+        Set("Petal.Thumb", SystemColors.HighlightColor);
+        Set("Petal.Preview", SystemColors.WindowColor);
+        Set("Petal.Field", SystemColors.WindowColor);
+        Set("Petal.Popup", SystemColors.WindowColor);
+        Set("Petal.Hover", SystemColors.WindowColor);
+        // A chosen item is the one place the highlight colour shows, with the text colour that goes with it.
+        Set("Petal.Selection", SystemColors.HighlightColor);
+        Set("Petal.SelectionText", SystemColors.HighlightTextColor);
+        r["Petal.AccentColor"] = SystemColors.HighlightColor;
+        r["Petal.ShadowOpacity"] = 0.0;
     }
 
     private static Color Mix(Color a, Color b, double t) => Color.FromRgb(

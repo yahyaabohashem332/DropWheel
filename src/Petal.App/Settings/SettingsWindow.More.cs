@@ -158,8 +158,17 @@ public sealed partial class SettingsWindow
                 file.Click += (_, _) =>
                 {
                     var dialog = new SaveFileDialog { FileName = L.T(wheel.Name), DefaultExt = WheelSharing.Extension, Filter = L.T("DropWheel wheel") + $"|*{WheelSharing.Extension}" };
-                    if (dialog.ShowDialog(this) == true)
+                    if (dialog.ShowDialog(this) != true)
+                        return;
+                    try
+                    {
                         File.WriteAllText(dialog.FileName, WheelSharing.ToJson(wheel));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Log.Error(ex, "Sharing a wheel");
+                        Util.Ask.Show(this, L.T("The file couldn't be saved there."), L.T("Share this wheel"), MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
+                    }
                 };
                 var code = new MenuItem { Header = L.T("Copy as Text") };
                 code.Click += (_, _) =>
@@ -488,9 +497,26 @@ public sealed partial class SettingsWindow
                         L.P(summary.Automations, "{0} automation", "{0} automations"),
                         L.P(summary.Petals, "{0} petal of your own", "{0} petals of your own"),
                     });
+                int shown = settings.Wheels.SelectMany(w => Wheels.EntryTrust.All(w.Items ?? [])).Count(Wheels.EntryTrust.Risky);
+                if (shown > 0)
+                    question += "\n\n" + L.P(shown, "{0} petal on its wheels runs a program, a script, keys or an address; DropWheel shows it before its first run.",
+                        "{0} petals on its wheels run programs, scripts, keys or addresses; DropWheel shows each before its first run.");
                 if (MessageBox.Show(this, question, L.T("Import Settings"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
                     return;
-                SettingsTransfer.Apply(settings, petals);
+                string kept;
+                try
+                {
+                    kept = SettingsTransfer.Apply(settings, petals);
+                }
+                catch (IOException ex)
+                {
+                    Log.Error(ex, "Keeping the settings before an import");
+                    status.Text = L.T("Your settings couldn't be kept aside first, so nothing was imported.");
+                    status.SetResourceReference(TextBlock.ForegroundProperty, "Petal.Danger");
+                    return;
+                }
+                status.Text = L.F("Imported. Your settings from before are kept in the Backups folder as {0}.", Path.GetFileName(kept));
+                status.ClearValue(TextBlock.ForegroundProperty);
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {

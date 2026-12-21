@@ -27,7 +27,7 @@ public sealed class WelcomeWindow : ToolWindow
     {
         if (_open is { IsLoaded: true })
         {
-            _open.Activate();
+            Settings.SettingsWindow.Bring(_open);
             return;
         }
         _open = new WelcomeWindow();

@@ -189,7 +189,11 @@ public sealed class RecipeWindow : ToolWindow
                     var favourite = new Favourite { Format = target.Id };
                     if (favourite.SizeApplies)
                     {
-                        var sizes = Choice(FavouriteText.SizesFor(target).Select(s => (s.Value, s.Label)), step.LongestSide);
+                        // The size shown is the size used: one the new format doesn't offer becomes the nearest it does.
+                        var offered = FavouriteText.SizesFor(target);
+                        if (!offered.Any(s => s.Value == step.LongestSide))
+                            step.LongestSide = offered.OrderBy(s => Math.Abs(s.Value - step.LongestSide)).First().Value;
+                        var sizes = Choice(offered.Select(s => (s.Value, s.Label)), step.LongestSide);
                         sizes.SelectionChanged += (_, _) => { step.LongestSide = ValueOf<int>(sizes); Changed(); };
                         size.Content = Row("Longest side", sizes, 110, 8);
                     }

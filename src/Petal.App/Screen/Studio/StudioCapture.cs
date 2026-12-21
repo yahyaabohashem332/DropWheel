@@ -21,7 +21,7 @@ internal sealed class StudioCapture
     private readonly RECT _area;
     private readonly Stopwatch _clock;
     private readonly string _folder;
-    private readonly ConcurrentQueue<(double Time, int Key)> _keys = new();
+    private readonly ConcurrentQueue<(double Time, int Key, int Held)> _keys = new();
     private readonly HashSet<int> _held = [];
     private readonly Dictionary<IntPtr, int> _shapeOf = [];
     private Thread? _thread;
@@ -47,8 +47,9 @@ internal sealed class StudioCapture
     {
         if (GlobalInputHook.Current is { } hook)
         {
-            // The hook's own thread must be let go at once: the key is only noted here.
-            _onKey = (vk, down) => _keys.Enqueue((_clock.Elapsed.TotalSeconds, down ? vk : -vk));
+            // The hook's own thread must be let go at once: the key is only noted here, with which modifiers
+            // Windows says are down at that moment.
+            _onKey = (vk, down) => Noted(_clock.Elapsed.TotalSeconds, down ? vk : -vk, down ? HeldNow(vk, KeyText.Down) : 0);
             hook.KeyChanged += _onKey;
         }
         _thread = new Thread(Run) { IsBackground = true, Name = "Petal studio pointer", Priority = ThreadPriority.AboveNormal };
@@ -144,6 +145,24 @@ internal sealed class StudioCapture
 
     private static bool IsModifier(int vk) => vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5 or 0x5B or 0x5C;
 
+    private const int CtrlHeld = 1, AltHeld = 2, ShiftHeld = 4, WinHeld = 8, KeyHeld = 16;
+
+    /// <summary>A key going down (vk) or up (-vk), with <see cref="HeldNow"/> for a key going down.</summary>
+    internal void Noted(double time, int key, int held) => _keys.Enqueue((time, key, held));
+
+    /// <summary>
+    /// The modifiers really down when a key goes down, asked of Windows rather than counted from the hook's events:
+    /// a release that went to the secure desktop (Win+L, Ctrl+Alt+Del, a UAC prompt) would otherwise leave Win or Ctrl
+    /// held for the rest of the recording, and every letter typed after would be kept as a shortcut. AltGr (Left Ctrl
+    /// with Right Alt) types a character, so it is neither Ctrl nor Alt. <see cref="KeyHeld"/>: the key itself was
+    /// down already, an auto-repeat.
+    /// </summary>
+    internal static int HeldNow(int vk, Func<int, bool> down)
+    {
+        var (ctrl, alt, shift, win) = InputVisualizer.Modifiers(down);
+        return (ctrl ? CtrlHeld : 0) | (alt ? AltHeld : 0) | (shift ? ShiftHeld : 0) | (win ? WinHeld : 0) | (down(vk) ? KeyHeld : 0);
+    }
+
     /// <summary>The keys noted since last time: shortcuts by name, typing by when and where.</summary>
     private void Drain()
     {
@@ -155,11 +174,12 @@ internal sealed class StudioCapture
                 _held.Remove(vk);
                 continue;
             }
-            bool repeat = !_held.Add(vk);
+            // A repeat only while the key is really down: a release Windows didn't report doesn't swallow the next press.
+            bool repeat = !_held.Add(vk) && (k.Held & KeyHeld) != 0;
             if (IsModifier(vk) || repeat)
                 continue;
-            bool ctrl = _held.Overlaps([0x11, 0xA2, 0xA3]), alt = _held.Overlaps([0x12, 0xA4, 0xA5]);
-            bool shift = _held.Overlaps([0x10, 0xA0, 0xA1]), win = _held.Overlaps([0x5B, 0x5C]);
+            bool ctrl = (k.Held & CtrlHeld) != 0, alt = (k.Held & AltHeld) != 0;
+            bool shift = (k.Held & ShiftHeld) != 0, win = (k.Held & WinHeld) != 0;
             var key = KeyInterop.KeyFromVirtualKey(vk);
             bool special = key is >= Key.F1 and <= Key.F24 or Key.Escape or Key.PrintScreen;
             if (ctrl || alt || win || special)

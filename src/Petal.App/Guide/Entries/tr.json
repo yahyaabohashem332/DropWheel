@@ -536,7 +536,7 @@
  "tool:NormalizeAudio": {
   "category": "audio",
   "summary": "Bir kaydın ses düzeyini eşitler ve seçtiğin yükseklikte yapar; böylece kısık ve yüksek dosyalar birbirini tutar.",
-  "details": "Ses Düzeyini Normalleştir bir kaydın ne kadar yüksek olduğunu ölçer ve EBU R128 ses yüksekliği standardıyla iki geçişte bir hedef düzeye getirir. Tek dosyada pencere dalga biçimini, bir Oynat düğmesini ve şu anki düzeyi (LUFS, tepe ve aralık) gösterir. Hedef ses yüksekliği (-24 ile -5 LUFS arası, varsayılan -16), Ses yüksekliği aralığı (1 ile 20 LU arası, varsayılan 11) ve kırpılmayı önlemeye yardım eden Gerçek tepe sınırı (-9 ile 0 dBTP arası, varsayılan -1,5) değerlerini ayarlarsın; Sıfırla varsayılanları geri getirir. Sonuç orijinal biçimi korur ve yanına 'ad Normalized' adıyla kaydedilir. Tamamen sessiz bir dosya normalleştirilemez.",
+  "details": "Ses Düzeyini Normalleştir bir kaydın ne kadar yüksek olduğunu ölçer ve EBU R128 ses yüksekliği standardıyla iki geçişte bir hedef düzeye getirir. Tek dosyada pencere dalga biçimini, bir Oynat düğmesini ve şu anki düzeyi (LUFS, tepe ve aralık) gösterir. Hedef ses yüksekliği (-24 ile -5 LUFS arası, varsayılan -16), Ses yüksekliği aralığı (1 ile 20 LU arası, varsayılan 11) ve kırpılmayı önlemeye yardım eden Gerçek tepe sınırı (-9 ile 0 dBTP arası, varsayılan -1,5) değerlerini ayarlarsın; Sıfırla varsayılanları geri getirir. Sonuç orijinal biçimi korur (WMA, DropWheel'in yazabildiği M4A olur) ve yanına 'ad Normalized' adıyla kaydedilir. Tamamen sessiz bir dosya normalleştirilemez.",
   "how": "Bir veya daha fazla ses dosyasını sürükle, Ctrl'ye dokun ve DENGELE yaprağına bırak; istersen kaydırıcıları değiştir ve Sesi Normalleştir'i seç.",
   "worksOn": "Ses dosyaları (MP3, M4A, WAV, FLAC, OGG, OPUS, AIFF, WMA); bir tane ya da aynı anda birçok tane.",
   "examples": [
@@ -657,7 +657,7 @@
  "tool:RemoveAudio": {
   "category": "video",
   "summary": "Bir videodaki tüm sesi kaldırır ve görüntüyü tam olarak olduğu gibi tutar.",
-  "details": "Sesi Kaldır bir videonun sessiz bir kopyasını yapar. Penceresi yoktur: bırakır bırakmaz başlar. Görüntü yeniden kodlanmadan, olduğu gibi kopyalanır; bu yüzden hızlıdır ve kalite kaybı olmaz; tüm ses parçaları dışarıda bırakılır. Kopya orijinalin yanına aynı biçimde 'ad Muted' adıyla kaydedilir. Aynı anda birçok video bırakabilirsin.",
+  "details": "Sesi Kaldır bir videonun sessiz bir kopyasını yapar. Penceresi yoktur: bırakır bırakmaz başlar. Görüntü yeniden kodlanmadan, olduğu gibi kopyalanır; bu yüzden hızlıdır ve kalite kaybı olmaz; tüm ses parçaları dışarıda bırakılır. Kopya orijinalin yanına aynı biçimde (WMV, DropWheel'in yazabildiği MP4 olur) 'ad Muted' adıyla kaydedilir. Aynı anda birçok video bırakabilirsin.",
   "how": "Bir veya daha fazla videoyu sürükle, Ctrl'ye dokun ve SESSİZ yaprağına bırak; sessiz kopyalar orijinallerin yanında belirir.",
   "worksOn": "Videolar (MP4, MOV, MKV, WEBM, AVI, WMV); bir tane ya da aynı anda birçok tane. GIF'ler değil.",
   "examples": [

@@ -81,6 +81,42 @@ public static class LinkDrop
     }
 
     /// <summary>
+    /// A name a server sent as raw UTF-8 ("تقرير.pdf" without filename*): .NET reads header bytes as Latin-1, so it is
+    /// read again as UTF-8 when it can be. A name that isn't UTF-8 stays as it came.
+    /// </summary>
+    internal static string? RawName(string? name)
+    {
+        if (name is null || name.All(c => c < 0x80) || name.Any(c => c > 0xFF))
+            return name;
+        try
+        {
+            var bytes = name.Select(c => (byte)c).ToArray();
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return name;
+        }
+    }
+
+    /// <summary>
+    /// Marks a downloaded file as coming from the internet, as a browser does, so Windows checks it (SmartScreen, Office's
+    /// Protected View) before it is opened. The address is written without its query, which can hold private details.
+    /// </summary>
+    internal static void MarkFromInternet(string path, Uri from)
+    {
+        try
+        {
+            File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=" + from.GetLeftPart(UriPartial.Path) + "\r\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // A drive without streams (FAT32, some network shares) keeps no mark, as with a browser.
+            Log.Info($"Marking a download as from the internet: {ex.Message}");
+        }
+    }
+
+    /// <summary>
     /// The name the file is saved under, from what the server said: its own name for it first, then the
     /// address's, then a name with the extension its type has. A picture, video or sound takes the type's
     /// extension over the address's when they differ, since sites hand the same address out as WEBP or AVIF.
@@ -260,7 +296,7 @@ public sealed class LinkDownload
             Total = headers.ContentLength;
             if (Total > MostBytes)
                 throw new LinkDownloadException(LinkDownloadProblem.TooLarge, 0);
-            var disposition = headers.ContentDisposition?.FileNameStar ?? headers.ContentDisposition?.FileName?.Trim('"');
+            var disposition = headers.ContentDisposition?.FileNameStar ?? LinkDrop.RawName(headers.ContentDisposition?.FileName?.Trim('"'));
             var name = LinkDrop.NameFor(final, headers.ContentType?.ToString(), disposition);
             if (name != Name)
             {
@@ -304,6 +340,7 @@ public sealed class LinkDownload
             }
             if (Total is { } expected && Received != expected)
                 throw new LinkDownloadException(LinkDownloadProblem.Cut, 0);
+            LinkDrop.MarkFromInternet(partial, final);
             var target = Path!;
             File.Move(partial, target, overwrite: true);
             partial = null;
@@ -324,7 +361,14 @@ public sealed class LinkDownload
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
         {
             Log.Error($"Downloading a dragged link from {Address.Host}: {ex.GetType().Name}: {ex.Message}");
-            finish = () => _done.TrySetException(new LinkDownloadException(LinkDownloadProblem.Unreachable, 0, ex));
+            // The PC's own disk, not the connection, is what failed: the user is told which.
+            var problem = ex switch
+            {
+                UnauthorizedAccessException => LinkDownloadProblem.NotAllowed,
+                IOException io when io is not HttpIOException && (io.HResult & 0xFFFF) is 0x70 or 0x27 => LinkDownloadProblem.DiskFull,
+                _ => LinkDownloadProblem.Unreachable,
+            };
+            finish = () => _done.TrySetException(new LinkDownloadException(problem, 0, ex));
         }
         finally
         {
@@ -376,6 +420,10 @@ public enum LinkDownloadProblem
     Cut,
     /// <summary>No answer: no connection, no such server, or the connection broke.</summary>
     Unreachable,
+    /// <summary>The disk the file goes to is full.</summary>
+    DiskFull,
+    /// <summary>The folder the file goes to can't be written in.</summary>
+    NotAllowed,
 }
 
 public sealed class LinkDownloadException(LinkDownloadProblem problem, int status, Exception? inner = null)

@@ -18,6 +18,7 @@ using Petal.Core.Text;
 using Petal.Core.Util;
 using Petal.Engines.Media;
 using Petal.Recipes;
+using Petal.Recipes.Cloud;
 using static Petal.App.Interop.NativeMethods;
 
 namespace Petal.App.Words;
@@ -25,16 +26,18 @@ namespace Petal.App.Words;
 /// <summary>
 /// Meeting notes: Petal records the meeting (what the PC plays and your microphone), then writes the
 /// transcript with times and, with the AI model, a summary, the decisions and the action items. The notes
-/// and the sound are kept in Documents\Petal Meetings. Nothing leaves the PC.
+/// and the sound are kept in Documents\Petal Meetings. Nothing leaves the PC, unless the user chose their own cloud key for writing.
 /// </summary>
 internal static class MeetingRecorder
 {
     private static readonly List<AudioTrack> Tracks = [];
+    private static readonly Dictionary<AudioTrack, string> Problems = [];
     private static readonly Stopwatch Clock = new();
     private static string? _work;
     private static DateTime _started;
     private static MeetingPill? _pill;
     private static bool _busy;
+    private static IDisposable? _running;
 
     public static bool IsRecording => _pill is not null;
 
@@ -64,76 +67,162 @@ internal static class MeetingRecorder
         }
         _work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DropWheel meeting " + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_work);
-        foreach (var (make, name) in new (Func<IWaveIn>, string)[] { (() => new WasapiLoopbackCapture(), "system.wav"), (() => new NAudio.CoreAudioApi.WasapiCapture(), "mic.wav") })
+        var missing = new List<string>();
+        foreach (var (make, name, problem) in new (Func<IWaveIn>, string, string)[]
         {
+            (() => new WasapiLoopbackCapture(), "system.wav", "The PC's sound couldn't be recorded."),
+            (() => new NAudio.CoreAudioApi.WasapiCapture(), "mic.wav", "The microphone couldn't be recorded."),
+        })
+        {
+            IWaveIn? input = null;
             try
             {
-                Tracks.Add(new AudioTrack(make(), System.IO.Path.Combine(_work, name)));
+                input = make();
+                var track = new AudioTrack(input, System.IO.Path.Combine(_work, name));
+                Tracks.Add(track);
+                Problems[track] = problem;
             }
-            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
             {
                 Log.Error(ex, "Opening a sound for meeting notes");
+                input?.Dispose();
+                missing.Add(problem);
             }
-        }
-        if (Tracks.Count == 0)
-        {
-            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Meeting Notes"), L.T("The sound couldn't be listened to."));
-            return;
         }
         _started = DateTime.Now;
         Clock.Restart();
         foreach (var t in Tracks)
-            t.Start();
+        {
+            if (!t.Start())
+                missing.Add(Problems[t]);
+        }
+        if (Tracks.All(t => t.Failed))
+        {
+            // Neither the PC's sound nor the microphone can be heard: there is no meeting to record.
+            Release(TimeSpan.Zero);
+            TryDelete(_work);
+            _work = null;
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Meeting Notes"), L.T("The sound couldn't be listened to."));
+            return;
+        }
         _pill = new MeetingPill();
         Screen.KeepOnTop.Start(_pill);
         _pill.Stop += () => _ = StopAsync();
         _pill.Cancel += Cancel;
         _pill.Show();
+        _running = Util.RunningWork.Begin(L.T("Meeting Notes"), () => StopAsync(notes: false), Rescue);
+        // A meeting without the user's own voice (or without the others') must not go unnoticed for an hour.
+        if (missing.Count > 0)
+        {
+            bool microphone = missing.Contains("The microphone couldn't be recorded.");
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Meeting Notes"), string.Join(" ", missing.Select(L.T)),
+                microphone ? () => Open("ms-settings:privacy-microphone") : null);
+        }
     }
 
     private static void Cancel()
     {
-        var length = Clock.Elapsed;
+        Release(Clock.Elapsed);
         Clock.Stop();
-        foreach (var t in Tracks)
-        {
-            t.Stop(length);
-            t.Dispose();
-        }
-        Tracks.Clear();
         _pill?.Close();
         _pill = null;
+        _running?.Dispose();
+        _running = null;
         TryDelete(_work);
+        _work = null;
     }
 
-    private static async Task StopAsync()
+    /// <summary>Stops every sound and closes its file, whatever one of them throws, so none stays listening.</summary>
+    private static void Release(TimeSpan length)
+    {
+        foreach (var t in Tracks)
+        {
+            try
+            {
+                t.Stop(length);
+                t.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Stopping {t.Path}");
+            }
+        }
+        Tracks.Clear();
+        Problems.Clear();
+    }
+
+    /// <summary>Windows is ending the session: the sound files are closed so that they can still be played, and kept.</summary>
+    private static void Rescue()
+    {
+        if (_work is null)
+            return;
+        var sounds = Tracks.Where(t => t.HasSound).Select(t => t.Path).ToList();
+        Release(Clock.Elapsed);
+        // Only a move within the same drive is quick enough here; elsewhere the files stay in the temporary folder.
+        try
+        {
+            if (string.Equals(System.IO.Path.GetPathRoot(Folder), System.IO.Path.GetPathRoot(_work), StringComparison.OrdinalIgnoreCase))
+                Keep(sounds, Stamp(_started));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Log.Error(ex, "Keeping a meeting's sound as Windows closes");
+        }
+    }
+
+    private static string Stamp(DateTime started) => started.ToString("yyyy-MM-dd HH.mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <param name="notes">False when DropWheel is closing: the sound is saved, and no notes are written.</param>
+    private static async Task StopAsync(bool notes = true)
     {
         if (_pill is null || _work is null)
             return;
         _busy = true;
+        _running?.Dispose();
+        _running = null;
+        // Until the sound is saved, closing DropWheel would lose the meeting.
+        var saving = Util.RunningWork.Begin(L.T("Meeting Notes"));
         var length = Clock.Elapsed;
         Clock.Stop();
         foreach (var t in Tracks)
             t.Stop(length);
+        var problem = Tracks.Where(t => t.Failed).Select(t => Problems[t]).FirstOrDefault();
         var sounds = Tracks.Where(t => t.HasSound).Select(t => t.Path).ToList();
-        foreach (var t in Tracks)
-            t.Dispose();
-        Tracks.Clear();
+        Release(length);
         _pill.Close();
         _pill = null;
         var work = _work;
+        _work = null;
+        var stamp = Stamp(_started);
         var card = Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.T("Writing the meeting down…"), L.T("This takes a while for a long meeting"));
         card.SetProgress(null);
+        string? audio = null;
+        bool keepWork = false;
         try
         {
             if (sounds.Count == 0)
                 throw new InvalidOperationException("Nothing was heard.");
             Directory.CreateDirectory(Folder);
-            var stamp = _started.ToString("yyyy-MM-dd HH.mm", System.Globalization.CultureInfo.InvariantCulture);
-            var audio = Petal.Core.Jobs.OutputNaming.Unique(Folder, $"Meeting {stamp}", "m4a");
+            // The sound is saved first: whatever fails after it, the meeting itself is kept.
+            audio = Petal.Core.Jobs.OutputNaming.Unique(Folder, $"Meeting {stamp}", "m4a");
+            try
+            {
+                await FfmpegAsync(Mix(sounds, [.. Petal.Engines.Media.MediaEncoders.Aac(96), "-y", audio]));
+            }
+            catch
+            {
+                TryDeleteFile(audio);
+                audio = null;
+                throw;
+            }
+            saving.Dispose();
+            if (!notes)
+            {
+                card.Succeed(L.T("Saved"), System.IO.Path.GetFileName(audio), null);
+                return;
+            }
             var speech = System.IO.Path.Combine(work, "speech.wav");
             await FfmpegAsync(Mix(sounds, ["-ac", "1", "-ar", "16000", "-y", speech]));
-            await FfmpegAsync(Mix(sounds, [.. Petal.Engines.Media.MediaEncoders.Aac(96), "-y", audio]));
             var model = Listener.Models.Reverse().First(ModelStore.IsAvailable);
             var progress = new Progress<double>(p => card.SetProgress(p * 0.8));
             var transcript = await Transcriber.TranscribeAsync(speech, new TranscribeOptions(ModelStore.Find(model)!, SettingsStore.Current.DictationLanguage), progress);
@@ -142,41 +231,128 @@ internal static class MeetingRecorder
             if (AskPetal.ModelReady && text.Length > 0)
             {
                 card.SetProgress(0.85);
-                try
-                {
-                    summary = await MeetingNotes.SummarizeAsync(text);
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or IOException)
-                {
-                    Log.Error(ex, "Summarising a meeting");
-                }
+                // Says so when the transcript goes to the user's own cloud key.
+                card.SetText(Petal.App.Settings.AiSetup.Writing("Writing the meeting down…"), L.T("This takes a while for a long meeting"));
+                summary = await SummaryAsync(text);
             }
-            var notes = System.IO.Path.ChangeExtension(audio, ".md");
+            var notesPath = System.IO.Path.ChangeExtension(audio, ".md");
             bool arabic = transcript.Language == "ar" || transcript.Language is null or "" && KeyboardLayout.LooksArabicLanguage(text);
-            await File.WriteAllTextAsync(notes, MeetingNotes.Markdown(_started, length, summary, text, arabic));
-            card.Succeed(L.T("Meeting notes ready"), System.IO.Path.GetFileName(notes), () => MeetingNotesWindow.Open(notes, audio));
-            MeetingNotesWindow.Open(notes, audio);
+            await File.WriteAllTextAsync(notesPath, MeetingNotes.Markdown(_started, length, summary, text, arabic));
+            var made = audio;
+            card.Succeed(L.T("Meeting notes ready"), problem is null ? System.IO.Path.GetFileName(notesPath) : L.T(problem), () => MeetingNotesWindow.Open(notesPath, made));
+            MeetingNotesWindow.Open(notesPath, made);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error(ex, "Meeting notes");
-            card.Fail(L.T("Meeting notes not made"), L.T(ex.Message == "Nothing was heard." ? "Nothing was heard." : "Something went wrong. The activity log has the details."));
+            if (sounds.Count == 0)
+            {
+                card.Fail(L.T("Meeting notes not made"), L.T("Nothing was heard."));
+            }
+            else
+            {
+                var kept = audio is not null && File.Exists(audio) ? audio : Keep(sounds, stamp);
+                if (kept is null)
+                {
+                    keepWork = true;
+                    kept = work;
+                }
+                card.Fail(L.T("Meeting notes not made"), L.T("What was recorded is kept; click to see it."), () => Reveal(kept));
+            }
         }
         finally
         {
+            saving.Dispose();
             _busy = false;
-            TryDelete(work);
+            if (!keepWork)
+                TryDelete(work);
+        }
+    }
+
+    /// <summary>The summary, or null when it couldn't be written: the transcript is written all the same.</summary>
+    internal static async Task<string?> SummaryAsync(string text, Func<string, Task<string>>? summarize = null)
+    {
+        try
+        {
+            return await (summarize ?? (t => MeetingNotes.SummarizeAsync(t)))(text);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+        {
+            Log.Error(ex, "Summarising a meeting");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Moves the recorded sound files into the meetings folder when its own sound file couldn't be made.
+    /// </summary>
+    /// <returns>The first file kept, or null when none could be moved (they stay where they are).</returns>
+    internal static string? Keep(IEnumerable<string> sounds, string stamp, string? folder = null)
+    {
+        folder ??= Folder;
+        string? first = null;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            foreach (var sound in sounds.Where(File.Exists))
+            {
+                var target = Petal.Core.Jobs.OutputNaming.Unique(folder, $"Meeting {stamp} {System.IO.Path.GetFileNameWithoutExtension(sound)}", "wav");
+                File.Move(sound, target);
+                first ??= target;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Log.Error(ex, "Keeping a meeting's sound");
+        }
+        return first;
+    }
+
+    private static void Reveal(string path)
+    {
+        try
+        {
+            Process.Start("explorer.exe", "/select,\"" + path + "\"");
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Log.Error(ex, "Showing a meeting's sound");
+        }
+    }
+
+    private static void Open(string address)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Log.Error(ex, "Opening Windows' microphone settings");
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Info($"Removing {path}: {ex.Message}");
         }
     }
 
     /// <summary>FFmpeg arguments that mix the recorded sounds (PC and microphone) into one.</summary>
-    private static List<string> Mix(List<string> sounds, string[] output)
+    internal static List<string> Mix(List<string> sounds, string[] output)
     {
         var args = new List<string> { "-v", "error" };
         foreach (var s in sounds)
             args.AddRange(["-i", s]);
+        // normalize=0: each voice keeps its own loudness instead of being halved.
         if (sounds.Count == 2)
-            args.AddRange(["-filter_complex", "[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=0"]);
+            args.AddRange(["-filter_complex", "[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0"]);
         args.AddRange(output);
         return args;
     }
@@ -264,8 +440,9 @@ internal sealed class MeetingPill : Window
         {
             var monitor = ScreenNative.UnderPointer();
             double s = monitor.Scale;
-            Left = (monitor.Work.Left + monitor.Work.Width / 2.0) / s - ActualWidth / 2;
-            Top = monitor.Work.Top / s + 8;
+            // In the monitor's own pixels: WPF's Left and Top would be scaled by the wrong monitor's scale.
+            int w = (int)Math.Ceiling(ActualWidth * s), h = (int)Math.Ceiling(ActualHeight * s);
+            Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, monitor.Work.Left + (monitor.Work.Width - w) / 2, monitor.Work.Top + (int)(8 * s), w, h);
         };
     }
 
@@ -363,7 +540,8 @@ internal sealed class MeetingNotesWindow : ToolWindow
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
             Log.Error(ex, "Summarising a meeting");
-            _text.Text = L.T("It didn't work. The activity log has the details.");
+            // The cloud's own problems (no connection, a refused key) are said in plain words.
+            _text.Text = ex is CloudException or TextTooLongException ? L.T(ex.Message) : L.T("It didn't work. The activity log has the details.");
         }
         finally
         {

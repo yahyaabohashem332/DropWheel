@@ -89,14 +89,16 @@ public sealed partial class GuideWindow
         root.PreviewKeyDown += async (_, e) =>
         {
             var typing = Keyboard.FocusedElement is TextBox box && box != _request;
-            if (typing || Keyboard.FocusedElement is ComboBox)
+            // An open list keeps its arrows, and a button or link that has the focus is what Enter presses.
+            if (typing || Keyboard.FocusedElement is ComboBox or ComboBoxItem)
                 return;
             if (e.Key is Key.Down or Key.Up)
             {
                 e.Handled = true;
                 Step(e.Key == Key.Down ? 1 : -1);
             }
-            else if (e.Key == Key.Enter && Keyboard.FocusedElement is not TextBox && _expanded is { } key && GuideBook.CanRun(key))
+            else if (e.Key == Key.Enter && Keyboard.FocusedElement is not (TextBox or System.Windows.Controls.Primitives.ButtonBase or System.Windows.Documents.Hyperlink)
+                && _expanded is { } key && GuideBook.CanRun(key))
             {
                 e.Handled = true;
                 await TryAsync(key, _tryStatus ?? new TextBlock());

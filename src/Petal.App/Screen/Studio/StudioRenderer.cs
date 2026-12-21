@@ -54,7 +54,8 @@ internal sealed class StudioRenderer : IDisposable
         canvas.Clear(SKColors.Black);
         if (_look.Background == "wallpaper" && _wallpaper is not null)
             DrawCover(canvas, _wallpaper, SKRect.Create(Width, Height), blur: 0);
-        else if (StudioBackgrounds.Gradient(_look.Background) is { } g)
+        // The preview's own fallback, so a wallpaper that can't be read (a plain colour desktop) gives the same here.
+        else if ((StudioBackgrounds.Gradient(_look.Background) ?? (_look.Background == "none" ? null : StudioBackgrounds.Gradient("violet"))) is { } g)
         {
             using var shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(Width, Height), [g.From, g.To], SKShaderTileMode.Clamp);
             using var fill = new SKPaint { Shader = shader };

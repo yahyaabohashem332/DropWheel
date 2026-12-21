@@ -53,19 +53,44 @@ internal static class WindowArranger
         return (visible, borders);
     }
 
-    /// <summary>Moves the window so what can be seen of it fills <paramref name="area"/> exactly.</summary>
-    internal static void MoveTo(IntPtr window, RECT area)
+    /// <summary>
+    /// Moves the window so what can be seen of it fills <paramref name="area"/> exactly. False when it couldn't be:
+    /// the program doesn't answer (asking it would hold DropWheel up as long as it hangs), or Windows refused, as it
+    /// does for a program running as administrator.
+    /// </summary>
+    internal static bool MoveTo(IntPtr window, RECT area)
     {
+        if (IsHungAppWindow(window))
+            return false;
         if (ScreenNative.IsZoomed(window) || ScreenNative.IsIconic(window))
             ScreenNative.ShowWindow(window, ScreenNative.SW_RESTORE);
+        uint dpi = GetDpiForWindow(window);
+        if (!Set(window, area))
+            return false;
+        // Come to a monitor with another scale, a program that follows the scale takes the size Windows suggests for
+        // it, scaled from the old one; placed again, it has the size meant (and the borders of the new scale).
+        if (GetDpiForWindow(window) != dpi)
+            Set(window, area);
+        return true;
+    }
+
+    private static bool Set(IntPtr window, RECT area)
+    {
         var (_, b) = Frame(window);
-        SetWindowPos(window, IntPtr.Zero, area.Left - b.Left, area.Top - b.Top, area.Width + b.Left + b.Right, area.Height + b.Top + b.Bottom,
+        return SetWindowPos(window, IntPtr.Zero, area.Left - b.Left, area.Top - b.Top, area.Width + b.Left + b.Right, area.Height + b.Top + b.Bottom,
             ScreenNative.SWP_NOZORDER_ | ScreenNative.SWP_NOACTIVATE_);
     }
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsHungAppWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
     public static bool Place(IntPtr window, WindowPlace place)
     {
-        if (!CanArrange(window))
+        if (!CanArrange(window) || IsHungAppWindow(window))
             return false;
         var w = ScreenNative.OfWindow(window).Work;
         int midX = w.Left + w.Width / 2, midY = w.Top + w.Height / 2;
@@ -85,8 +110,7 @@ internal static class WindowArranger
             WindowPlace.RightThird => R(w.Right - third, w.Top, w.Right, w.Bottom),
             _ => Centred(window, w),
         };
-        MoveTo(window, area);
-        return true;
+        return MoveTo(window, area);
     }
 
     private static RECT R(int left, int top, int right, int bottom) => new() { Left = left, Top = top, Right = right, Bottom = bottom };
@@ -107,7 +131,7 @@ internal static class WindowArranger
     /// <summary>To the next screen, in the same place relative to it (kept maximised when it was).</summary>
     public static bool NextScreen(IntPtr window)
     {
-        if (!CanArrange(window))
+        if (!CanArrange(window) || IsHungAppWindow(window))
             return false;
         var monitors = ScreenNative.Monitors().OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top).ToList();
         if (monitors.Count < 2)
@@ -125,7 +149,8 @@ internal static class WindowArranger
         var area = R(
             to.Left + (int)((visible.Left - from.Left) * sx), to.Top + (int)((visible.Top - from.Top) * sy),
             to.Left + (int)((visible.Right - from.Left) * sx), to.Top + (int)((visible.Bottom - from.Top) * sy));
-        MoveTo(window, area);
+        if (!MoveTo(window, area))
+            return false;
         if (maximised)
             ScreenNative.ShowWindow(window, ScreenNative.SW_MAXIMIZE);
         return true;
@@ -133,7 +158,7 @@ internal static class WindowArranger
 
     public static bool ToggleMaximised(IntPtr window)
     {
-        if (!CanArrange(window))
+        if (!CanArrange(window) || IsHungAppWindow(window))
             return false;
         ScreenNative.ShowWindow(window, ScreenNative.IsZoomed(window) ? ScreenNative.SW_RESTORE : ScreenNative.SW_MAXIMIZE);
         return true;
@@ -141,7 +166,7 @@ internal static class WindowArranger
 
     public static bool Minimise(IntPtr window)
     {
-        if (!CanArrange(window))
+        if (!CanArrange(window) || IsHungAppWindow(window))
             return false;
         ScreenNative.ShowWindow(window, ScreenNative.SW_MINIMIZE);
         return true;

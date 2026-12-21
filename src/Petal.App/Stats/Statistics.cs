@@ -54,6 +54,7 @@ public static class Statistics
     }
 
     private static string? _path;
+    private static bool _unreadable;
 
     /// <summary>Whether counting is on; Settings turns it off.</summary>
     public static Func<bool> Enabled { get; set; } = () => Settings.SettingsStore.Current.KeepStatistics;
@@ -68,12 +69,23 @@ public static class Statistics
             {
                 if (_data is null)
                 {
+                    _unreadable = false;
                     try
                     {
-                        _data = File.Exists(FilePath) ? JsonSerializer.Deserialize<StatsData>(File.ReadAllText(FilePath)) : null;
+                        _data = Petal.Core.Util.SafeFile.ReadAllText(FilePath) is { } json ? JsonSerializer.Deserialize<StatsData>(json) : null;
                     }
-                    catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or NotSupportedException)
+                    catch (Exception ex) when (ex is JsonException or NotSupportedException)
                     {
+                        // Damaged: kept beside itself before a new one is written; if it can't be, nothing is written.
+                        Log.Error(ex, "Reading the statistics");
+                        _unreadable = Petal.Core.Util.SafeFile.PutAside(FilePath) is null;
+                        _data = null;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Held or refused: the counts are there, so this session doesn't write over them.
+                        Log.Error(ex, "Reading the statistics");
+                        _unreadable = true;
                         _data = null;
                     }
                     _data ??= new StatsData();
@@ -111,7 +123,10 @@ public static class Statistics
     /// <summary>Files handled by a finished job, their sizes before and after, and the time it took.</summary>
     public static void RecordWork(int files, long bytesIn, long bytesOut, double seconds)
     {
-        if (!Enabled() || files <= 0 && seconds <= 0)
+        // Counting off: nothing to write either.
+        if (!Enabled())
+            return;
+        if (files <= 0 && seconds <= 0)
         {
             ScheduleSave();
             return;
@@ -193,7 +208,11 @@ public static class Statistics
     public static void Reset()
     {
         lock (Gate)
+        {
             _data = new StatsData();
+            // Asked for: the old file may go.
+            _unreadable = false;
+        }
         Save();
         Changed?.Invoke();
     }
@@ -220,13 +239,15 @@ public static class Statistics
     {
         string json;
         lock (Gate)
-            json = JsonSerializer.Serialize(_data ?? new StatsData());
+        {
+            // Never read (nothing counted since the start), or read badly: the file stays as it is.
+            if (_data is null || _unreadable)
+                return;
+            json = JsonSerializer.Serialize(_data);
+        }
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, json);
-            File.Move(temp, FilePath, overwrite: true);
+            Petal.Core.Util.SafeFile.WriteAllText(FilePath, json);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
