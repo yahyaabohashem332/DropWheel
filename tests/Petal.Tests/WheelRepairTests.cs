@@ -187,6 +187,22 @@ public sealed class WheelRepairTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_dropped_with_a_closing_backslash_keeps_its_name()
+    {
+        var trip = Directory.CreateDirectory(Path.Combine(_dir, "Trip")).FullName;
+        File.WriteAllBytes(Path.Combine(trip, "a.jpg"), [0xFF, 0xD8, 0xFF]);
+        var lease = FolderLease.Place(FolderContents.Read([trip + Path.DirectorySeparatorChar]), _ => true, "WEBP");
+        try
+        {
+            Assert.Equal([Path.Combine(_dir, "Trip (WEBP)")], lease.Copies);
+        }
+        finally
+        {
+            lease.Release();
+        }
+    }
+
+    [Fact]
     public void A_favourite_that_leaves_out_the_details_does_so_in_a_chain_too()
     {
         var favourite = new Favourite { Name = "E-mail", Format = "jpg", LongestSide = 1600, RemoveMetadata = true };

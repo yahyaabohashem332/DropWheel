@@ -52,8 +52,9 @@ public sealed class FolderLease
                     continue;
                 if (!copies.TryGetValue(root, out var copy))
                 {
-                    var parent = outputFolder?.Invoke(root) ?? Path.GetDirectoryName(root) ?? root;
-                    copy = OutputNaming.Unique(parent, $"{Path.GetFileName(root)} ({label})", null);
+                    // A whole drive has nothing beside it: its copy goes on the drive itself, named by its label.
+                    var parent = outputFolder?.Invoke(root) ?? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(root)) ?? root;
+                    copy = OutputNaming.Unique(parent, $"{FolderContents.NameOf(root)} ({label})", null);
                     // Made now, so a second lease for the same folder picks another name.
                     Directory.CreateDirectory(copy);
                     copies[root] = copy;
