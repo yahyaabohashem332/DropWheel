@@ -135,8 +135,8 @@ public sealed class CropOverlay : Grid
     /// <summary>Sets an exact output size, centred on the current crop, honouring the ratio.</summary>
     public void SetSize(double width, double height)
     {
-        width = Math.Clamp(width, 8, _source.Width);
-        height = Math.Clamp(height, 8, _source.Height);
+        width = Math.Clamp(width, Math.Min(8, _source.Width), _source.Width);
+        height = Math.Clamp(height, Math.Min(8, _source.Height), _source.Height);
         var c = new Point(_crop.X + _crop.Width / 2, _crop.Y + _crop.Height / 2);
         Crop = new Rect(c.X - width / 2, c.Y - height / 2, width, height);
     }
@@ -248,11 +248,13 @@ public sealed class CropOverlay : Grid
             if (h is 2 or 3 or 4) right += delta.X;
             if (h is 0 or 1 or 2) top += delta.Y;
             if (h is 4 or 5 or 6) bottom += delta.Y;
-            const double min = 16;
-            left = Math.Clamp(left, 0, right - min);
-            right = Math.Clamp(right, left + min, _source.Width);
-            top = Math.Clamp(top, 0, bottom - min);
-            bottom = Math.Clamp(bottom, top + min, _source.Height);
+            // Only the edges the handle holds move; the opposite ones stay where they are, and a handle dragged past
+            // them stops a little short. (A picture smaller than that keeps what it has.)
+            double minX = Math.Min(16, _source.Width), minY = Math.Min(16, _source.Height);
+            if (h is 0 or 6 or 7) left = Math.Clamp(left, 0, Math.Max(0, r.Right - minX));
+            if (h is 2 or 3 or 4) right = Math.Clamp(right, Math.Min(r.Left + minX, _source.Width), _source.Width);
+            if (h is 0 or 1 or 2) top = Math.Clamp(top, 0, Math.Max(0, r.Bottom - minY));
+            if (h is 4 or 5 or 6) bottom = Math.Clamp(bottom, Math.Min(r.Top + minY, _source.Height), _source.Height);
             var next = new Rect(left, top, right - left, bottom - top);
             if (_ratio is { } ratio)
                 next = ApplyRatio(next, h, ratio);
@@ -280,7 +282,8 @@ public sealed class CropOverlay : Grid
     {
         if (_source.Width <= 0)
             return r;
-        double w = Math.Clamp(r.Width, 8, _source.Width), h = Math.Clamp(r.Height, 8, _source.Height);
+        // Never less than 8 pixels, unless the picture itself is smaller.
+        double w = Math.Clamp(r.Width, Math.Min(8, _source.Width), _source.Width), h = Math.Clamp(r.Height, Math.Min(8, _source.Height), _source.Height);
         double x = Math.Clamp(r.X, 0, _source.Width - w), y = Math.Clamp(r.Y, 0, _source.Height - h);
         return new Rect(x, y, w, h);
     }

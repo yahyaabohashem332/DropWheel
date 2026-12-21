@@ -350,6 +350,10 @@ public sealed class FileDetailsWindow : ToolWindow
         return new Details(psd.IsLarge ? "Large Photoshop document (PSB)" : "Photoshop document", xmp?.CreatorTool, facts, fonts, placed, "Placed files", [], psd.Thumbnail);
     }
 
+    /// <summary>"1/250 s" as cameras write short times; from 0.4 s on, the seconds themselves ("0.8 s", not "1/1 s").</summary>
+    internal static string ExposureText(double seconds) =>
+        seconds <= 0.3 ? $"1/{Math.Round(1 / seconds, MidpointRounding.AwayFromZero)} s" : $"{seconds:0.#} s";
+
     private static Details Raw(string file)
     {
         var fields = ExifToolMetadata.ReadAsync(file).GetAwaiter().GetResult();
@@ -361,7 +365,7 @@ public sealed class FileDetailsWindow : ToolWindow
             facts.Add(("Lens", lens));
         var exposure = new List<string>();
         if (Find("ExposureTime") is { } t && double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
-            exposure.Add(seconds < 1 ? $"1/{Math.Round(1 / seconds)} s" : $"{seconds:0.#} s");
+            exposure.Add(ExposureText(seconds));
         if (Find("FNumber") is { } f)
             exposure.Add("f/" + f);
         if (Find("ISO") is { } iso)
@@ -499,10 +503,12 @@ public sealed class CollectFilesWindow : ToolWindow
         if (_plan is not { } plan)
             return;
         var options = new CollectOptions(_fonts.IsChecked == true);
-        var folder = OutputNaming.ForTool(_file, _tool);
+        var (file, tool) = (_file, _tool);
         Close();
-        _ = _jobs.RunAsync("Collecting files", "Files collected", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+        _ = _jobs.RunAsync("Collecting files", "Files collected", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
+            // Named when it runs, so two runs never collect into one folder.
+            var folder = OutputNaming.ForTool(file, tool);
             var result = await ProjectCollector.CollectAsync(plan, folder, options, p, ct);
             return (IReadOnlyList<string>)[result.Folder];
         })], _at, _ => plan.Missing > 0 ? L.P(plan.Missing, "{0} is missing", "{0} are missing") : null);
@@ -562,11 +568,12 @@ public sealed class PaletteWindow : ToolWindow
     {
         var format = _format.Value;
         var swatches = _swatches;
-        var output = OutputNaming.Unique(Path.GetDirectoryName(_file)!, Path.GetFileNameWithoutExtension(_file), format);
-        var title = Path.GetFileNameWithoutExtension(_file);
+        var file = _file;
+        var title = Path.GetFileNameWithoutExtension(file);
         Close();
-        _ = _jobs.RunAsync("Saving colours", "Colours saved", [new WorkItem(_file, Path.GetFileName(_file), (_, ct) => Task.Run(() =>
+        _ = _jobs.RunAsync("Saving colours", "Colours saved", [new WorkItem(file, Path.GetFileName(file), (_, ct) => Task.Run(() =>
         {
+            var output = OutputNaming.Unique(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file), format);
             AdobeToolSetup.SaveSwatches(swatches, format, output, title);
             return (IReadOnlyList<string>)[output];
         }, ct))], _at);
@@ -664,11 +671,12 @@ public sealed class ExtractColoursWindow : ToolWindow
     {
         var swatches = _swatches;
         var format = _format.Value;
-        var output = Output();
-        var title = Path.GetFileNameWithoutExtension(_file);
+        var (file, tool) = (_file, _tool);
+        var title = Path.GetFileNameWithoutExtension(file);
         Close();
-        _ = _jobs.RunAsync("Saving colours", "Colours saved", [new WorkItem(_file, Path.GetFileName(_file), (_, ct) => Task.Run(() =>
+        _ = _jobs.RunAsync("Saving colours", "Colours saved", [new WorkItem(file, Path.GetFileName(file), (_, ct) => Task.Run(() =>
         {
+            var output = OutputNaming.ForTool(file, tool, extensionOverride: format);
             AdobeToolSetup.SaveSwatches(swatches, format, output, title);
             return (IReadOnlyList<string>)[output];
         }, ct))], _at);

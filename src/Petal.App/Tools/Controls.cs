@@ -163,6 +163,39 @@ public sealed class StopLabels : Panel
     }
 }
 
+/// <summary>
+/// A button that looks only like what it shows (a colour swatch, a tool's tile): Tab reaches it, Enter and Space press it,
+/// and a screen reader says its name.
+/// </summary>
+public static class Tile
+{
+    private static readonly ControlTemplate Bare = MakeBare();
+
+    private static ControlTemplate MakeBare()
+    {
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        template.Seal();
+        return template;
+    }
+
+    /// <param name="name">English, translated here; also the tooltip.</param>
+    public static Button Of(UIElement look, string name, Action click)
+    {
+        var button = new Button
+        {
+            Template = Bare,
+            Content = look,
+            ToolTip = Localization.L.T(name),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, Localization.L.T(name));
+        button.Click += (_, _) => click();
+        return button;
+    }
+}
+
 /// <summary>A border that cuts what is in it to its rounded corners; Border's own ClipToBounds cuts to the square.</summary>
 public sealed class RoundedFrame : Border
 {

@@ -31,6 +31,9 @@ public abstract class SingleImageWindow : ToolWindow
     protected JobRunner Jobs { get; }
     protected ScreenPoint At { get; }
 
+    /// <summary>Set as the picture goes to be saved: closing then loses nothing.</summary>
+    protected bool Saved { get; private set; }
+
     /// <summary>Closes the window and saves the rendered image beside the original on a HUD card.</summary>
     protected void SaveRendered(Func<BitmapSource> render, string? extension = null)
     {
@@ -44,13 +47,16 @@ public abstract class SingleImageWindow : ToolWindow
             MessageBox.Show(this, ex.Message, L.T(Tool.Name), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        Saved = true;
         Close();
-        var output = OutputNaming.ForTool(File, Tool);
-        if (extension is not null)
-            output = Path.ChangeExtension(output, extension);
+        var (file, tool) = (File, Tool);
+        // A picture of a kind it can't write in its own format is saved as a PNG, never PNG inside another extension.
+        extension ??= ImageLoader.Writes(Path.GetExtension(file)) ? null : "png";
         var quality = Petal.App.Settings.SettingsStore.Current.Conversion.ImageQuality;
         _ = Jobs.RunAsync(L.F("Saving {0}", L.Code == "en" ? Tool.Name.ToLowerInvariant() : L.T(Tool.Name)), Tool.Name, [new WorkItem(File, Path.GetFileName(File), (progress, ct) =>
         {
+            // Named when it runs, so two saves of one picture don't get the same name.
+            var output = OutputNaming.ForTool(file, tool, extensionOverride: extension);
             progress.Report(0.3);
             ImageLoader.Save(image, output, quality);
             progress.Report(1);
@@ -99,17 +105,16 @@ public sealed class AnnotateWindow : SingleImageWindow
             {
                 Height = 38,
                 CornerRadius = new CornerRadius(9),
-                Margin = new Thickness(2),
-                Cursor = Cursors.Hand,
-                ToolTip = L.T(tip),
                 Child = ThemedIcon(icon, 18),
             };
             ((FrameworkElement)tile.Child).HorizontalAlignment = HorizontalAlignment.Center;
             ((FrameworkElement)tile.Child).VerticalAlignment = VerticalAlignment.Center;
             var selectedTool = t;
-            tile.MouseLeftButtonUp += (_, _) => SelectTool(selectedTool);
+            var button = Tile.Of(tile, tip, () => SelectTool(selectedTool));
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.Margin = new Thickness(2);
             _tiles.Add((t, tile));
-            strip.Add(tile);
+            strip.Add(button);
         }
         strip.Margin = new Thickness(-2, 12, -2, 0);
         Body.Children.Add(strip);
@@ -153,19 +158,26 @@ public sealed class AnnotateWindow : SingleImageWindow
         };
     }
 
+    /// <summary>Esc while typing a text finishes the text; the window stays.</summary>
+    protected override bool OnEscape() => _editor.FinishText();
+
+    internal override bool HasUnsavedWork => !Saved && !_editor.IsEmpty;
+
     private void SelectTool(AnnotationTool tool)
     {
         if (tool == AnnotationTool.Image)
         {
-            var dialog = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp;*.gif;*.tif;*.tiff;*.avif;*.svg" };
+            var dialog = new OpenFileDialog { Filter = L.T("Images") + "|*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp;*.gif;*.tif;*.tiff;*.avif;*.svg" };
             if (dialog.ShowDialog(this) != true)
                 return;
             try
             {
                 _editor.PendingPicture = ImageLoader.Load(dialog.FileName, 2400);
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Info($"Picture to insert failed: {ex.Message}");
+                FooterNote = "Couldn't open this image.";
                 return;
             }
         }
@@ -252,13 +264,13 @@ public sealed class AddBackgroundWindow : SingleImageWindow
         ResetButton.Visibility = Visibility.Visible;
         ResetButton.Click += (_, _) =>
         {
-            _padding.Value = 120;
-            _corners.Value = 24;
-            _shadow.Value = 30;
+            Defaults();
             _ratio.Value = BackgroundRatio.Auto;
             Select(BackgroundFill.Gradients[0]);
         };
         PrimaryButton.Content = L.T("Save with Background");
+        // Until the photo is open.
+        PrimaryButton.IsEnabled = false;
         PrimaryButton.Click += (_, _) =>
         {
             if (_photo is null) return;
@@ -275,11 +287,10 @@ public sealed class AddBackgroundWindow : SingleImageWindow
                 _small = await ImageLoader.LoadAsync(file, 720);
                 double longest = Math.Max(_photo.PixelWidth, _photo.PixelHeight);
                 _padding.Inner.Maximum = Math.Round(longest * 0.5);
-                _padding.Value = Math.Round(longest * 0.08);
                 _corners.Inner.Maximum = Math.Round(longest * 0.15);
-                _corners.Value = Math.Round(longest * 0.02);
                 _shadow.Inner.Maximum = Math.Round(longest * 0.1);
-                _shadow.Value = Math.Round(longest * 0.025);
+                Defaults();
+                PrimaryButton.IsEnabled = true;
                 Refresh();
             }
             catch (Exception ex)
@@ -289,6 +300,25 @@ public sealed class AddBackgroundWindow : SingleImageWindow
             }
         };
         Select(_fill);
+    }
+
+    /// <summary>The starting values, in proportion to the photo once it is open (Reset goes back to these too).</summary>
+    private void Defaults()
+    {
+        if (_photo is { } photo)
+        {
+            double longest = Math.Max(photo.PixelWidth, photo.PixelHeight);
+            _padding.Value = Math.Round(longest * 0.08);
+            _corners.Value = Math.Round(longest * 0.02);
+            _shadow.Value = Math.Round(longest * 0.025);
+        }
+        else
+        {
+            _padding.Value = 120;
+            _corners.Value = 24;
+            _shadow.Value = 30;
+        }
+        _blur.Value = 24;
     }
 
     private BackgroundOptions Options(double scale) =>
@@ -313,7 +343,7 @@ public sealed class AddBackgroundWindow : SingleImageWindow
             add.Width = add.Height = 34;
             add.Click += (_, _) =>
             {
-                var dialog = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp;*.tif;*.tiff;*.avif" };
+                var dialog = new OpenFileDialog { Filter = L.T("Images") + "|*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp;*.tif;*.tiff;*.avif" };
                 if (dialog.ShowDialog(this) == true)
                 {
                     try
@@ -322,9 +352,10 @@ public sealed class AddBackgroundWindow : SingleImageWindow
                         row.Children.Insert(row.Children.Count - 1, Swatch(fill));
                         Select(fill);
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // Unreadable image: ignore.
+                        Log.Info($"Background image failed: {ex.Message}");
+                        FooterNote = "Couldn't open this image.";
                     }
                 }
             };
@@ -339,7 +370,7 @@ public sealed class AddBackgroundWindow : SingleImageWindow
         return row;
     }
 
-    private Border Swatch(BackgroundFill fill)
+    private Button Swatch(BackgroundFill fill)
     {
         var swatch = new Border
         {
@@ -349,12 +380,9 @@ public sealed class AddBackgroundWindow : SingleImageWindow
             Margin = new Thickness(0, 0, 6, 0),
             BorderThickness = new Thickness(2),
             Background = fill.Create(new Rect(0, 0, 34, 34)),
-            Cursor = Cursors.Hand,
-            ToolTip = L.T(fill.Name),
         };
-        swatch.MouseLeftButtonUp += (_, _) => Select(fill);
         _swatches.Add((fill, swatch));
-        return swatch;
+        return Tile.Of(swatch, fill.Name, () => Select(fill));
     }
 
     private void Select(BackgroundFill fill)
@@ -437,6 +465,8 @@ public sealed class CollageWindow : ToolWindow
         FooterNote = L.P(files.Count, "{0} image", "{0} images");
         PrimaryButton.Content = L.T("Create Collage");
         PrimaryButton.Click += (_, _) => Save();
+        // Until the pictures are read: the collage is made of those that can be.
+        PrimaryButton.IsEnabled = false;
         Loaded += async (_, _) =>
         {
             foreach (var f in files)
@@ -444,6 +474,9 @@ public sealed class CollageWindow : ToolWindow
                 try { _thumbs[f] = await ImageLoader.LoadAsync(f, 700); }
                 catch (Exception ex) { Log.Error(ex, $"Loading {f} for collage"); }
             }
+            PrimaryButton.IsEnabled = _thumbs.Count > 0;
+            if (_thumbs.Count < files.Count)
+                FooterNote = L.P(files.Count - _thumbs.Count, "{0} image couldn't be opened and is left out", "{0} images couldn't be opened and are left out");
             Refresh();
         };
     }
@@ -469,18 +502,25 @@ public sealed class CollageWindow : ToolWindow
 
     private void Save()
     {
-        var order = _order.Items.ToList();
+        // The pictures the preview shows: one that couldn't be read is left out here too.
+        var order = _order.Items.Where(_thumbs.ContainsKey).ToList();
+        if (order.Count == 0)
+            return;
         var options = Options();
+        var cells = CollageComposer.Cells(order.Count, options, CollageComposer.CanvasSize(options));
+        var tool = _tool;
         Close();
-        var output = OutputNaming.ForTool(order[0], _tool);
         _ = _jobs.RunAsync("Creating collage", "Collage created", [new WorkItem(order[0], L.P(order.Count, "{0} image", "{0} images"), async (progress, ct) =>
         {
+            var output = OutputNaming.ForTool(order[0], tool);
             var full = new List<BitmapSource>();
             for (int i = 0; i < order.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                // Load each image at the size its cell needs, not larger.
-                full.Add(await ImageLoader.LoadAsync(order[i], options.Width));
+                // Load each image at about the size its cell needs (three times the cell's longer side leaves room for a
+                // long picture filling a cell), not at the whole canvas's.
+                int side = (int)Math.Ceiling(Math.Max(cells[i].Width, cells[i].Height) * 3);
+                full.Add(await ImageLoader.LoadAsync(order[i], Math.Clamp(side, 64, options.Width)));
                 progress.Report(0.8 * (i + 1) / order.Count);
             }
             var result = await Application.Current.Dispatcher.InvokeAsync(() => CollageComposer.Render(full, options));

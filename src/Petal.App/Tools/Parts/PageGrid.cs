@@ -19,8 +19,14 @@ public sealed record PageSlot(int SourceIndex, int Rotation);
 public sealed class PageGrid : WrapPanel
 {
     private readonly ObservableCollection<PageSlot> _pages = [];
-    private readonly Dictionary<int, ImageSource> _thumbnails = [];
+    // One render a page, whatever number of cards show it, one at a time; none once the window is gone.
+    private readonly Dictionary<int, Task<ImageSource?>> _thumbnails = [];
+    private readonly SemaphoreSlim _renders = new(1);
+    private bool _stopped;
+    private bool _filling;
     private int _dragFrom = -1;
+    // Each list says which it is in what it drags, so a row or page dragged from another window is no index here.
+    private readonly string _dragId = Guid.NewGuid().ToString("N");
 
     public event Action? Changed;
 
@@ -29,8 +35,19 @@ public sealed class PageGrid : WrapPanel
         FlowDirection = FlowDirection.LeftToRight;
         _pages.CollectionChanged += (_, _) =>
         {
+            if (_filling) return;
             Rebuild();
             Changed?.Invoke();
+        };
+        Unloaded += (_, _) => _stopped = true;
+        Loaded += (_, _) =>
+        {
+            if (!_stopped) return;
+            // Shown again: the pages left unrendered are asked for again.
+            _stopped = false;
+            foreach (var page in _thumbnails.Where(t => t.Value.IsCompleted && t.Value.Result is null).Select(t => t.Key).ToList())
+                _thumbnails.Remove(page);
+            Rebuild();
         };
     }
 
@@ -43,9 +60,20 @@ public sealed class PageGrid : WrapPanel
 
     public void Load(int pageCount)
     {
-        _pages.Clear();
-        for (int i = 0; i < pageCount; i++)
-            _pages.Add(new PageSlot(i, 0));
+        // Every card made once, not once for each page added.
+        _filling = true;
+        try
+        {
+            _pages.Clear();
+            for (int i = 0; i < pageCount; i++)
+                _pages.Add(new PageSlot(i, 0));
+        }
+        finally
+        {
+            _filling = false;
+        }
+        Rebuild();
+        Changed?.Invoke();
     }
 
     private void Rebuild()
@@ -59,10 +87,11 @@ public sealed class PageGrid : WrapPanel
     {
         var slot = _pages[index];
         var image = new Image { Stretch = Stretch.Uniform, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(slot.Rotation) };
-        if (_thumbnails.TryGetValue(slot.SourceIndex, out var cached))
-            image.Source = cached;
+        var thumbnail = Thumbnail(slot.SourceIndex);
+        if (thumbnail.IsCompletedSuccessfully)
+            image.Source = thumbnail.Result;
         else
-            _ = LoadAsync(slot.SourceIndex, image);
+            _ = ShowAsync(thumbnail, image);
 
         var page = new Border
         {
@@ -103,21 +132,26 @@ public sealed class PageGrid : WrapPanel
         root.MouseMove += (_, e) =>
         {
             if (_dragFrom == index && e.LeftButton == MouseButtonState.Pressed && e.OriginalSource is not Button)
-                DragDrop.DoDragDrop(root, new DataObject("PetalPage", index), DragDropEffects.Move);
+                DragDrop.DoDragDrop(root, new DataObject("PetalPage", _dragId + ":" + index.ToString(CultureInfo.InvariantCulture)), DragDropEffects.Move);
         };
         root.DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent("PetalPage") ? DragDropEffects.Move : DragDropEffects.None;
+            e.Effects = DraggedHere(e.Data) is not null ? DragDropEffects.Move : DragDropEffects.None;
             e.Handled = true;
         };
         root.Drop += (_, e) =>
         {
-            if (e.Data.GetData("PetalPage") is int from && from != index)
+            if (DraggedHere(e.Data) is int from && from != index)
                 _pages.Move(from, index);
             _dragFrom = -1;
         };
         return root;
     }
+
+    /// <summary>The index of a row of this list being dragged; null for anything else.</summary>
+    private int? DraggedHere(IDataObject data) =>
+        data.GetData("PetalPage") is string text && text.StartsWith(_dragId + ":", StringComparison.Ordinal)
+        && int.TryParse(text.AsSpan(_dragId.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : null;
 
     private static Button Action(string icon, string tip, Action click)
     {
@@ -138,19 +172,34 @@ public sealed class PageGrid : WrapPanel
         return b;
     }
 
-    private async Task LoadAsync(int sourceIndex, Image target)
+    private Task<ImageSource?> Thumbnail(int sourceIndex)
     {
-        if (ThumbnailLoader is null) return;
+        if (!_thumbnails.TryGetValue(sourceIndex, out var task))
+            _thumbnails[sourceIndex] = task = RenderAsync(sourceIndex);
+        return task;
+    }
+
+    private async Task<ImageSource?> RenderAsync(int sourceIndex)
+    {
+        await _renders.WaitAsync();
         try
         {
-            var image = await ThumbnailLoader(sourceIndex);
-            if (image is null) return;
-            _thumbnails[sourceIndex] = image;
-            target.Source = image;
+            return _stopped || ThumbnailLoader is not { } loader ? null : await loader(sourceIndex);
         }
         catch
         {
             // Leave the card blank.
+            return null;
         }
+        finally
+        {
+            _renders.Release();
+        }
+    }
+
+    private static async Task ShowAsync(Task<ImageSource?> thumbnail, Image target)
+    {
+        if (await thumbnail is { } image)
+            target.Source = image;
     }
 }

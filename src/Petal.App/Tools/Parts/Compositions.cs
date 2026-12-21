@@ -133,8 +133,11 @@ public static class BackgroundComposer
             {
                 // Render the blurred background separately so the photo stays sharp.
                 var bg = new DrawingVisual();
+                // Drawn past the edges, so the blur has picture to take from there and the edges don't fade to clear.
+                var beyond = new Rect(canvas);
+                beyond.Inflate(o.BackgroundBlur * 2, o.BackgroundBlur * 2);
                 using (var bdc = bg.RenderOpen())
-                    bdc.DrawRectangle(o.Fill.Create(new Rect(canvas)), null, new Rect(canvas));
+                    bdc.DrawRectangle(o.Fill.Create(beyond), null, beyond);
                 bg.Effect = new BlurEffect { Radius = o.BackgroundBlur, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality };
                 var blurred = ImageLoader.Render(bg, (int)canvas.Width, (int)canvas.Height);
                 dc.DrawImage(blurred, new Rect(canvas));
@@ -174,7 +177,15 @@ public static class CollageComposer
     public static IReadOnlyList<Rect> Cells(int count, CollageOptions o, Size canvas)
     {
         var cells = new List<Rect>();
-        double s = o.Spacing;
+        // Spacing never takes more than half the canvas either way, so every cell keeps a size, however many images.
+        var (across, down) = o.Layout switch
+        {
+            CollageLayout.Row => (count + 1, 2),
+            CollageLayout.Column => (2, count + 1),
+            CollageLayout.Featured when count >= 2 => (3, count),
+            _ => (Math.Clamp(o.Columns, 1, Math.Max(1, count)) + 1, (int)Math.Ceiling(count / (double)Math.Clamp(o.Columns, 1, Math.Max(1, count))) + 1),
+        };
+        double s = Math.Max(0, Math.Min(o.Spacing, Math.Min(0.5 * canvas.Width / across, 0.5 * canvas.Height / down)));
         switch (o.Layout)
         {
             case CollageLayout.Row:

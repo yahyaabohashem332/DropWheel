@@ -191,10 +191,29 @@ public sealed class TextAnnotation : Annotation
     public Point Position { get; set; }
     public string Text { get; set; } = "";
 
+    /// <summary>Right to left when the text's first letter is Arabic, Persian, Urdu or Hebrew, so its marks fall where they belong.</summary>
+    public FlowDirection Direction => DirectionOf(Text);
+
+    public static FlowDirection DirectionOf(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF')
+                return FlowDirection.RightToLeft;
+            if (char.IsLetter(c))
+                return FlowDirection.LeftToRight;
+        }
+        return FlowDirection.LeftToRight;
+    }
+
+    // Right to left, FormattedText is drawn leftwards from its origin: the origin is then the right edge, so Position
+    // stays the left edge whichever way the text runs.
+    private Point Origin(FormattedText f) => Direction == FlowDirection.RightToLeft ? new Point(Position.X + f.Width, Position.Y) : Position;
+
     private FormattedText Format() => new(
         Text.Length == 0 ? " " : Text,
         CultureInfo.CurrentUICulture,
-        FlowDirection.LeftToRight,
+        Direction,
         new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
         Weight * 7,
         new SolidColorBrush(Color),
@@ -213,11 +232,11 @@ public sealed class TextAnnotation : Annotation
     {
         var f = Format();
         // A soft outline in the opposite tone keeps text readable on any photo.
-        var outline = f.BuildGeometry(Position);
+        var outline = f.BuildGeometry(Origin(f));
         bool darkText = Color.R * 0.3 + Color.G * 0.59 + Color.B * 0.11 < 128;
         var halo = new Pen(new SolidColorBrush(darkText ? Color.FromArgb(0xC0, 255, 255, 255) : Color.FromArgb(0xA0, 0, 0, 0)), Weight * 1.2) { LineJoin = PenLineJoin.Round };
         dc.DrawGeometry(null, halo, outline);
-        dc.DrawText(f, Position);
+        dc.DrawText(f, Origin(f));
     }
 
     public override void Move(Vector delta) => Position += delta;
@@ -309,6 +328,13 @@ public sealed class AnnotateEditor : FrameworkElement
     private int _nextNumber = 1;
     private TextBox? _editor;
     private readonly Canvas _host;
+    // The step to undo to, taken when an annotation is pressed and stored only once it really moves: a click that
+    // only selects isn't a step.
+    private List<Annotation>? _beforeMove;
+    // The same for a text being edited: stored once the edit changes it; and whether the text was new (its step is
+    // already stored, and goes again if it ends empty).
+    private List<Annotation>? _beforeEdit;
+    private bool _newText;
 
     public AnnotateEditor(Canvas host)
     {
@@ -382,7 +408,9 @@ public sealed class AnnotateEditor : FrameworkElement
         dc.Pop();
     }
 
-    private void Snapshot() => _undo.Push(_items.Select(a => a.Clone()).ToList());
+    private List<Annotation> Copy() => _items.Select(a => a.Clone()).ToList();
+
+    private void Snapshot() => _undo.Push(Copy());
 
     public void Undo()
     {
@@ -419,11 +447,12 @@ public sealed class AnnotateEditor : FrameworkElement
     public void ApplyColor(Color color)
     {
         Color = color;
-        if (_selected is not null)
+        if (_selected is not null && _selected.Color != color)
         {
             Snapshot();
             _selected.Color = color;
             InvalidateVisual();
+            Changed?.Invoke();
         }
     }
 
@@ -440,12 +469,12 @@ public sealed class AnnotateEditor : FrameworkElement
         var hit = _items.LastOrDefault(a => a.Hit(p));
         if (hit is not null)
         {
-            Snapshot();
+            _beforeMove = Copy();
             _selected = hit;
             _moving = true;
             CaptureMouse();
             if (e.ClickCount == 2 && hit is TextAnnotation text)
-                BeginTextEdit(text);
+                BeginTextEdit(text, isNew: false);
             InvalidateVisual();
             Changed?.Invoke();
             return;
@@ -482,7 +511,7 @@ public sealed class AnnotateEditor : FrameworkElement
         if (_active is TextAnnotation t)
         {
             _active = null;
-            BeginTextEdit(t);
+            BeginTextEdit(t, isNew: true);
         }
         else
         {
@@ -498,6 +527,13 @@ public sealed class AnnotateEditor : FrameworkElement
         var p = ToImage(e.GetPosition(this));
         if (_moving && _selected is not null)
         {
+            if (p == _start)
+                return;
+            if (_beforeMove is not null)
+            {
+                _undo.Push(_beforeMove);
+                _beforeMove = null;
+            }
             _selected.Move(p - _start);
             _start = p;
             InvalidateVisual();
@@ -531,8 +567,19 @@ public sealed class AnnotateEditor : FrameworkElement
         }
         _active = null;
         _moving = false;
+        _beforeMove = null;
         InvalidateVisual();
         Changed?.Invoke();
+    }
+
+    /// <summary>Ends the text being typed, if there is one (as Esc does). True when there was.</summary>
+    public bool FinishText()
+    {
+        if (_editor is null)
+            return false;
+        CommitText();
+        Focus();
+        return true;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -543,8 +590,12 @@ public sealed class AnnotateEditor : FrameworkElement
         else if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { Undo(); e.Handled = true; }
     }
 
-    private void BeginTextEdit(TextAnnotation text)
+    private void BeginTextEdit(TextAnnotation text, bool isNew)
     {
+        _newText = isNew;
+        _beforeEdit = isNew ? null : Copy();
+        // Selecting it to edit is no step of its own.
+        _beforeMove = null;
         var r = ImageRect();
         _editor = new TextBox
         {
@@ -555,6 +606,12 @@ public sealed class AnnotateEditor : FrameworkElement
             Foreground = new SolidColorBrush(text.Color),
             Background = new SolidColorBrush(Color.FromArgb(0xE6, 255, 255, 255)),
             Tag = text,
+            FlowDirection = text.Direction,
+        };
+        _editor.TextChanged += (_, _) =>
+        {
+            if (_editor is { } box)
+                box.FlowDirection = TextAnnotation.DirectionOf(box.Text);
         };
         Canvas.SetLeft(_editor, r.X + text.Position.X * Scale);
         Canvas.SetTop(_editor, r.Y + text.Position.Y * Scale);
@@ -575,6 +632,7 @@ public sealed class AnnotateEditor : FrameworkElement
     private void CommitText()
     {
         if (_editor?.Tag is not TextAnnotation text) return;
+        var before = text.Text;
         text.Text = _editor.Text.Trim();
         _host.Children.Remove(_editor);
         _editor = null;
@@ -583,6 +641,13 @@ public sealed class AnnotateEditor : FrameworkElement
             _items.Remove(text);
             _selected = null;
         }
+        // A new text left empty leaves nothing to undo; an old one counts as a step only when it changed.
+        if (_newText && text.Text.Length == 0 && _undo.Count > 0)
+            _undo.Pop();
+        else if (!_newText && _beforeEdit is not null && text.Text != before)
+            _undo.Push(_beforeEdit);
+        _beforeEdit = null;
+        _newText = false;
         InvalidateVisual();
         Changed?.Invoke();
     }

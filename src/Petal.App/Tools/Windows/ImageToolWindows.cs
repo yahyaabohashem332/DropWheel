@@ -73,6 +73,7 @@ public sealed class CropImageWindow : ToolWindow
         {
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) ApplySize(); };
             box.LostKeyboardFocus += (_, _) => ApplySize();
+            box.TextChanged += (_, _) => Sync();
         }
         _crop.Changed += r =>
         {
@@ -94,6 +95,8 @@ public sealed class CropImageWindow : ToolWindow
 
         if (!batch)
         {
+            // Until the picture is open: there is nothing to crop yet.
+            PrimaryButton.IsEnabled = false;
             Loaded += async (_, _) =>
             {
                 try
@@ -103,6 +106,7 @@ public sealed class CropImageWindow : ToolWindow
                     _crop.SourceSize = new Size(info.DisplayWidth, info.DisplayHeight);
                     _crop.Reset();
                     _crop.Focus();
+                    PrimaryButton.IsEnabled = true;
                 }
                 catch (Exception ex)
                 {
@@ -117,13 +121,14 @@ public sealed class CropImageWindow : ToolWindow
     private void Sync()
     {
         if (_files.Count > 1)
-            PrimaryButton.IsEnabled = _ratio.Value > 0 || (int.TryParse(_w.Text, out _) && int.TryParse(_h.Text, out _));
+            PrimaryButton.IsEnabled = _ratio.Value > 0 || (int.TryParse(_w.Text, out var w) && int.TryParse(_h.Text, out var h) && w > 0 && h > 0);
     }
 
     private void ApplySize()
     {
         if (_syncing) return;
-        if (int.TryParse(_w.Text, out var w) && int.TryParse(_h.Text, out var h))
+        // Several images have no one picture to draw the frame on: the size is used as typed.
+        if (_files.Count == 1 && _crop.SourceSize.Width > 0 && int.TryParse(_w.Text, out var w) && int.TryParse(_h.Text, out var h) && w > 0 && h > 0)
             _crop.SetSize(w, h);
         Sync();
     }
@@ -135,10 +140,11 @@ public sealed class CropImageWindow : ToolWindow
             var r = _crop.Crop;
             var rect = new PixelRect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height);
             var file = _files[0];
-            var output = OutputNaming.ForTool(file, _tool);
+            var tool = _tool;
             Close();
             _ = _jobs.RunAsync("Cropping", "Cropped", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
             {
+                var output = OutputNaming.ForTool(file, tool);
                 await ImageCropper.CropAsync(file, output, rect, p, ct);
                 return (IReadOnlyList<string>)[output];
             })], _at);
@@ -222,7 +228,7 @@ public sealed class RedactPhotoWindow : ToolWindow
         PrimaryButton.Content = L.T("Save Redacted Copy");
         PrimaryButton.Click += (_, _) => Apply();
         PrimaryButton.IsEnabled = false;
-        _canvas.Changed += () => PrimaryButton.IsEnabled = _canvas.Boxes.Count > 0;
+        _canvas.Changed += SyncSave;
         FooterNote = Path.GetFileName(OutputNaming.ForTool(file, tool));
         SyncFill();
 
@@ -253,8 +259,17 @@ public sealed class RedactPhotoWindow : ToolWindow
         _canvas.Refresh();
     }
 
+    // Searches still running: saving waits for them, or a copy could go out without what they were about to cover.
+    private int _detecting;
+
+    private void SyncSave() => PrimaryButton.IsEnabled = _canvas.Boxes.Count > 0 && _detecting == 0;
+
+    internal override bool HasUnsavedWork => !_saving && _canvas.Boxes.Count > 0;
+
     private async Task DetectPrivateAsync()
     {
+        _detecting++;
+        SyncSave();
         _faces.IsEnabled = _text.IsEnabled = _private.IsEnabled = false;
         _status.Text = L.T("Looking for private details…");
         try
@@ -275,12 +290,16 @@ public sealed class RedactPhotoWindow : ToolWindow
         finally
         {
             _faces.IsEnabled = _text.IsEnabled = _private.IsEnabled = true;
+            _detecting--;
+            SyncSave();
         }
     }
 
     private async Task DetectAsync(bool faces)
     {
-        _faces.IsEnabled = _text.IsEnabled = false;
+        _detecting++;
+        SyncSave();
+        _faces.IsEnabled = _text.IsEnabled = _private.IsEnabled = false;
         _status.Text = L.T(faces ? "Looking for faces…" : "Looking for text…");
         try
         {
@@ -304,7 +323,9 @@ public sealed class RedactPhotoWindow : ToolWindow
         }
         finally
         {
-            _faces.IsEnabled = _text.IsEnabled = true;
+            _faces.IsEnabled = _text.IsEnabled = _private.IsEnabled = true;
+            _detecting--;
+            SyncSave();
         }
     }
 
@@ -321,11 +342,13 @@ public sealed class RedactPhotoWindow : ToolWindow
             _ = SavePrivateAsync(regions);
             return;
         }
-        var output = OutputNaming.ForTool(_file, _tool);
+        var (file, tool) = (_file, _tool);
+        _saving = true;
         Close();
-        _ = _jobs.RunAsync("Redacting", "Redacted", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+        _ = _jobs.RunAsync("Redacting", "Redacted", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
-            await ImageRedactor.RedactAsync(_file, output, regions, p, ct);
+            var output = OutputNaming.ForTool(file, tool);
+            await ImageRedactor.RedactAsync(file, output, regions, p, ct);
             return (IReadOnlyList<string>)[output];
         })], _at);
     }
