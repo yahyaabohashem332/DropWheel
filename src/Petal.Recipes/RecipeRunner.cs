@@ -78,7 +78,7 @@ public sealed class RecipeRunner(ConverterRegistry converters, ConversionSetting
         {
             case RecipeStepKind.Convert:
             {
-                var favourite = new Favourite { Format = step.Format ?? "", LongestSide = step.LongestSide, Quality = step.Quality };
+                var favourite = new Favourite { Format = step.Format ?? "", LongestSide = step.LongestSide, Quality = step.Quality, Dpi = step.Dpi };
                 var target = favourite.Target ?? throw new InvalidOperationException($"\"{step.Format}\" isn't a format DropWheel can write.");
                 var converter = favourite.ConverterFor(format, converters)
                     ?? throw new InvalidOperationException($"{format.Label} can't be converted to {target.Label}.");

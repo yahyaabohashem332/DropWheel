@@ -210,6 +210,9 @@ public sealed class WheelRepairTests : IDisposable
         Assert.Equal([Petal.Recipes.RecipeStepKind.Convert, Petal.Recipes.RecipeStepKind.Clean], steps.Select(s => s.Kind));
         favourite.RemoveMetadata = false;
         Assert.Single(Chains.StepsFor(new Petal.App.Overlay.WheelItem("E-MAIL", "E-mail", null, favourite))!);
+        // Pages drawn as pictures in a chain are drawn at the favourite's resolution.
+        var pages = new Favourite { Name = "Print", Format = "png", Dpi = 600 };
+        Assert.Equal(600, Chains.StepsFor(new Petal.App.Overlay.WheelItem("PRINT", "Print", null, pages))![0].Dpi);
     }
 
     [Fact]

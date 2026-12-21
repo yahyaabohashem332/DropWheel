@@ -45,6 +45,9 @@ public sealed class RecipeStep
     /// <summary>Convert: as in <see cref="Favourite.Quality"/> (0 = Settings).</summary>
     public int Quality { get; set; }
 
+    /// <summary>Convert: as in <see cref="Favourite.Dpi"/>, for pages drawn as pictures (0 = Settings).</summary>
+    public int Dpi { get; set; }
+
     /// <summary>Compress: a <see cref="ShareTarget.Id"/>, or null for a preset.</summary>
     public string? App { get; set; }
 
