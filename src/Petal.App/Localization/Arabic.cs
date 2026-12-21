@@ -4242,5 +4242,13 @@ internal static class Arabic
         ["Answers come from DropWheel's own guide, worked out by {0}, on your own key."] = "الإجابات من دليل DropWheel نفسه، ويستخرجها {0} بمفتاحك.",
         ["Windows can't play this kind of sound."] = "لا يستطيع Windows تشغيل هذا النوع من الصوت.",
         ["It can't be shared: it was moved or deleted, or DropWheel can't open it."] = "لا يمكن مشاركته: نُقل أو حُذف، أو لا يستطيع DropWheel فتحه.",
+        ["This recording can't be played here."] = "لا يمكن تشغيل هذا التسجيل هنا.",
+        ["{0} images couldn't be opened and are left out"] = "تعذّر فتح صورة واحدة فتُركت|تعذّر فتح صورتين فتُركتا|تعذّر فتح {0} صور فتُركت|تعذّر فتح {0} صورة فتُركت|تعذّر فتح {0} صورة فتُركت",
+        ["Start over? The lines you corrected will be lost."] = "البدء من جديد؟ ستضيع الجمل التي صحّحتها.",
+        ["Close without dubbing? The lines you corrected will be lost."] = "الإغلاق دون دبلجة؟ ستضيع الجمل التي صحّحتها.",
+        ["Clear the history? Its files stay, but nothing in it can be undone afterwards."] = "مسح السجل؟ تبقى ملفاته، لكن لن يمكن التراجع عن شيء منه بعد ذلك.",
+        ["Sorts the files of “{0}” into folders. Nothing is copied or deleted."] = "يرتّب ملفات «{0}» في مجلدات. لا يُنسخ شيء ولا يُحذف.",
+        ["Moving to the Recycle Bin…"] = "جارٍ النقل إلى سلة المحذوفات…",
+        ["They can be put back from the Recycle Bin."] = "يمكن إعادتها من سلة المحذوفات.",
     };
 }
