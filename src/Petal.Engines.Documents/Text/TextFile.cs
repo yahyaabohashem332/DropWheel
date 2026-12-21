@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace Petal.Engines.Documents.Text;
@@ -28,7 +27,70 @@ internal static class TextFile
         return encoding.GetString(bytes, skip, bytes.Length - skip);
     }
 
+    /// <summary>
+    /// A page of HTML or XHTML: text that isn't Unicode is read in the encoding the page names at its top
+    /// (charset="windows-1256", encoding="iso-8859-9"), else as any other text.
+    /// </summary>
+    public static string DecodeMarkup(byte[] bytes)
+    {
+        if (Unicode(bytes) is null && Declared(bytes) is { } declared)
+            return declared.GetString(bytes);
+        return Decode(bytes);
+    }
+
+    private static Encoding? Declared(byte[] bytes)
+    {
+        var top = Encoding.Latin1.GetString(bytes, 0, Math.Min(bytes.Length, 2048));
+        var match = System.Text.RegularExpressions.Regex.Match(top, @"(?:charset|encoding)\s*=\s*[""']?\s*([\w.:-]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success)
+            return null;
+        try
+        {
+            var encoding = Encoding.GetEncoding(match.Groups[1].Value);
+            // The bytes have shown already that they are no UTF-16.
+            return encoding is UnicodeEncoding or UTF32Encoding ? null : encoding;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public static (Encoding Encoding, int BomLength) Detect(ReadOnlySpan<byte> b)
+    {
+        if (Unicode(b) is { } unicode)
+            return unicode;
+        if (MostlyUtf8(b))
+            return (Utf8NoBom, 0);
+        try
+        {
+            // The page Windows uses for programs without Unicode, which the command line's fixed culture doesn't tell.
+            return (Encoding.GetEncoding(0), 0);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            return (Encoding.Latin1, 0);
+        }
+    }
+
+    /// <summary>UTF-8 with a few damaged bytes: letters of several bytes that are whole far outnumber the bytes that fit nowhere.</summary>
+    private static bool MostlyUtf8(ReadOnlySpan<byte> b)
+    {
+        int whole = 0, bad = 0;
+        while (b.Length > 0)
+        {
+            var status = Rune.DecodeFromUtf8(b, out _, out var used);
+            if (status != System.Buffers.OperationStatus.Done)
+                bad++;
+            else if (used > 1)
+                whole++;
+            b = b[Math.Max(used, 1)..];
+        }
+        return whole > 4 * bad;
+    }
+
+    /// <summary>The Unicode encoding the bytes are surely in, by their mark or their make-up; null when they are in none.</summary>
+    private static (Encoding Encoding, int BomLength)? Unicode(ReadOnlySpan<byte> b)
     {
         if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)
             return (Utf8NoBom, 3);
@@ -49,16 +111,7 @@ internal static class TextFile
         }
         catch (DecoderFallbackException)
         {
-            EnsureCodePages();
-            var codePage = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
-            try
-            {
-                return (Encoding.GetEncoding(codePage), 0);
-            }
-            catch (ArgumentException)
-            {
-                return (Encoding.Latin1, 0);
-            }
+            return null;
         }
     }
 

@@ -20,7 +20,9 @@ internal sealed class MarkdownWriter
     {
         string? folder = null;
         var saved = new Dictionary<ImageData, string>(ReferenceEqualityComparer.Instance);
-        var writer = new MarkdownWriter(image =>
+        try
+        {
+            var writer = new MarkdownWriter(image =>
         {
             if (saved.TryGetValue(image, out var rel))
                 return rel;
@@ -35,9 +37,17 @@ internal sealed class MarkdownWriter
             rel = Uri.EscapeDataString(Path.GetFileName(folder)) + "/" + name;
             saved[image] = rel;
             return rel;
-        });
-        File.WriteAllText(tempPath, writer.Render(doc), Text.TextFile.Utf8NoBom);
-        return folder;
+            });
+            File.WriteAllText(tempPath, writer.Render(doc), Text.TextFile.Utf8NoBom);
+            return folder;
+        }
+        catch
+        {
+            // A failed job leaves no pictures behind.
+            if (folder is not null)
+                Util.SafeOutput.TryDeleteDirectory(folder);
+            throw;
+        }
     }
 
     public static string ToMarkdown(DocModel doc, Func<ImageData, string>? imagePath = null) =>
@@ -63,6 +73,7 @@ internal sealed class MarkdownWriter
 
     private void WriteBlock(Block block, string indent)
     {
+        Util.Nesting.Check();
         switch (block)
         {
             case Heading h:
@@ -70,7 +81,8 @@ internal sealed class MarkdownWriter
                 break;
             case Paragraph p:
             {
-                var text = InlineText(p.Inlines);
+                // Space at a paragraph's start (a Word indent) would make it code.
+                var text = InlineText(p.Inlines).TrimStart(' ', '\t');
                 if (text.Trim().Length == 0)
                     break;
                 AppendLines(EscapeLineStarts(text), indent);
@@ -152,20 +164,12 @@ internal sealed class MarkdownWriter
 
     private void WriteTable(Table table, string indent)
     {
-        var columns = Math.Max(1, table.ColumnCount);
-        var rows = table.Rows.Select(r =>
-        {
-            var cells = new List<string>();
-            foreach (var c in r.Cells)
-            {
-                cells.Add(CellText(c));
-                for (var k = 1; k < c.ColSpan; k++)
-                    cells.Add("");
-            }
-            while (cells.Count < columns) cells.Add("");
-            return cells;
-        }).ToList();
+        // Each cell under its own column: a merged one in its first, the columns and rows it covers empty.
+        var rows = TableLayout.Filled(table).Select(r => r.Select(c => c is null ? "" : CellText(c)).ToList()).ToList();
         if (rows.Count == 0)
+            return;
+        var columns = rows[0].Count;
+        if (columns == 0)
             return;
 
         // Pipe tables always have a header line; use the first row when none is marked.
@@ -191,6 +195,7 @@ internal sealed class MarkdownWriter
                 Heading h => InlineText(h.Inlines, " "),
                 ImageBlock img => ImageMarkdown(img.Image),
                 ListBlock l => string.Join("<br>", l.Items.Select(i => "• " + i.Blocks.PlainText())),
+                Table or Quote => Escape(new[] { block }.PlainText()),
                 _ => block is CodeBlock c ? c.Text : "",
             });
         }

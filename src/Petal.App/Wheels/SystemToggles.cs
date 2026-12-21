@@ -270,7 +270,8 @@ public static partial class SystemToggles
 
     /// <summary>"E:" for each removable drive or disc drive that holds something.</summary>
     public static IEnumerable<string> RemovableDrives() => DriveInfo.GetDrives()
-        .Where(d => d.DriveType is DriveType.Removable || d.DriveType == DriveType.CDRom && d.IsReady)
+        // An empty card reader slot is removable but not ready: there is nothing to eject.
+        .Where(d => d.DriveType is DriveType.Removable or DriveType.CDRom && d.IsReady)
         .Select(d => d.Name.TrimEnd('\\'));
 
     private static bool Eject(string drive)

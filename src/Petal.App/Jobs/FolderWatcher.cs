@@ -38,26 +38,109 @@ public sealed class FolderWatcher : IDisposable
         StopAll();
         _stop = new CancellationTokenSource();
         foreach (var rule in rules.Where(r => r.Enabled))
+            StartWatch(rule.Copy(), null);
+    }
+
+    /// <summary>Folders that aren't there yet (a USB disk, a network drive after sign-in), looked for each minute.</summary>
+    private readonly List<(WatchRule Rule, DateTime? Since)> _missing = [];
+    private DispatcherTimer? _retry;
+
+    /// <summary>Watches the rule's folder; with <paramref name="since"/>, files that came since then are handled too.</summary>
+    private void StartWatch(WatchRule rule, DateTime? since)
+    {
+        if (!Directory.Exists(rule.Folder))
         {
-            if (!Directory.Exists(rule.Folder))
-            {
-                Log.Info($"Automation skipped, folder not found: {rule.Folder}");
-                continue;
-            }
+            Log.Info($"Automation waits for its folder: {rule.Folder}");
+            _missing.Add((rule, since));
+            _retry ??= new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Retry(), _ui);
+            _retry.Start();
+            return;
+        }
+        try
+        {
+            var watch = new Watch(this, rule);
+            _watches.Add(watch);
+            if (since is { } from)
+                CatchUp(watch, from);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, $"Watching {rule.Folder}");
+        }
+    }
+
+    private void Retry()
+    {
+        var waiting = _missing.ToList();
+        _missing.Clear();
+        foreach (var (rule, since) in waiting)
+            StartWatch(rule, since);
+        if (_missing.Count == 0)
+            _retry?.Stop();
+    }
+
+    /// <summary>
+    /// The system watcher failed (its drive went away, or too many files came at once for its buffer): it is made
+    /// again, and the files that came since the last one it told of are looked at.
+    /// </summary>
+    private void Restart(Watch watch)
+    {
+        if (!_watches.Remove(watch))
+            return;
+        watch.Dispose();
+        StartWatch(watch.Rule, watch.LastEvent);
+    }
+
+    private void CatchUp(Watch watch, DateTime since)
+    {
+        var stop = _stop.Token;
+        _ = Task.Run(() =>
+        {
             try
             {
-                _watches.Add(new Watch(this, rule.Copy()));
+                var options = new EnumerationOptions { RecurseSubdirectories = watch.Rule.IncludeSubfolders, IgnoreInaccessible = true };
+                foreach (var file in new DirectoryInfo(watch.Rule.Folder).EnumerateFiles("*", options))
+                {
+                    if (stop.IsCancellationRequested)
+                        return;
+                    if (file.CreationTimeUtc >= since || file.LastWriteTimeUtc >= since)
+                        Arrived(watch, file.FullName);
+                }
             }
-            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Error(ex, $"Watching {rule.Folder}");
+                Log.Error(ex, $"Looking through {watch.Rule.Folder}");
             }
+        }, stop);
+    }
+
+    /// <summary>Files an undo puts back where they arrived, and until when the watchers leave them alone.</summary>
+    private static readonly Dictionary<string, DateTime> Returning = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Undo is putting these files back: for a minute their arrival isn't something new to handle.</summary>
+    public static void PuttingBack(IEnumerable<string> paths)
+    {
+        var until = DateTime.UtcNow.AddMinutes(1);
+        lock (Returning)
+        {
+            foreach (var path in paths)
+                Returning[Path.GetFullPath(path)] = until;
+        }
+    }
+
+    internal static bool IsReturning(string path)
+    {
+        lock (Returning)
+        {
+            foreach (var old in Returning.Where(r => r.Value < DateTime.UtcNow).Select(r => r.Key).ToList())
+                Returning.Remove(old);
+            return Returning.ContainsKey(Path.GetFullPath(path));
         }
     }
 
     private void Arrived(Watch watch, string path)
     {
-        if (!watch.Rule.Wants(path))
+        if (!watch.Rule.Wants(path) || IsReturning(path))
             return;
         lock (_waiting)
         {
@@ -209,6 +292,8 @@ public sealed class FolderWatcher : IDisposable
     private void StopAll()
     {
         _stop.Cancel();
+        _missing.Clear();
+        _retry?.Stop();
         foreach (var watch in _watches)
             watch.Dispose();
         _watches.Clear();
@@ -236,13 +321,20 @@ public sealed class FolderWatcher : IDisposable
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
                 InternalBufferSize = 64 * 1024,
             };
-            _watcher.Created += (_, e) => owner.Arrived(this, e.FullPath);
-            _watcher.Renamed += (_, e) => owner.Arrived(this, e.FullPath);
-            _watcher.Error += (_, e) => Log.Error(e.GetException(), $"Watching {rule.Folder}");
+            _watcher.Created += (_, e) => { LastEvent = DateTime.UtcNow; owner.Arrived(this, e.FullPath); };
+            _watcher.Renamed += (_, e) => { LastEvent = DateTime.UtcNow; owner.Arrived(this, e.FullPath); };
+            _watcher.Error += (_, e) =>
+            {
+                Log.Error(e.GetException(), $"Watching {rule.Folder}");
+                _ = owner._ui.BeginInvoke(() => owner.Restart(this));
+            };
             _watcher.EnableRaisingEvents = true;
         }
 
         public WatchRule Rule { get; }
+
+        /// <summary>When the last file it told of came (or when it began): after a failure, what came later is looked at.</summary>
+        public DateTime LastEvent { get; private set; } = DateTime.UtcNow;
 
         /// <summary>On the UI thread: gathers files that arrive close together.</summary>
         public void Add(string path)

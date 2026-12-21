@@ -33,7 +33,7 @@ internal static class VCard
     {
         // The file's own encoding: UTF-8 (with or without BOM) or UTF-16; quoted-printable parts say theirs.
         var text = bytes.Length >= 2 && (bytes[0] == 0xFF && bytes[1] == 0xFE || bytes[0] == 0xFE && bytes[1] == 0xFF)
-            ? Encoding.Unicode.GetString(bytes).TrimStart('﻿')
+            ? (bytes[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode).GetString(bytes).TrimStart('﻿')
             : new UTF8Encoding(false).GetString(bytes).TrimStart('﻿');
         var contacts = new List<Contact>();
         Contact? current = null;
@@ -71,8 +71,8 @@ internal static class VCard
             var parameters = Parameters(parts.Skip(1));
             if (parameters.TryGetValue("ENCODING", out var encoding) && encoding.Equals("QUOTED-PRINTABLE", StringComparison.OrdinalIgnoreCase))
                 value = QuotedPrintable(value, parameters.GetValueOrDefault("CHARSET") ?? "UTF-8");
-            else if (parameters.ContainsKey("ENCODING"))
-                continue; // base64 photos, sounds, keys
+            else if (encoding is not null && (encoding.Equals("B", StringComparison.OrdinalIgnoreCase) || encoding.Equals("BASE64", StringComparison.OrdinalIgnoreCase)))
+                continue; // photos, sounds, keys; 7BIT and 8BIT are plain text
             var type = Type(parameters);
             switch (name)
             {
@@ -244,8 +244,19 @@ internal static class VCard
         return encoding.GetString(bytes.ToArray());
     }
 
-    private static string Unescape(string value) =>
-        value.Replace("\\n", "\n").Replace("\\N", "\n").Replace("\\,", ",").Replace("\\;", ";").Replace("\\:", ":").Replace("\\\\", "\\");
+    /// <summary>One pass, so that the "n" after an escaped backslash ("C:\\new") stays a letter.</summary>
+    private static string Unescape(string value)
+    {
+        var text = new StringBuilder(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (value[i] != '\\' || i + 1 == value.Length || value[i + 1] is not ('n' or 'N' or ',' or ';' or ':' or '\\'))
+                text.Append(value[i]);
+            else
+                text.Append(value[++i] is 'n' or 'N' ? '\n' : value[i]);
+        }
+        return text.ToString();
+    }
 
     /// <summary>Splits on <paramref name="separator"/> except where it is escaped, and unescapes each part.</summary>
     private static List<string> SplitEscaped(string value, char separator)

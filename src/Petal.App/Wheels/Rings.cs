@@ -103,10 +103,14 @@ public static class Rings
             case EntryKind.App:
             {
                 var name = e.Name ?? AppName(e.Path);
-                bool there = e.Path is { Length: > 0 } p && (p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || File.Exists(p) || Directory.Exists(p));
+                // A program on another PC that nobody here has agreed to isn't looked at: Windows would sign in to
+                // that PC to look, and an unreachable one would hold the wheel up.
+                bool untouched = EntryTrust.IsRemote(e.Path) && EntryTrust.NeedsAsking(e);
+                bool there = untouched || e.Path is { Length: > 0 } p && (p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                    || File.Exists(Environment.ExpandEnvironmentVariables(p)) || Directory.Exists(Environment.ExpandEnvironmentVariables(p)));
                 return new WheelItem(e.Label ?? name.ToUpperInvariant(), name, e.Icon, e)
                 {
-                    Picture = e.Icon is null && e.Path is { } path ? IconOf(path) : null,
+                    Picture = e.Icon is null && !untouched && e.Path is { } path ? IconOf(path) : null,
                     Tint = tint,
                     Note = "Open",
                     Unavailable = there ? null : "The program isn't there any more",
@@ -143,7 +147,8 @@ public static class Rings
                 {
                     Tint = tint,
                     Note = "Open",
-                    Unavailable = e.Path is { } path && Directory.Exists(Environment.ExpandEnvironmentVariables(path)) ? null : "The folder isn't there any more",
+                    Unavailable = e.Path is { } path && (EntryTrust.IsRemote(path) && EntryTrust.NeedsAsking(e) || Directory.Exists(Environment.ExpandEnvironmentVariables(path)))
+                        ? null : "The folder isn't there any more",
                     Blocked = true,
                 };
             }
@@ -221,7 +226,7 @@ public static class Rings
             };
             return new WheelItem(label, preview, clip.Kind switch { Clips.ClipKind.Picture => "image", Clips.ClipKind.Files => "folder", _ => clip.Pinned ? "pin" : "fileText" }, clip)
             {
-                Picture = clip.Kind == Clips.ClipKind.Picture ? clip.Picture() : null,
+                Picture = clip.Kind == Clips.ClipKind.Picture ? clip.Thumbnail() : null,
                 Note = clip.Pinned ? "Pinned · paste it" : "Paste it",
                 Tint = Colour(e.Tint),
             };
@@ -280,8 +285,8 @@ public static class EntryRunner
                     await Screen.Workspaces.OpenAsync(workspace);
                     return;
                 case Clips.ClipItem clip:
-                    if (!await Clips.ClipboardHistory.PasteAsync(clip, target))
-                        host.Card(at, L.T("On the clipboard"), L.T("Paste it with Ctrl+V."), true);
+                    if (Clips.ClipboardHistory.Card(await Clips.ClipboardHistory.PasteAsync(clip, target)) is { } card)
+                        host.Card(at, card.Title, card.Subtitle, card.Ok);
                     return;
                 case Screen.CircleChoice choice:
                     await choice.Run();
@@ -298,8 +303,13 @@ public static class EntryRunner
         }
     }
 
+    /// <summary>Starts a program or opens a document; tests put a stand-in here so nothing is started.</summary>
+    internal static Action<ProcessStartInfo> Launch = start => Process.Start(start);
+
     private static async Task RunAsync(WheelEntry e, WheelItem item, ScreenPoint at, IntPtr target, IWheelHost host)
     {
+        if (e.Kind != EntryKind.Script && EntryTrust.NeedsAsking(e) && !await EntryTrust.Ask(e, at))
+            return;
         switch (e.Kind)
         {
             case EntryKind.Action:
@@ -317,10 +327,15 @@ public static class EntryRunner
                 await ScriptRunner.RunAsync(e, target, host, at);
                 return;
             case EntryKind.Folder when e.Path is { } folder:
-                SystemToggles.Open(Environment.ExpandEnvironmentVariables(folder));
+                // Only a folder: a program's path here would otherwise be started by Windows.
+                folder = Environment.ExpandEnvironmentVariables(folder);
+                if (Directory.Exists(folder))
+                    Open(folder);
+                else
+                    host.Card(at, L.T("The folder isn't there any more"), folder, false);
                 return;
             case EntryKind.Link when e.Path is { } link:
-                SystemToggles.Open(link);
+                Open(link);
                 return;
             case EntryKind.Workspace when SettingsStore.Current.Workspaces.FirstOrDefault(w => w.Id == e.Path) is { } workspace:
                 await Screen.Workspaces.OpenAsync(workspace);
@@ -333,7 +348,8 @@ public static class EntryRunner
     {
         if (e.Path is not { Length: > 0 } path)
             return;
-        var exe = Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(path) : path;
+        var expanded = Environment.ExpandEnvironmentVariables(path);
+        var exe = Path.GetExtension(expanded).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(expanded) : expanded;
         if (exe is not null && string.IsNullOrEmpty(e.Arguments) && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             var open = RunningApps.List().FirstOrDefault(w => string.Equals(w.ExePath, exe, StringComparison.OrdinalIgnoreCase));
@@ -343,7 +359,19 @@ public static class EntryRunner
         var start = new ProcessStartInfo(Environment.ExpandEnvironmentVariables(path)) { UseShellExecute = true };
         if (!string.IsNullOrWhiteSpace(e.Arguments))
             start.Arguments = e.Arguments;
-        Process.Start(start);
+        Launch(start);
+    }
+
+    private static void Open(string target)
+    {
+        try
+        {
+            Launch(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error(ex, $"Opening {target}");
+        }
     }
 
     /// <summary>Where a .lnk shortcut points, or null.</summary>
@@ -381,13 +409,8 @@ public static class ScriptRunner
     {
         if (string.IsNullOrWhiteSpace(e.Script))
             return;
-        if (!SettingsStore.Current.ApprovedPetals.Contains(Fingerprint(e)))
-        {
-            var allowed = new TaskCompletionSource<bool>();
-            ConfirmScriptWindow.Ask(e, at, allowed);
-            if (!await allowed.Task)
-                return;
-        }
+        if (EntryTrust.NeedsAsking(e) && !await EntryTrust.Ask(e, at))
+            return;
         var (text, files) = await InputAsync(e.Input, target);
         if (e.Input == ScriptInput.SelectedText && string.IsNullOrEmpty(text))
         {
@@ -402,8 +425,26 @@ public static class ScriptRunner
         var name = e.Name ?? L.T("Script");
         var card = Hud.HudCard.ShowAt(at, L.F("Running {0}", name), "");
         card.SetProgress(null);
-        var (code, output, error) = await Task.Run(() => Run(e, text, files));
+        // The card's x stops the script and everything it started.
+        using var stop = new CancellationTokenSource();
+        card.CancelRequested += () => { try { stop.Cancel(); } catch (ObjectDisposedException) { } };
+        int code;
+        string output, error;
+        try
+        {
+            (code, output, error) = await Task.Run(() => Run(e, text, files, stop.Token));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            card.Fail(L.F("{0} failed", name), ex.Message);
+            return;
+        }
         Stats.Statistics.RecordPetal("entry:" + e.Id, 0, 0, 0);
+        if (stop.IsCancellationRequested)
+        {
+            card.Fail(L.T("Cancelled"), name);
+            return;
+        }
         if (code == 0)
         {
             var first = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
@@ -460,7 +501,7 @@ public static class ScriptRunner
     }
 
     /// <summary>Runs it and waits: the exit code and what it printed.</summary>
-    internal static (int Code, string Output, string Error) Run(WheelEntry e, string text, IReadOnlyList<string> files)
+    internal static (int Code, string Output, string Error) Run(WheelEntry e, string text, IReadOnlyList<string> files, CancellationToken cancel = default)
     {
         var temp = Path.Combine(Path.GetTempPath(), "petal-script-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(temp);
@@ -477,10 +518,13 @@ public static class ScriptRunner
             }
             else
             {
-                var body = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" + e.Script;
+                // A file, not the command line: a long script made a command line over Windows' 32K limit.
+                // With its BOM, Windows PowerShell reads it as UTF-8.
+                var script = Path.Combine(temp, "script.ps1");
+                File.WriteAllText(script, "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\r\n" + e.Script!.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
                 start = new ProcessStartInfo(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"))
                 {
-                    ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(body)) },
+                    ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script },
                 };
             }
             start.UseShellExecute = false;
@@ -497,12 +541,18 @@ public static class ScriptRunner
             using var process = Process.Start(start)!;
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(TimeSpan.FromMinutes(10)))
+            // A program the script started may keep its output open long after: what came by then is enough.
+            string Read(Task<string> stream) => stream.Wait(TimeSpan.FromSeconds(3)) ? stream.Result : "";
+            using (cancel.Register(() => { try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }))
             {
-                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return (-1, output.Result, L.T("It ran for ten minutes and was stopped."));
+                if (!process.WaitForExit(TimeSpan.FromMinutes(10)))
+                {
+                    try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                    return (-1, Read(output), L.T("It ran for ten minutes and was stopped."));
+                }
+                process.WaitForExit();
             }
-            return (process.ExitCode, output.Result, error.Result);
+            return (process.ExitCode, Read(output), Read(error));
         }
         finally
         {

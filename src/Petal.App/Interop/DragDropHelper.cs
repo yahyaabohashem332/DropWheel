@@ -71,11 +71,12 @@ internal sealed class DragDropHelper
     public static void SetDescription(IDataObject data, string? message, string? insert = null)
     {
         if (data is not ComTypes.IDataObject com) return;
+        var hglobal = IntPtr.Zero;
         try
         {
             const int maxPath = 260;
             int size = 4 + maxPath * 2 * 2;
-            var hglobal = Marshal.AllocHGlobal(size);
+            hglobal = Marshal.AllocHGlobal(size);
             var bytes = new byte[size];
             BitConverter.GetBytes(message is null ? DropImageInvalid : DropImageCopy).CopyTo(bytes, 0);
             if (message is not null)
@@ -99,10 +100,18 @@ internal sealed class DragDropHelper
             };
             var medium = new ComTypes.STGMEDIUM { tymed = ComTypes.TYMED.TYMED_HGLOBAL, unionmember = hglobal };
             com.SetData(ref format, ref medium, true);
+            // The source owns it now.
+            hglobal = IntPtr.Zero;
         }
         catch
         {
             // Sources that do not use the shell drag image ignore descriptions.
+        }
+        finally
+        {
+            // Refused (SetData threw): nobody else will free it.
+            if (hglobal != IntPtr.Zero)
+                Marshal.FreeHGlobal(hglobal);
         }
     }
 

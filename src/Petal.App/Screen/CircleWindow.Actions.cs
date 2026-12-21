@@ -449,8 +449,7 @@ internal sealed partial class CircleWindow
                         .FirstOrDefault();
                     if (topWarning != null)
                     {
-                        // The detail is written in English only, so other languages show the warning's name alone.
-                        fakeWarnings.Add(L.Code == "en" ? $"⚠ {topWarning.Message}: {topWarning.Detail}" : "⚠ " + L.T(topWarning.Message));
+                        fakeWarnings.Add($"⚠ {L.T(topWarning.Message)}: {L.T(topWarning.Detail)}");
                     }
                 }
             }

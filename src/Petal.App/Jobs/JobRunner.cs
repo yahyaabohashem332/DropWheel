@@ -258,21 +258,30 @@ public sealed class JobRunner(ConverterRegistry converters)
         // Dates, and the originals the settings send to the Recycle Bin; after a cancel the originals all stay.
         var recycled = new List<string>();
         bool noBin = false;
-        for (int i = 0; i < work.Count; i++)
+        bool cancelled = cts.IsCancellationRequested;
+        var conversion = SettingsStore.Current.Conversion;
+        // Away from the interface: hundreds of originals sent to the bin one by one froze it.
+        await Task.Run(() =>
         {
-            if (work[i].Original is not { } original || produced[i] is not { } made)
-                continue;
-            var came = AfterConversion(work[i].InputPath, cts.IsCancellationRequested ? original with { MayRecycle = false } : original, made, SettingsStore.Current.Conversion);
-            if (came == OriginalFate.Recycled)
-                recycled.Add(work[i].InputPath);
-            noBin |= came == OriginalFate.NoBin;
-        }
+            for (int i = 0; i < work.Count; i++)
+            {
+                if (work[i].Original is not { } original || produced[i] is not { } made)
+                    continue;
+                var came = AfterConversion(work[i].InputPath, cancelled ? original with { MayRecycle = false } : original, made, conversion);
+                if (came == OriginalFate.Recycled)
+                    recycled.Add(work[i].InputPath);
+                noBin |= came == OriginalFate.NoBin;
+            }
+        });
         if (outputs.Count > 0)
             History.Add(doneTitle, work.Where((_, i) => produced[i] is not null).Select(w => w.InputPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), outputs, recycled: recycled);
 
         if (cts.IsCancellationRequested)
         {
-            card.Fail(L.T("Cancelled"), outputs.Count > 0 ? L.F("{0} of {1} saved before cancelling", outputs.Count, work.Count) : L.T("Nothing was saved"));
+            // What was saved can be shown (and is in the History).
+            var kept = outputs.ToList();
+            card.Fail(L.T("Cancelled"), outputs.Count > 0 ? L.F("{0} of {1} saved before cancelling", outputs.Count, work.Count) : L.T("Nothing was saved"),
+                kept.Count > 0 ? () => ExplorerSelection.Reveal(kept) : null);
         }
         else if (failures.Count == work.Count)
         {
@@ -294,7 +303,10 @@ public sealed class JobRunner(ConverterRegistry converters)
                 ExplorerSelection.SelectIfVisible(results);
 
             var done = work.Where((_, i) => produced[i] is not null).Select(w => w.InputPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            Stats.Statistics.RecordWork(done.Count, SizeOf(done), SizeOf(results), (Environment.TickCount64 - startedAt) / 1000.0);
+            var seconds = (Environment.TickCount64 - startedAt) / 1000.0;
+            // Folders' sizes are read away from the interface too.
+            var (sizeIn, sizeOut) = await Task.Run(() => (SizeOf(done), SizeOf(results)));
+            Stats.Statistics.RecordWork(done.Count, sizeIn, sizeOut, seconds);
         }
     }
 
@@ -345,8 +357,9 @@ public sealed class JobRunner(ConverterRegistry converters)
             RecycleBin.Send(input);
             return OriginalFate.Recycled;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
+            // Refused or cancelled by the shell: it stays, and the other originals are still seen to.
             Log.Error(ex, $"Moving {input} to the Recycle Bin");
             return ex is NoRecycleBinException ? OriginalFate.NoBin : OriginalFate.Kept;
         }
@@ -372,7 +385,8 @@ public sealed class JobRunner(ConverterRegistry converters)
         return total;
     }
 
-    private static string Friendly(Exception ex) => ex switch
+    /// <summary>Why something couldn't be done, in words for the card.</summary>
+    internal static string Friendly(Exception ex) => ex switch
     {
         Petal.Engines.Documents.Pdf.PdfOpenException { LockedForChanges: true } => L.T("Its author has locked this PDF against changes."),
         Petal.Engines.Documents.Pdf.PdfOpenException { NeedsPassword: true } => L.T("This PDF is protected by a password."),

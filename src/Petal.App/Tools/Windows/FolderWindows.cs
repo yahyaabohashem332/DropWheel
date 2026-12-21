@@ -131,20 +131,28 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
         {
             var files = FilesOf(root, subfolders);
             var moves = new List<RenamedPath>();
-            for (int i = 0; i < files.Count; i++)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var from = files[i].Path;
-                var to = byMonth
-                    ? await Organizer.OrganizeByMonthAsync(from, root, rename, ct)
-                    : await Organizer.OrganizeAsync(from, root, options, Jobs.Converters, settings, ct);
-                if (to is not null)
-                    moves.Add(new RenamedPath(from, to));
-                p.Report((i + 1.0) / files.Count);
+                for (int i = 0; i < files.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var from = files[i].Path;
+                    var to = byMonth
+                        ? await Organizer.OrganizeByMonthAsync(from, root, rename, ct)
+                        : await Organizer.OrganizeAsync(from, root, options, Jobs.Converters, settings, ct);
+                    if (to is not null)
+                        moves.Add(new RenamedPath(from, to));
+                    p.Report((i + 1.0) / files.Count);
+                }
             }
-            Interlocked.Add(ref moved, moves.Count);
-            // Kept as renames, so undoing moves everything back (never into the Recycle Bin).
-            History.Add(L.F("Organized {0}", Path.GetFileName(root)), moves.Select(m => m.From).ToList(), [], moves);
+            finally
+            {
+                // Cancelled or failed half way: what was moved is still kept, so undo can put it back.
+                Interlocked.Add(ref moved, moves.Count);
+                // Kept as renames, so undoing moves everything back (never into the Recycle Bin).
+                if (moves.Count > 0)
+                    History.Add(L.F("Organized {0}", Path.GetFileName(root)), moves.Select(m => m.From).ToList(), [], moves);
+            }
             return (IReadOnlyList<string>)[];
         })).ToList();
         _ = Jobs.RunAsync("Organizing", "Folder organized", work, At,

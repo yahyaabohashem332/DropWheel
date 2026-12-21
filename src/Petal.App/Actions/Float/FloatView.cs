@@ -71,6 +71,9 @@ internal abstract class FloatView : Grid, IDisposable
     /// <summary>Ctrl+C: copies what the view holds (the picture, the page's text, the cells chosen); false when it has nothing to copy.</summary>
     public virtual bool Copy() => false;
 
+    /// <summary>Esc for something under way in the view (picking a colour); false when Esc should close the window.</summary>
+    public virtual bool Escape() => false;
+
     public virtual void Dispose()
     {
     }

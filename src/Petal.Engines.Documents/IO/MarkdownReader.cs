@@ -237,6 +237,9 @@ internal sealed class MarkdownReader
                     AppendInlines(em, style | add, link, output);
                     break;
                 }
+                case Markdig.Extensions.TaskLists.TaskList task:
+                    output.Add(new TextRun(task.Checked ? "☑" : "☐", effective, link));
+                    break;
                 case HtmlInline html:
                     ApplyHtmlTag(html.Tag, output, effective, link);
                     break;

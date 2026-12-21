@@ -55,12 +55,11 @@ internal static class Comics
                 if (!info && !Pictures.Contains(Path.GetExtension(leaf)))
                     return;
                 using var stream = open();
-                using var buffer = new MemoryStream();
-                stream.CopyTo(buffer);
+                var bytes = ZipParts.Read(stream);
                 if (info)
-                    comicInfo = Text.TextFile.Decode(buffer.ToArray());
+                    comicInfo = Text.TextFile.Decode(bytes);
                 else
-                    files.Add((name, buffer.ToArray()));
+                    files.Add((name, bytes));
             }
 
             // A solid archive (and any 7z) is read from start to end once; the others entry by entry.
@@ -193,10 +192,10 @@ internal static class Comics
         var info = new XElement("ComicInfo",
             new XAttribute(XNamespace.Xmlns + "xsd", "http://www.w3.org/2001/XMLSchema"),
             new XAttribute(XNamespace.Xmlns + "xsi", "http://www.w3.org/2001/XMLSchema-instance"));
-        if (title is not null) info.Add(new XElement("Title", title));
-        if (author is not null) info.Add(new XElement("Writer", author));
+        if (title is not null) info.Add(new XElement("Title", DocxWriter.Sanitize(title)));
+        if (author is not null) info.Add(new XElement("Writer", DocxWriter.Sanitize(author)));
         info.Add(new XElement("PageCount", n));
-        if (language is not null) info.Add(new XElement("LanguageISO", language));
+        if (language is not null) info.Add(new XElement("LanguageISO", DocxWriter.Sanitize(language)));
         if (rightToLeft) info.Add(new XElement("Manga", "YesAndRightToLeft"));
         var xml = zip.CreateEntry("ComicInfo.xml", CompressionLevel.Optimal);
         using var w = xml.Open();

@@ -67,7 +67,8 @@ public static class Snippets
         if (cursor < 0)
             return new SnippetText(text, 0);
         text = text.Remove(cursor, "{cursor}".Length);
-        return new SnippetText(text, text.Length - cursor);
+        // The Left key passes a line's end or an emoji in one step, however many characters it is made of.
+        return new SnippetText(text, new StringInfo(text[cursor..].ReplaceLineEndings("\n")).LengthInTextElements);
     }
 
     /// <summary>A few to start with, which the user can change or delete.</summary>

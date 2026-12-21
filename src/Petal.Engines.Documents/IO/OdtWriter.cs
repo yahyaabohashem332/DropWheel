@@ -42,17 +42,18 @@ internal sealed class OdtWriter
         var meta = new XElement(OfficeNs + "meta",
             new XElement(MetaNs + "generator", "DropWheel"),
             new XElement(MetaNs + "creation-date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss")));
-        if (doc.EffectiveTitle() is { } title) meta.Add(new XElement(DcNs + "title", title));
-        if (doc.Metadata.Author is { } author)
+        if (doc.EffectiveTitle() is { } title) meta.Add(new XElement(DcNs + "title", DocxWriter.Sanitize(title)));
+        if (doc.Metadata.Author is { } name)
         {
+            var author = DocxWriter.Sanitize(name);
             meta.Add(new XElement(MetaNs + "initial-creator", author));
             meta.Add(new XElement(DcNs + "creator", author));
         }
-        if (doc.Metadata.Subject is { } subject) meta.Add(new XElement(DcNs + "subject", subject));
+        if (doc.Metadata.Subject is { } subject) meta.Add(new XElement(DcNs + "subject", DocxWriter.Sanitize(subject)));
         if (doc.Metadata.Keywords is { } keywords)
-            foreach (var k in keywords.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var k in DocxWriter.Sanitize(keywords).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 meta.Add(new XElement(MetaNs + "keyword", k));
-        if (doc.Metadata.Language is { } lang) meta.Add(new XElement(DcNs + "language", lang));
+        if (doc.Metadata.Language is { } lang) meta.Add(new XElement(DcNs + "language", DocxWriter.Sanitize(lang)));
         return new XDocument(new XElement(OfficeNs + "document-meta", Declarations(), meta));
     }
 
@@ -70,12 +71,13 @@ internal sealed class OdtWriter
 
     private IEnumerable<XElement> BlockElements(Block block, string? paragraphStyle)
     {
+        Nesting.Check();
         switch (block)
         {
             case Heading h:
             {
                 var e = new XElement(TextNs + "h",
-                    new XAttribute(TextNs + "style-name", $"Heading_20_{h.Level}"),
+                    new XAttribute(TextNs + "style-name", ParagraphStyle($"Heading_20_{h.Level}", Alignment.Start, Bidi.IsRtlParagraph(h.Inlines.PlainText()))),
                     new XAttribute(TextNs + "outline-level", h.Level));
                 AddInlines(e, h.Inlines);
                 yield return e;
@@ -105,7 +107,7 @@ internal sealed class OdtWriter
                 foreach (var line in TextFile.NormalizeNewlines(c.Text).Split('\n'))
                 {
                     var e = new XElement(TextNs + "p", new XAttribute(TextNs + "style-name", "Preformatted_20_Text"));
-                    AppendEncodedText(e, line);
+                    AppendEncodedText(e, DocxWriter.Sanitize(line));
                     yield return e;
                 }
                 break;
@@ -124,6 +126,7 @@ internal sealed class OdtWriter
 
     private XElement ListElement(ListBlock list)
     {
+        Nesting.Check();
         var e = new XElement(TextNs + "list", new XAttribute(TextNs + "style-name", list.Ordered ? "L_Number" : "L_Bullet"));
         var first = true;
         foreach (var item in list.Items)
@@ -155,7 +158,7 @@ internal sealed class OdtWriter
         EnsureTableStyles();
         var t = new XElement(TableNs + "table",
             new XAttribute(TableNs + "name", name),
-            new XAttribute(TableNs + "style-name", "PetalTable"),
+            new XAttribute(TableNs + "style-name", table.RightToLeft ? "PetalTableRtl" : "PetalTable"),
             new XElement(TableNs + "table-column", new XAttribute(TableNs + "number-columns-repeated", columns)));
 
         XElement? headerRows = null;
@@ -224,6 +227,9 @@ internal sealed class OdtWriter
             new XAttribute(StyleNs + "name", "PetalTable"), new XAttribute(StyleNs + "family", "table"),
             new XElement(StyleNs + "table-properties", new XAttribute(StyleNs + "width", Cm(Paper.ContentWidthPt)), new XAttribute(TableNs + "align", "margins"),
                 new XAttribute(FoNs + "margin-bottom", "0.3cm")));
+        _automatic["PetalTableRtl"] = new XElement(_automatic["PetalTable"]);
+        _automatic["PetalTableRtl"].SetAttributeValue(StyleNs + "name", "PetalTableRtl");
+        _automatic["PetalTableRtl"].Element(StyleNs + "table-properties")!.Add(new XAttribute(StyleNs + "writing-mode", "rl-tb"));
         _automatic["PetalCell"] = new XElement(StyleNs + "style",
             new XAttribute(StyleNs + "name", "PetalCell"), new XAttribute(StyleNs + "family", "table-cell"),
             new XElement(StyleNs + "table-cell-properties", new XAttribute(FoNs + "padding", "0.1cm"), new XAttribute(FoNs + "border", "0.5pt solid #bfbfbf")));
@@ -242,7 +248,7 @@ internal sealed class OdtWriter
                     {
                         var a = new XElement(TextNs + "a",
                             new XAttribute(XLinkNs + "type", "simple"),
-                            new XAttribute(XLinkNs + "href", run.Link),
+                            new XAttribute(XLinkNs + "href", DocxWriter.Sanitize(run.Link)),
                             new XAttribute(TextNs + "style-name", "Internet_20_link"));
                         parent.Add(a);
                         target = a;
@@ -285,7 +291,7 @@ internal sealed class OdtWriter
             new XAttribute(SvgNs + "width", Cm(w)),
             new XAttribute(SvgNs + "height", Cm(h)),
             new XAttribute(DrawNs + "z-index", 0),
-            image.Alt is { Length: > 0 } alt ? new XElement(SvgNs + "desc", alt) : null,
+            image.Alt is { Length: > 0 } alt ? new XElement(SvgNs + "desc", DocxWriter.Sanitize(alt)) : null,
             new XElement(DrawNs + "image",
                 new XAttribute(XLinkNs + "href", name),
                 new XAttribute(XLinkNs + "type", "simple"),

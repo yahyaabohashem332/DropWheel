@@ -85,6 +85,9 @@ public static class SettingsTransfer
     public static void Apply(AppSettings imported, IReadOnlyList<(string File, string Content)> petals)
     {
         imported.ApprovedPetals = [.. SettingsStore.Current.ApprovedPetals];
+        // Whatever the file says, its wheels weren't made on this PC: their programs, keys and addresses ask first.
+        foreach (var wheel in imported.Wheels)
+            Wheels.EntryTrust.MarkFromElsewhere(wheel.Items ?? []);
         imported.LastUpdateCheck = SettingsStore.Current.LastUpdateCheck;
         if (petals.Count > 0)
         {

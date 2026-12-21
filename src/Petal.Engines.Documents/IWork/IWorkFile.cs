@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Petal.Core.Formats;
 using Petal.Core.Jobs;
+using Petal.Engines.Documents.Util;
 using F = Petal.Core.Formats.Formats;
 
 namespace Petal.Engines.Documents.IWork;
@@ -32,10 +33,7 @@ internal static class IWorkFile
 
     private static byte[] Read(ZipArchiveEntry entry)
     {
-        using var stream = entry.Open();
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
+        return Documents.IO.ZipParts.Read(entry);
     }
 
     private static ZipArchive Open(string path)
@@ -89,14 +87,16 @@ internal static class IWorkFile
                 Take(entry.FullName, Read(entry));
         }
         var parts = new List<string>();
-        var seen = new HashSet<string>();
+        // Each text once by the archive that holds it: the same words said twice (a repeated label, a slide's
+        // title again) are both the document's.
+        var seen = new HashSet<ulong>();
         foreach (var (_, data) in files.OrderBy(f => Rank(f.Name)).ThenBy(f => Number(f.Name)).ThenBy(f => f.Name, StringComparer.Ordinal))
         {
             var runs = new SortedDictionary<ulong, string>();
             foreach (var (id, text) in Runs(Unpack(data)))
                 runs.TryAdd(id, text);
-            foreach (var text in runs.Values.Select(Clean))
-                if (text.Length > 0 && seen.Add(text))
+            foreach (var (id, raw) in runs)
+                if (Clean(raw) is { Length: > 0 } text && seen.Add(id))
                     parts.Add(text);
         }
         return string.Join(new string((char)10, 2), parts);
@@ -168,6 +168,7 @@ internal static class IWorkFile
             if ((b & 0x80) == 0)
                 break;
         }
+        Documents.IO.ZipParts.Check(size);
         var result = new byte[size];
         int put = 0;
         while (at < end)
@@ -185,6 +186,8 @@ internal static class IWorkFile
                         run |= d[at++] << (8 * i);
                 }
                 run++;
+                if (run <= 0 || at + run > end || put + run > result.Length)
+                    throw new InvalidDataException("This file is damaged.");
                 Array.Copy(d, at, result, put, run);
                 at += run;
                 put += run;
@@ -247,7 +250,8 @@ internal static class IWorkFile
                     break;
                 case 2:
                     int size = (int)Varint(d, ref at);
-                    if (at + size > end)
+                    // A length too large for an int turns negative, and would walk back over the same bytes for ever.
+                    if (size < 0 || at + size > end)
                         yield break;
                     yield return (field, 2, 0, at, size);
                     at += size;
@@ -268,7 +272,7 @@ internal static class IWorkFile
         while (at < d.Length)
         {
             int headerLength = (int)Varint(d, ref at);
-            if (at + headerLength > d.Length)
+            if (headerLength < 0 || at + headerLength > d.Length)
                 yield break;
             ulong id = 0;
             var messages = new List<(int Type, int Length)>();
@@ -292,7 +296,7 @@ internal static class IWorkFile
             at += headerLength;
             foreach (var (type, length) in messages)
             {
-                if (at + length > d.Length)
+                if (length < 0 || at + length > d.Length)
                     yield break;
                 if (type == TextStorage)
                 {
@@ -334,17 +338,17 @@ public sealed class IWorkConverter(DocumentEngineOptions? options = null) : ICon
             if (job.To == F.Jpg)
             {
                 var picture = IWorkFile.Picture(job.InputPath) ?? throw new InvalidDataException("This file holds no picture of its first page.");
-                await File.WriteAllBytesAsync(job.OutputPath, picture, cancellationToken).ConfigureAwait(false);
+                SafeOutput.WriteBytes(job.OutputPath, picture);
             }
             else if (job.To == F.Txt)
             {
                 var text = IWorkFile.Text(job.InputPath);
                 if (text.Length == 0)
                     throw new InvalidDataException("No words could be read from this file. Export it from the Mac or iPhone.");
-                await File.WriteAllTextAsync(job.OutputPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+                await SafeOutput.WriteAsync(job.OutputPath, temp => File.WriteAllTextAsync(temp, text, new UTF8Encoding(false), cancellationToken)).ConfigureAwait(false);
             }
             else if (IWorkFile.Pdf(job.InputPath) is { } pdf)
-                await File.WriteAllBytesAsync(job.OutputPath, pdf, cancellationToken).ConfigureAwait(false);
+                SafeOutput.WriteBytes(job.OutputPath, pdf);
             else
                 await WordsAsPdfAsync(job, progress, cancellationToken).ConfigureAwait(false);
             progress?.Report(1);
@@ -366,7 +370,7 @@ public sealed class IWorkConverter(DocumentEngineOptions? options = null) : ICon
             page.Height = PdfSharp.Drawing.XUnit.FromPoint(image.PointHeight);
             using (var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page))
                 graphics.DrawImage(image, 0, 0, image.PointWidth, image.PointHeight);
-            document.Save(job.OutputPath);
+            SafeOutput.Write(job.OutputPath, document.Save);
             return;
         }
         var words = Path.Combine(Path.GetTempPath(), "Petal", $"iwork-{Guid.NewGuid():N}.txt");

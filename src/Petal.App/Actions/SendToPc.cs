@@ -70,8 +70,20 @@ internal static class PcDrop
             Hud.HudCard? card = null;
             receiver.Progress += (from, p) => dispatcher.BeginInvoke(() =>
             {
-                card ??= Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.F("Receiving from {0}", from), "");
+                if (card is null)
+                {
+                    card = Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), L.F("Receiving from {0}", from), "");
+                    card.CancelRequested += receiver.CancelTransfers;
+                }
                 card.SetProgress(p);
+            });
+            receiver.Failed += (from, files) => dispatcher.BeginInvoke(() =>
+            {
+                var shown = card ?? Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "");
+                card = null;
+                shown.Fail(L.F("Not everything came from {0}", from),
+                    files.Count > 0 ? L.P(files.Count, "{0} file arrived whole · click to show", "{0} files arrived whole · click to show") : L.T("Nothing was saved"),
+                    files.Count > 0 ? () => Shell.ExplorerSelection.Reveal(files) : null);
             });
             receiver.Received += (from, files) => dispatcher.BeginInvoke(() =>
             {
@@ -84,6 +96,9 @@ internal static class PcDrop
         catch (System.Net.Sockets.SocketException ex)
         {
             Log.Error(ex, "Receiving from other PCs");
+            // The setting says on: the user is told it isn't, rather than other PCs finding nothing.
+            Application.Current.Dispatcher.BeginInvoke(() => Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "")
+                .Fail(L.T("Files from other PCs can't be received"), L.T("Another program is using the network port DropWheel listens on. Close it, then turn receiving on again in Settings.")));
         }
     }
 }
@@ -112,8 +127,23 @@ internal sealed class SendToPcWindow : ToolWindow
     private SendToPcWindow(IReadOnlyList<string> paths, bool search = true) : base("Send to PC", 420)
     {
         _paths = paths;
-        var files = PetalDrop.Collect(paths);
-        Body.Children.Add(Text(FileLabel(paths) + " · " + Sizes.Format(files.Sum(f => f.File.Size)), "Petal.Section"));
+        var heading = Text(FileLabel(paths), "Petal.Section");
+        Body.Children.Add(heading);
+        // A large folder is measured away from the window, which shows at once.
+        _ = SizeAsync();
+        async Task SizeAsync()
+        {
+            try
+            {
+                long size = await Task.Run(() => PetalDrop.Collect(paths).Sum(f => f.File.Size));
+                heading.Text = FileLabel(paths) + " · " + Sizes.Format(size);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Info($"send to PC: measuring ({ex.Message})");
+                heading.Text = FileLabel(paths) + " · " + L.T("Some files here can't be read.");
+            }
+        }
         _status = Text("Looking for PCs with DropWheel on this network…", "Petal.Caption");
         _status.Margin = new Thickness(0, 8, 0, 8);
         Body.Children.Add(_status);
@@ -133,8 +163,19 @@ internal sealed class SendToPcWindow : ToolWindow
         _pcs.Children.Clear();
         _status.Text = L.T("Looking for PCs with DropWheel on this network…");
         ResetButton.IsEnabled = false;
-        var peers = await PetalDrop.DiscoverAsync(TimeSpan.FromSeconds(1.5), PcDrop.Id);
-        ResetButton.IsEnabled = true;
+        IReadOnlyList<DropPeer> peers = [];
+        try
+        {
+            peers = await PetalDrop.DiscoverAsync(TimeSpan.FromSeconds(1.5), PcDrop.Id);
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            Log.Error(ex, "Looking for PCs");
+        }
+        finally
+        {
+            ResetButton.IsEnabled = true;
+        }
         ShowPeers(peers);
     }
 
@@ -170,7 +211,27 @@ internal sealed class SendToPcWindow : ToolWindow
         {
             card.SetProgress(p);
         });
-        var outcome = await PetalDrop.SendAsync(peer, PcDrop.Name, _paths, progress);
+        using var cancel = new CancellationTokenSource();
+        card.CancelRequested += cancel.Cancel;
+        DropOutcome outcome;
+        try
+        {
+            outcome = await PetalDrop.SendAsync(peer, PcDrop.Name, _paths, progress, cancel.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            card.Fail(L.T("Cancelled"), L.T("Nothing more is sent."));
+            return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
+        {
+            Log.Error(ex, "Sending to another PC");
+            outcome = DropOutcome.Failed;
+        }
+        finally
+        {
+            card.CancelRequested -= cancel.Cancel;
+        }
         switch (outcome)
         {
             case DropOutcome.Sent:
@@ -182,6 +243,12 @@ internal sealed class SendToPcWindow : ToolWindow
             case DropOutcome.Unreachable:
                 card.Fail(L.F("{0} can't be reached", peer.Name), L.T("It may have left the network, or its firewall keeps DropWheel out."));
                 break;
+            case DropOutcome.NoAnswer:
+                card.Fail(L.F("{0} didn't answer", peer.Name), L.T("Nothing was sent."));
+                break;
+            case DropOutcome.Changed:
+                card.Fail(L.T("Not sent"), L.T("A file changed or couldn't be read while it waited. Send it again."));
+                break;
             default:
                 card.Fail(L.T("Not sent"), L.T("The connection broke off. Try again."));
                 break;
@@ -189,20 +256,28 @@ internal sealed class SendToPcWindow : ToolWindow
     }
 }
 
-/// <summary>"Files from …": what another PC wants to send, to accept or decline. Declines by itself after two minutes.</summary>
+/// <summary>
+/// "Files from …": what another PC wants to send, to accept or decline. Declines by itself before the sender stops
+/// waiting. It comes up without taking the keyboard, and its buttons answer only after a moment, so a key or a click meant
+/// for another window can't accept files from someone else.
+/// </summary>
 internal sealed class ReceiveWindow : ToolWindow
 {
     private readonly TaskCompletionSource<bool> _answer = new();
 
     public static Task<bool> AskAsync(DropOffer offer)
     {
-        var window = new ReceiveWindow(offer) { WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true };
+        var window = new ReceiveWindow(offer) { WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true, ShowActivated = false };
         window.Show();
-        window.Activate();
         return window._answer.Task;
     }
 
-    internal static ReceiveWindow ForSnapshot(DropOffer offer) => new(offer);
+    internal static ReceiveWindow ForSnapshot(DropOffer offer)
+    {
+        var window = new ReceiveWindow(offer);
+        window.PrimaryButton.IsEnabled = window.ResetButton.IsEnabled = true;
+        return window;
+    }
 
     private ReceiveWindow(DropOffer offer) : base("Files from Another PC", 420)
     {
@@ -219,15 +294,30 @@ internal sealed class ReceiveWindow : ToolWindow
         ResetButton.Visibility = Visibility.Visible;
         ResetButton.Click += (_, _) => Answer(false);
         PrimaryButton.Content = L.T("Accept");
+        PrimaryButton.IsDefault = false;
         PrimaryButton.Click += (_, _) => Answer(true);
-        Closed += (_, _) => _answer.TrySetResult(false);
-        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        PrimaryButton.IsEnabled = ResetButton.IsEnabled = false;
+        var ready = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        ready.Tick += (_, _) =>
+        {
+            ready.Stop();
+            PrimaryButton.IsEnabled = ResetButton.IsEnabled = true;
+        };
+        ready.Start();
+        Closed += (_, _) =>
+        {
+            ready.Stop();
+            _answer.TrySetResult(false);
+        };
+        // Before the sender stops waiting (PetalDrop.AnswerWait), so it hears "no" rather than nothing.
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(110) };
         timeout.Tick += (_, _) =>
         {
             timeout.Stop();
             Answer(false);
         };
         timeout.Start();
+        Closed += (_, _) => timeout.Stop();
     }
 
     private void Answer(bool yes)

@@ -22,7 +22,9 @@ public sealed class ShippedMagickFormatTests : IDisposable
     [Fact]
     public void The_loaded_magick_native_is_the_one_dropwheel_ships()
     {
-        _ = MagickNET.Version;
+        // A picture made, so the native library is loaded whatever ran before this test.
+        using (var picture = new MagickImage(MagickColors.White, 1, 1))
+            _ = picture.Width;
         var native = System.Diagnostics.Process.GetCurrentProcess().Modules.Cast<System.Diagnostics.ProcessModule>()
             .Single(m => m.ModuleName.StartsWith("Magick.Native", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(Path.DirectorySeparatorChar + "runtimes" + Path.DirectorySeparatorChar, native.FileName, StringComparison.OrdinalIgnoreCase);
