@@ -143,7 +143,8 @@ public static class FavouriteText
     {
         QualityKind.Picture => L.F("quality {0}", quality),
         QualityKind.Audio => L.F("{0} kbps", quality),
-        _ => L.F("{0} quality", L.T(Named(VideoQualities, quality) ?? "Custom")),
+        // "Small file" says what it is on its own; "Small file quality" would not read.
+        _ => Named(VideoQualities, quality) is "Small file" ? L.T("Small file") : L.F("{0} quality", L.T(Named(VideoQualities, quality) ?? "Custom")),
     };
 
     private static string? VideoSize(int longestSide) => longestSide switch
