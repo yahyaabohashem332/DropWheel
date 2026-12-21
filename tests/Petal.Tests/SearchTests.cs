@@ -34,6 +34,129 @@ public sealed class SearchTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public async Task A_file_with_broken_letters_doesnt_hold_up_the_others()
+    {
+        var files = Directory.CreateDirectory(Path.Combine(_dir, "files")).FullName;
+        File.WriteAllText(Path.Combine(files, "old.txt"), "The lighthouse stands on the cape.");
+        File.SetLastWriteTime(Path.Combine(files, "old.txt"), DateTime.Now.AddYears(-1));
+        File.WriteAllText(Path.Combine(files, "broken.txt"), "Before the " + (char)0xFFFE + " harbour " + new string('x', 300_000));
+        var (index, indexer) = Create();
+        using (index)
+        {
+            indexer.Scan([files], CancellationToken.None);
+            await ReadAllAsync(indexer);
+            Assert.Equal(new IndexStatus(2, 0, 0), index.Status());
+            Assert.Single(index.Search("lighthouse", null).ByWords);
+            Assert.Single(index.Search("harbour", null).ByWords);
+        }
+    }
+
+    [Fact]
+    public async Task What_cant_be_read_now_is_read_later_and_the_cloud_isnt_asked()
+    {
+        var files = Directory.CreateDirectory(Path.Combine(_dir, "files")).FullName;
+        string away = Path.Combine(files, "away.txt"), open = Path.Combine(files, "open.txt"), cloud = Path.Combine(files, "cloud.txt");
+        File.WriteAllText(away, "The walrus is here.");
+        File.WriteAllText(open, "The penguin is here.");
+        File.WriteAllText(cloud, "The ostrich is here.");
+        File.SetAttributes(cloud, FileAttributes.Offline);
+        var (index, indexer) = Create();
+        using (index)
+        {
+            indexer.Scan([files], CancellationToken.None);
+            // Its drive is unplugged, another program has the second open, the third is only a name.
+            File.Move(away, away + ".gone");
+            using (new FileStream(open, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                await ReadAllAsync(indexer);
+            Assert.Empty(index.Search("walrus", null).ByWords);
+            Assert.Empty(index.Search("penguin", null).ByWords);
+            Assert.Empty(index.Search("ostrich", null).ByWords);
+            Assert.Single(index.Search("cloud", null).ByWords);
+
+            File.Move(away + ".gone", away);
+            indexer.Scan([files], CancellationToken.None);
+            await ReadAllAsync(indexer);
+            Assert.Single(index.Search("walrus", null).ByWords);
+            Assert.Single(index.Search("penguin", null).ByWords);
+            Assert.Empty(index.Search("ostrich", null).ByWords);
+
+            File.SetAttributes(cloud, FileAttributes.Normal);
+            indexer.Scan([files], CancellationToken.None);
+            await ReadAllAsync(indexer);
+            Assert.Single(index.Search("ostrich", null).ByWords);
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_taken_out_of_the_search_is_forgotten_and_one_not_connected_isnt()
+    {
+        string one = Directory.CreateDirectory(Path.Combine(_dir, "one")).FullName, two = Directory.CreateDirectory(Path.Combine(_dir, "two")).FullName;
+        File.WriteAllText(Path.Combine(one, "a.txt"), "The walrus is here.");
+        File.WriteAllText(Path.Combine(two, "b.txt"), "The penguin is here.");
+        var (index, indexer) = Create();
+        using (index)
+        {
+            indexer.Scan([one, two], CancellationToken.None);
+            await ReadAllAsync(indexer);
+            Directory.Move(two, two + " unplugged");
+            indexer.Scan([one, two], CancellationToken.None);
+            Assert.Equal(2, index.Status().Files);
+            indexer.Scan([one], CancellationToken.None);
+            Assert.Equal(1, index.Status().Files);
+            Assert.Single(index.Search("walrus", null).ByWords);
+        }
+    }
+
+    [Fact]
+    public void A_whole_drives_files_are_kept_and_forgotten_like_any_folders()
+    {
+        var drive = Path.GetPathRoot(_dir)!;
+        var file = Path.Combine(_dir, "a.txt");
+        File.WriteAllText(file, "x");
+        var (index, _) = Create();
+        using (index)
+        {
+            index.Update([new FileInfo(file)], [drive]);
+            index.Keep([drive]);
+            Assert.Equal(1, index.Status().Files);
+            index.Update([], [drive]);
+            Assert.Equal(0, index.Status().Files);
+        }
+    }
+
+    [Theory]
+    // OneDrive's marks, then a symbolic link and a junction.
+    [InlineData(0x9000001Au, false)]
+    [InlineData(0x9000601Au, false)]
+    [InlineData(0xA000000Cu, true)]
+    [InlineData(0xA0000003u, true)]
+    public void A_cloud_folder_isnt_taken_for_a_link(uint tag, bool link) => Assert.Equal(link, Petal.Core.Util.OnThisPc.StandsForAnother(tag));
+
+    /// <summary>A junction needs no rights to make: it leads back to the folder it is in.</summary>
+    [Fact]
+    public void A_link_back_up_the_tree_isnt_followed()
+    {
+        var files = Directory.CreateDirectory(Path.Combine(_dir, "files")).FullName;
+        File.WriteAllText(Path.Combine(files, "a.txt"), "x");
+        var link = Path.Combine(files, "again");
+        using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{files}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+            made.WaitForExit();
+        try
+        {
+            Assert.True(Petal.Core.Util.OnThisPc.IsLink(link, File.GetAttributes(link)));
+            Assert.False(Petal.Core.Util.OnThisPc.IsLink(files, File.GetAttributes(files)));
+            var (index, indexer) = Create();
+            using (index)
+                Assert.Equal(1, indexer.Scan([files], CancellationToken.None));
+            Assert.Single(Petal.Core.Jobs.FolderContents.Read([files]).Files);
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Fact]
     public async Task Words_inside_files_and_their_names_are_found()
     {
         var files = Path.Combine(_dir, "files");
