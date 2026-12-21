@@ -4176,5 +4176,14 @@ internal static class Arabic
         ["{0} parts of the file gave nothing"] = "لم يخرج شيء من جزء واحد من الملف|لم يخرج شيء من جزأين من الملف|لم يخرج شيء من {0} أجزاء من الملف|لم يخرج شيء من {0} جزءًا من الملف|لم يخرج شيء من {0} جزء من الملف",
         ["This file has several pages, and only a TIFF can keep them all. Save the result as a TIFF."] = "في هذا الملف عدة صفحات، ولا يحفظها كلها إلا TIFF. احفظ النتيجة بصيغة TIFF.",
         ["This picture moves, and only its first frame would be kept."] = "هذه الصورة متحركة، ولن يبقى منها إلا إطارها الأول.",
+        ["The recording ended at {0}, when the PC went to sleep."] = "انتهى التسجيل عند {0}، حين دخل الحاسوب في وضع السكون.",
+        ["The video stopped at {0}: it couldn't be written any further."] = "توقّف الفيديو عند {0}: تعذّرت كتابة المزيد منه.",
+        ["The sound couldn't be added to the video; it is saved beside it."] = "تعذّرت إضافة الصوت إلى الفيديو؛ فحُفظ بجانبه.",
+        ["What was recorded is kept; click to see it."] = "ما سُجِّل محفوظ؛ انقر لرؤيته.",
+        ["This recording was saved after DropWheel closed during it."] = "حُفظ هذا التسجيل بعد أن أُغلق DropWheel أثناءه.",
+        ["This size is too small for this sound. The smallest it can be is about {0}."] = "هذا الحجم أصغر مما يمكن لهذا الصوت. أصغر حجم ممكن له نحو {0}.",
+        ["This sound is already as small as it gets."] = "هذا الصوت صغير بالفعل إلى أقصى حد.",
+        ["This recording is too long to hold in this PC's memory at once. Trim it into parts first."] = "هذا التسجيل أطول من أن تتسع له ذاكرة هذا الحاسوب دفعة واحدة. قصّه إلى أجزاء أولاً.",
+        ["This video couldn't be read to its end."] = "تعذّرت قراءة هذا الفيديو حتى نهايته.",
     };
 }
