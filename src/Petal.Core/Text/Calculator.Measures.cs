@@ -142,6 +142,6 @@ public static partial class Calculator
         return Math.Round(value, Math.Min(decimals, 12)).ToString(abs >= 1000 ? "#,0" : "0." + new string('#', Math.Max(decimals, 1)), CultureInfo.InvariantCulture);
     }
 
-    [GeneratedRegex(@"^\d{1,3}(?:,\d{3})+(?:\.\d+)?$")]
+    [GeneratedRegex(@"^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$")]
     private static partial Regex ThousandsComma();
 }

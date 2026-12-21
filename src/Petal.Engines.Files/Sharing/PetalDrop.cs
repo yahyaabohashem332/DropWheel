@@ -25,6 +25,12 @@ public enum DropOutcome
     Declined,
     Unreachable,
     Failed,
+
+    /// <summary>Nobody answered on the other PC in time.</summary>
+    NoAnswer,
+
+    /// <summary>A file changed, or couldn't be read, between the offer and the sending: nothing wrong was saved for it.</summary>
+    Changed,
 }
 
 /// <summary>
@@ -38,6 +44,15 @@ public static class PetalDrop
     private const string Question = "petal-drop?1";
     public const int MaxFiles = 10_000;
     private const int LongestName = 40;
+
+    /// <summary>
+    /// How long the sender waits for the other user's answer. The window there declines by itself after two minutes
+    /// (110 seconds since 1.28), so its "no" always comes before the sender gives up.
+    /// </summary>
+    public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(130);
+
+    /// <summary>How long either side waits for the next bytes before taking the connection as broken.</summary>
+    public static readonly TimeSpan StallWait = TimeSpan.FromSeconds(60);
 
     /// <summary>The PCs that answer within <paramref name="wait"/>, by name.</summary>
     public static async Task<IReadOnlyList<DropPeer>> DiscoverAsync(TimeSpan wait, string ownId, CancellationToken cancellationToken = default)
@@ -57,7 +72,16 @@ public static class PetalDrop
         {
             while (true)
             {
-                var answer = await udp.ReceiveAsync(timeout.Token);
+                UdpReceiveResult answer;
+                try
+                {
+                    answer = await udp.ReceiveAsync(timeout.Token);
+                }
+                catch (SocketException)
+                {
+                    // An earlier question came back as "nobody here" (a VPN's network of one): the others may still answer.
+                    continue;
+                }
                 try
                 {
                     var info = JsonSerializer.Deserialize<Announcement>(answer.Buffer);
@@ -85,6 +109,9 @@ public static class PetalDrop
             {
                 var ip = unicast.Address.GetAddressBytes();
                 var mask = unicast.IPv4Mask.GetAddressBytes();
+                // A network of one or two (a VPN's) has no broadcast address of its own: it would be this PC or its peer.
+                if (mask[3] >= 254)
+                    continue;
                 var broadcast = new byte[4];
                 for (int i = 0; i < 4; i++)
                     broadcast[i] = (byte)(ip[i] | ~mask[i]);
@@ -102,7 +129,10 @@ public static class PetalDrop
         return clean.Length <= LongestName ? clean : clean[..LongestName].TrimEnd() + "…";
     }
 
-    /// <summary>The files to send, with their names as the other PC will save them: folders keep their insides.</summary>
+    /// <summary>
+    /// The files to send, with their names as the other PC will save them: folders keep their insides, apart from
+    /// subfolders this user may not open (Documents' "My Music") and links to other places.
+    /// </summary>
     public static List<(string Path, DropFile File)> Collect(IReadOnlyList<string> paths)
     {
         var list = new List<(string, DropFile)>();
@@ -118,22 +148,34 @@ public static class PetalDrop
                 var top = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
                 if (top.Length == 0)
                     top = Path.GetFullPath(path)[..1];
-                foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
+                var options = new EnumerationOptions
                 {
-                    var info = new FileInfo(file);
-                    if (info.Attributes.HasFlag(FileAttributes.Hidden) || info.Attributes.HasFlag(FileAttributes.System))
-                        continue;
-                    list.Add((file, new DropFile(top + "/" + Path.GetRelativePath(path, file).Replace('\\', '/'), info.Length)));
-                }
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+                };
+                foreach (var info in new DirectoryInfo(path).EnumerateFiles("*", options))
+                    list.Add((info.FullName, new DropFile(top + "/" + Path.GetRelativePath(path, info.FullName).Replace('\\', '/'), info.Length)));
             }
         }
         return list;
     }
 
     /// <summary>Offers the files to a PC and, once its user accepts, sends them.</summary>
-    public static async Task<DropOutcome> SendAsync(DropPeer peer, string from, IReadOnlyList<string> paths, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    /// <param name="answerWait">How long to wait for the other user (<see cref="AnswerWait"/>); shorter in tests.</param>
+    /// <param name="stallWait">How long to wait for the next bytes (<see cref="StallWait"/>); shorter in tests.</param>
+    public static async Task<DropOutcome> SendAsync(DropPeer peer, string from, IReadOnlyList<string> paths, IProgress<double>? progress = null, CancellationToken cancellationToken = default,
+        TimeSpan? answerWait = null, TimeSpan? stallWait = null)
     {
-        var files = Collect(paths);
+        List<(string Path, DropFile File)> files;
+        try
+        {
+            files = Collect(paths);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return DropOutcome.Changed;
+        }
         if (files.Count == 0 || files.Count > MaxFiles)
             return DropOutcome.Failed;
         using var client = new TcpClient();
@@ -147,37 +189,91 @@ public static class PetalDrop
         {
             return DropOutcome.Unreachable;
         }
+        var stream = client.GetStream();
+        using var stall = new Stall(stallWait ?? StallWait, cancellationToken);
         try
         {
-            var stream = client.GetStream();
             var offer = new DropOffer(from, files.Select(f => f.File).ToList());
-            await WriteBlockAsync(stream, JsonSerializer.SerializeToUtf8Bytes(offer), cancellationToken);
-            // The other side waits for its user: up to two minutes.
-            using var answerWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            answerWait.CancelAfter(TimeSpan.FromMinutes(2));
-            var answer = Encoding.UTF8.GetString(await ReadBlockAsync(stream, 64, answerWait.Token));
-            if (answer != "yes")
+            await WriteBlockAsync(stream, JsonSerializer.SerializeToUtf8Bytes(offer), stall.Next());
+            // The other side waits for its user.
+            stall.Next(answerWait ?? AnswerWait);
+            byte[] reply;
+            try
+            {
+                reply = await ReadBlockAsync(stream, 64, stall.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return DropOutcome.NoAnswer;
+            }
+            if (Encoding.UTF8.GetString(reply) != "yes")
                 return DropOutcome.Declined;
+            // Exactly the bytes announced go, file after file, so a file that changed since can never shift the ones after it.
             long total = Math.Max(1, offer.Total), sent = 0;
             var buffer = new byte[1 << 16];
-            foreach (var (path, _) in files)
+            foreach (var (path, file) in files)
             {
-                await using var input = File.OpenRead(path);
-                int n;
-                while ((n = await input.ReadAsync(buffer, cancellationToken)) > 0)
+                await using var input = Open(path, file.Size);
+                if (input is null)
+                    return DropOutcome.Changed;
+                long left = file.Size;
+                while (left > 0)
                 {
-                    await stream.WriteAsync(buffer.AsMemory(0, n), cancellationToken);
+                    int n = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), cancellationToken);
+                    if (n == 0)
+                        return DropOutcome.Changed;
+                    await stream.WriteAsync(buffer.AsMemory(0, n), stall.Next());
+                    left -= n;
                     sent += n;
                     progress?.Report((double)sent / total);
                 }
+                if (input.Length != file.Size)
+                    return DropOutcome.Changed;
             }
-            var done = Encoding.UTF8.GetString(await ReadBlockAsync(stream, 64, cancellationToken));
+            var done = Encoding.UTF8.GetString(await ReadBlockAsync(stream, 64, stall.Next()));
             return done == "done" ? DropOutcome.Sent : DropOutcome.Failed;
         }
-        catch (Exception ex) when (ex is IOException or SocketException or JsonException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return DropOutcome.Failed;
         }
+        catch (Exception ex) when (ex is IOException or SocketException or JsonException or UnauthorizedAccessException)
+        {
+            return DropOutcome.Failed;
+        }
+    }
+
+    /// <summary>The file to send, or null when it can't be read or isn't the size announced any more.</summary>
+    private static FileStream? Open(string path, long size)
+    {
+        try
+        {
+            var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true);
+            if (input.Length == size)
+                return input;
+            input.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return null;
+    }
+
+    /// <summary>A token that is cancelled when nothing has moved for a while, or when the caller cancels.</summary>
+    internal sealed class Stall(TimeSpan wait, CancellationToken outer) : IDisposable
+    {
+        private readonly CancellationTokenSource _source = CancellationTokenSource.CreateLinkedTokenSource(outer);
+
+        public CancellationToken Token => _source.Token;
+
+        /// <summary>Something moved: the wait starts again, for <paramref name="next"/> when given.</summary>
+        public CancellationToken Next(TimeSpan? next = null)
+        {
+            _source.CancelAfter(next ?? wait);
+            return _source.Token;
+        }
+
+        public void Dispose() => _source.Dispose();
     }
 
     internal static async Task WriteBlockAsync(Stream stream, byte[] data, CancellationToken ct)
@@ -247,10 +343,23 @@ public sealed class DropReceiver : IAsyncDisposable
     /// <summary>Raised as files arrive, 0 to 1.</summary>
     public event Action<string, double>? Progress;
 
+    /// <summary>
+    /// Raised on a background thread when files that were accepted stopped coming: who sent them and the ones that came
+    /// whole. A file cut short is never left.
+    /// </summary>
+    public event Action<string, IReadOnlyList<string>>? Failed;
+
+    private readonly TimeSpan _stall;
+    private CancellationTokenSource _cancel = new();
+
+    /// <summary>Stops the files coming in now; offers made later are asked about as before.</summary>
+    public void CancelTransfers() => Interlocked.Exchange(ref _cancel, new CancellationTokenSource()).Cancel();
+
     public int Port { get; }
 
-    private DropReceiver(string name, string id, string folder, Func<DropOffer, Task<bool>> ask, IPAddress address, bool discoverable)
+    private DropReceiver(string name, string id, string folder, Func<DropOffer, Task<bool>> ask, IPAddress address, bool discoverable, TimeSpan? stall = null)
     {
+        _stall = stall ?? PetalDrop.StallWait;
         _name = name;
         _id = id;
         _folder = folder;
@@ -283,8 +392,8 @@ public sealed class DropReceiver : IAsyncDisposable
         new(name, id, folder, ask, IPAddress.Any, discoverable: true);
 
     /// <summary>For tests: on this PC only, without answering the network.</summary>
-    public static DropReceiver StartLocal(string name, string id, string folder, Func<DropOffer, Task<bool>> ask) =>
-        new(name, id, folder, ask, IPAddress.Loopback, discoverable: false);
+    public static DropReceiver StartLocal(string name, string id, string folder, Func<DropOffer, Task<bool>> ask, TimeSpan? stall = null) =>
+        new(name, id, folder, ask, IPAddress.Loopback, discoverable: false, stall);
 
     private async Task AnswerAsync()
     {
@@ -316,13 +425,24 @@ public sealed class DropReceiver : IAsyncDisposable
             {
                 client = await _listener.AcceptTcpClientAsync(_stop.Token);
             }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+                return;
+            }
             catch (SocketException) when (!_stop.IsCancellationRequested)
             {
-                // A PC that went away while it waited to be let in; the others still can be.
-                await Task.Delay(100);
+                // One caller that went away before it was taken (a phone leaving the Wi-Fi) mustn't end the receiving.
+                try
+                {
+                    await Task.Delay(100, _stop.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
                 continue;
             }
-            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+            catch (SocketException)
             {
                 return;
             }
@@ -360,35 +480,7 @@ public sealed class DropReceiver : IAsyncDisposable
                 await PetalDrop.WriteBlockAsync(stream, Encoding.UTF8.GetBytes(yes ? "yes" : "no"), _stop.Token);
                 if (!yes)
                     return;
-                var from = offer.From;
-                var saved = new List<string>();
-                long total = Math.Max(1, offer.Total), got = 0;
-                var buffer = new byte[1 << 16];
-                foreach (var file in offer.Files)
-                {
-                    var target = Unique(Path.Combine(_folder, PetalDrop.SafeRelativePath(file.Name)!));
-                    // Never outside the folder, whatever the name said.
-                    if (!Path.GetFullPath(target).StartsWith(Path.GetFullPath(_folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("A file name tried to leave the folder.");
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    await using (var output = File.Create(target))
-                    {
-                        long left = file.Size;
-                        while (left > 0)
-                        {
-                            int n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), _stop.Token);
-                            if (n == 0)
-                                throw new IOException("The other PC stopped sending.");
-                            await output.WriteAsync(buffer.AsMemory(0, n), _stop.Token);
-                            left -= n;
-                            got += n;
-                            Progress?.Invoke(from, (double)got / total);
-                        }
-                    }
-                    saved.Add(target);
-                }
-                await PetalDrop.WriteBlockAsync(stream, Encoding.UTF8.GetBytes("done"), _stop.Token);
-                Received?.Invoke(offer.From, saved);
+                await ReceiveFilesAsync(stream, offer);
             }
             catch (Exception ex) when (ex is IOException or SocketException or JsonException or OperationCanceledException or UnauthorizedAccessException)
             {
@@ -396,18 +488,108 @@ public sealed class DropReceiver : IAsyncDisposable
         }
     }
 
-    private static string Unique(string path)
+    /// <summary>
+    /// Takes the files accepted, each first under a ".part" name it is renamed from once whole. When they stop coming the
+    /// file cut short is deleted, and <see cref="Failed"/> says so.
+    /// </summary>
+    private async Task ReceiveFilesAsync(Stream stream, DropOffer offer)
     {
-        if (!File.Exists(path))
-            return path;
+        var from = offer.From;
+        var saved = new List<string>();
+        string? part = null;
+        using var stopped = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, _cancel.Token);
+        using var stall = new PetalDrop.Stall(_stall, stopped.Token);
+        try
+        {
+            // A drive's root ("E:\") ends in its separator already.
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_folder));
+            if (!Path.EndsInDirectorySeparator(root))
+                root += Path.DirectorySeparatorChar;
+            long total = Math.Max(1, offer.Total), got = 0;
+            var buffer = new byte[1 << 16];
+            foreach (var file in offer.Files)
+            {
+                var wanted = Path.GetFullPath(Path.Combine(root, PetalDrop.SafeRelativePath(file.Name)!));
+                // Never outside the folder, whatever the name said.
+                if (!wanted.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("A file name tried to leave the folder.");
+                Directory.CreateDirectory(Path.GetDirectoryName(wanted)!);
+                var (target, output) = Create(wanted);
+                part = target + ".part";
+                await using (output)
+                {
+                    long left = file.Size;
+                    while (left > 0)
+                    {
+                        int n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), stall.Next());
+                        if (n == 0)
+                            throw new IOException("The other PC stopped sending.");
+                        await output.WriteAsync(buffer.AsMemory(0, n), stopped.Token);
+                        left -= n;
+                        got += n;
+                        Progress?.Invoke(from, (double)got / total);
+                    }
+                }
+                target = Finish(part, target);
+                part = null;
+                // From someone else's PC, as a download is: Office opens it protected and SmartScreen checks it.
+                Archives.WebMark.Put(target, FromElsewhere);
+                saved.Add(target);
+            }
+            await PetalDrop.WriteBlockAsync(stream, Encoding.UTF8.GetBytes("done"), stall.Next());
+            Received?.Invoke(offer.From, saved);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            if (part is not null)
+            {
+                try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            Failed?.Invoke(from, saved);
+        }
+    }
+
+    private static readonly byte[] FromElsewhere = Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n");
+
+    /// <summary>
+    /// A name nothing has, nor is being written under, and its ".part" file opened: "photo.jpg", then "photo 2.jpg"…
+    /// Another transfer at the same moment never gets the same one.
+    /// </summary>
+    private static (string Target, FileStream Part) Create(string path)
+    {
         var folder = Path.GetDirectoryName(path)!;
         var stem = Path.GetFileNameWithoutExtension(path);
         var ext = Path.GetExtension(path);
+        for (int i = 1; ; i++)
+        {
+            var target = i == 1 ? path : Path.Combine(folder, $"{stem} {i}{ext}");
+            if (File.Exists(target) || Directory.Exists(target))
+                continue;
+            try
+            {
+                return (target, new FileStream(target + ".part", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true));
+            }
+            catch (IOException) when (File.Exists(target + ".part"))
+            {
+            }
+        }
+    }
+
+    /// <summary>The whole file under its own name, or the next free one when that was taken meanwhile.</summary>
+    private static string Finish(string part, string target)
+    {
         for (int i = 2; ; i++)
         {
-            var next = Path.Combine(folder, $"{stem} {i}{ext}");
-            if (!File.Exists(next))
-                return next;
+            try
+            {
+                File.Move(part, target);
+                return target;
+            }
+            catch (IOException) when (File.Exists(target) || Directory.Exists(target))
+            {
+                var first = part[..^".part".Length];
+                target = Path.Combine(Path.GetDirectoryName(first)!, $"{Path.GetFileNameWithoutExtension(first)} {i}{Path.GetExtension(first)}");
+            }
         }
     }
 

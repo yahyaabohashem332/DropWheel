@@ -58,6 +58,12 @@ public sealed class PhoneWindow : ToolWindow
         _status.TextAlignment = TextAlignment.Center;
         _status.TextWrapping = TextWrapping.Wrap;
         _idle = new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => CheckIdle(), Dispatcher);
+        // The timer starts by itself: it must stop however the window ends, or the window is never let go.
+        Closed += (_, _) =>
+        {
+            _idle.Stop();
+            _cleaning.Cancel();
+        };
 
         address ??= LanShare.LocalAddress();
         if (address is null)
@@ -139,11 +145,7 @@ public sealed class PhoneWindow : ToolWindow
         SetStatus(L.T("Waiting for the phone…"));
         _idle.Start();
 
-        Closed += async (_, _) =>
-        {
-            _idle.Stop();
-            await _share.DisposeAsync();
-        };
+        Closed += async (_, _) => await _share.DisposeAsync();
     }
 
     private void SetStatus(string text) => _status.Text = text;
@@ -151,6 +153,7 @@ public sealed class PhoneWindow : ToolWindow
     private readonly IReadOnlyList<string> _paths;
     private readonly Border _locationPanel = new();
     private readonly TextBlock _location = new();
+    private readonly CancellationTokenSource _cleaning = new();
 
     private async Task WarnAboutLocationAsync()
     {
@@ -163,6 +166,8 @@ public sealed class PhoneWindow : ToolWindow
         if (located == 0 || !IsLoaded && !IsVisible)
             return;
         _location.Text = L.P(located, "{0} photo or video shows where it was taken.", "{0} photos or videos show where they were taken.");
+        if (_paths.Any(Directory.Exists))
+            _location.Text += " " + L.T("Folders are shared as they are.");
         _locationPanel.Visibility = Visibility.Visible;
     }
 
@@ -176,12 +181,14 @@ public sealed class PhoneWindow : ToolWindow
         var shared = new List<string>();
         try
         {
-            foreach (var path in _paths)
+            for (int i = 0; i < _paths.Count; i++)
             {
+                var path = _paths[i];
                 if (File.Exists(path) && SharingCleaner.CanClean(path))
                 {
-                    var copy = Path.Combine(folder, Path.GetFileName(path));
-                    await SharingCleaner.CleanAsync(path, copy, null, CancellationToken.None);
+                    // Each in its own folder: two files of the same name from different folders both go.
+                    var copy = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, i.ToString(System.Globalization.CultureInfo.InvariantCulture))).FullName, Path.GetFileName(path));
+                    await SharingCleaner.CleanAsync(path, copy, null, _cleaning.Token);
                     shared.Add(copy);
                 }
                 else
@@ -192,12 +199,33 @@ public sealed class PhoneWindow : ToolWindow
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            DeleteQuietly(folder);
+            if (_cleaning.IsCancellationRequested)
+                return;
             Log.Error(ex, "Cleaning files to share");
             button.Content = L.T("Couldn't clean them");
+            button.IsEnabled = true;
+            return;
+        }
+        // Stopped while it cleaned: nothing is shared again.
+        if (_cleaning.IsCancellationRequested)
+        {
+            DeleteQuietly(folder);
             return;
         }
         var at = new ScreenPoint((int)((Left + ActualWidth / 2) * Dpi.X), (int)((Top + ActualHeight / 2) * Dpi.Y));
         Show(shared, at, folder);
+    }
+
+    private static void DeleteQuietly(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private (double X, double Y) Dpi

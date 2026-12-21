@@ -99,15 +99,15 @@ internal sealed class PictureView : FloatView
             ReleaseMouseCapture();
             Cursor = _picking ? Cursors.Cross : null;
         };
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape && _picking)
-            {
-                e.Handled = true;
-                StopPicking();
-            }
-        };
         Tell(Said());
+    }
+
+    public override bool Escape()
+    {
+        if (!_picking)
+            return false;
+        StopPicking();
+        return true;
     }
 
     public static async Task<PictureView> LoadAsync(string path, CancellationToken cancellationToken)

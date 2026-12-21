@@ -286,8 +286,8 @@ public sealed class QrWindow : ToolWindow
                         var topWarning = analysis.Warnings
                             .OrderByDescending(w => GetWarningSeverity(w.Type))
                             .First();
-                        _problem.Text = L.F("⚠ {0} (Risk: {1}%)", topWarning.Message, analysis.RiskScore);
-                        _problem.ToolTip = string.Join("\n", analysis.Warnings.Select(w => $"{w.Message}: {w.Detail}"));
+                        _problem.Text = L.F("⚠ {0} (Risk: {1}%)", L.T(topWarning.Message), analysis.RiskScore);
+                        _problem.ToolTip = string.Join("\n", analysis.Warnings.Select(w => $"{L.T(w.Message)}: {L.T(w.Detail)}"));
                     }
                 }
             }

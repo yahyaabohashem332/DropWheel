@@ -39,6 +39,27 @@ public sealed class CustomPetalTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_that_differ_only_in_extension_get_results_of_their_own()
+    {
+        CustomPetal.WriteExample();
+        var petal = Assert.Single(CustomPetal.LoadAll());
+        var png = Path.Combine(_dir, "photo.png");
+        var jpg = Path.Combine(_dir, "photo.jpg");
+        File.WriteAllText(png, "png");
+        File.WriteAllText(jpg, "jpg");
+        // As the runner does: each run names its result inside the drop's scope, both before either has written it.
+        using (Petal.Core.Jobs.OutputNaming.KeepApart())
+        {
+            var runs = new[] { petal.Plan([png])[0], petal.Plan([jpg])[0] };
+            var first = await Task.Run(() => CustomPetal.RunAsync(runs[0]));
+            var second = await Task.Run(() => CustomPetal.RunAsync(runs[1]));
+            Assert.NotEqual(Assert.Single(first), Assert.Single(second));
+            Assert.Contains("photo.png", File.ReadAllText(first[0]));
+            Assert.Contains("photo.jpg", File.ReadAllText(second[0]));
+        }
+    }
+
+    [Fact]
     public void Broken_petals_say_whats_wrong()
     {
         Directory.CreateDirectory(CustomPetal.Folder);

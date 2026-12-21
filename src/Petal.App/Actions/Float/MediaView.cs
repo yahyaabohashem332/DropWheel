@@ -130,7 +130,13 @@ internal sealed class MediaView : FloatView
 
     public override FloatKind Kind => _video ? FloatKind.Video : FloatKind.Sound;
 
-    private static Button Round(string icon, string tip) => new() { Content = ThemedIcon(icon, 14), Padding = new Thickness(6), Margin = new Thickness(0, 0, 4, 0), ToolTip = L.T(tip), Style = (Style)Application.Current.FindResource("Petal.SubtleButton") };
+    private static Button Round(string icon, string tip)
+    {
+        var button = new Button { Content = ThemedIcon(icon, 14), Padding = new Thickness(6), Margin = new Thickness(0, 0, 4, 0), ToolTip = L.T(tip), Style = (Style)Application.Current.FindResource("Petal.SubtleButton") };
+        // A tooltip is only help text to a screen reader: the name says what the button is.
+        System.Windows.Automation.AutomationProperties.SetName(button, L.T(tip));
+        return button;
+    }
 
     private static FrameworkElement ThemedIcon(string name, double size)
     {
@@ -157,6 +163,9 @@ internal sealed class MediaView : FloatView
         {
             Tell(QuickLookWindow.Facts(Path, null));
         }
+        // Closed while it was being read: nothing starts playing, and no clock is left running.
+        if (_closing.IsCancellationRequested)
+            return;
         _cues = Subtitles(Path);
         _media.Source = new Uri(Path);
         Play();

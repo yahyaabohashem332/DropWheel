@@ -113,6 +113,44 @@ public sealed class ScanSessionTests(ITestOutputHelper output) : IDisposable
     }
 }
 
+public sealed class ScanSavingTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("petal-scan-save-").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task Pages_not_yet_saved_become_a_pdf_when_the_PC_says_done_and_closing_waits_for_it()
+    {
+        var saveIn = Path.Combine(_dir, "Scans");
+        var session = new ScanSession(saveIn);
+        await using (var share = LanShare.Start([], IPAddress.Loopback))
+        {
+            share.Api = session.HandleAsync;
+            using var http = new HttpClient { BaseAddress = new Uri(share.Url) };
+            foreach (var title in new[] { "FIRST PAGE", "SECOND PAGE" })
+            {
+                var photo = JsonDocument.Parse(await (await http.PostAsync("api/photo", new ByteArrayContent(ScanSessionTests.PhonePhoto(title)))).Content.ReadAsStringAsync()).RootElement;
+                var c = string.Join(",", photo.GetProperty("corners").EnumerateArray().Select(e => e.GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Assert.Equal(HttpStatusCode.OK, (await http.PostAsync($"api/page?id={photo.GetProperty("id").GetInt32()}&look=document&c={c}", null)).StatusCode);
+            }
+        }
+        Assert.Equal(2, session.PageCount);
+        // Done on the PC, then the window's closing at once: the save goes to its end.
+        var saving = session.SaveAsync();
+        await session.CloseAsync();
+        var saved = await saving;
+        Assert.NotNull(saved);
+        Assert.Equal(2, saved.Value.Pages);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(saved.Value.Path);
+        Assert.Equal(2, pdf.NumberOfPages);
+        Assert.Null(await new ScanSession(saveIn).SaveAsync());
+    }
+}
+
 /// <summary>
 /// Not a test: with PETAL_SCAN_SERVE set to a file path, serves the scanner page on this PC's
 /// loopback address and writes its address there, until that file is deleted (for driving the

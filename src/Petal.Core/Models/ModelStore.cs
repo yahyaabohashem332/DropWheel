@@ -318,7 +318,7 @@ public static class ModelCatalog
          ChatterboxEncoder, ChatterboxVocoder, ChatterboxFlowStart, ChatterboxLanguage, ChatterboxVocabulary, ChatterboxEmbeddings];
 
     public static IReadOnlyList<ModelInfo> All { get; } =
-        [Background, Upscaler, WhisperFast, WhisperBalanced, WhisperAccurate, VoiceFinder, Piper, VoiceLinda, VoiceLindaSettings, LlamaCpp, Qwen, QwenAnswers, GemmaTranslator, GemmaQuick, LlamaVulkan, Passages, PassagesVocabulary, SmolVlm, SmolVlmProjector,
+        [Background, FaceFinder, PlateFinder, Upscaler, WhisperFast, WhisperBalanced, WhisperAccurate, VoiceFinder, Piper, VoiceLinda, VoiceLindaSettings, LlamaCpp, Qwen, QwenAnswers, GemmaTranslator, GemmaQuick, LlamaVulkan, Passages, PassagesVocabulary, SmolVlm, SmolVlmProjector,
          ClipVision, ClipText, ClipTextProjection, ClipTextVocabulary, DeepFilter, Demucs, Tiger, Lama,
          OpusEnArEncoder, OpusEnArDecoder, OpusEnArSource, OpusEnArVocabulary, OpusArEnEncoder, OpusArEnDecoder, OpusArEnSource, OpusArEnVocabulary,
          .. Chatterbox];
@@ -425,13 +425,25 @@ public static class ModelStore
         if (!SameDrive(here, target))
         {
             var needed = SizeOf(here);
-            var free = new DriveInfo(Path.GetPathRoot(target)!).AvailableFreeSpace;
-            // A little room to spare: a full drive helps nobody.
-            if (needed > 0 && free < needed + (64L << 20))
+            // A little room to spare: a full drive helps nobody. Where the free room can't be told (a network share), the
+            // copy itself says when the drive is full.
+            if (FreeSpace(target) is { } free && needed > 0 && free < needed + (64L << 20))
                 return new ModelFolderProblem(ModelFolderProblemKind.NoSpace, needed, free);
         }
         return null;
     }
+
+    /// <summary>The free room on the drive or share a folder is on, or null when it can't be told.</summary>
+    private static long? FreeSpace(string folder)
+    {
+        if (!GetDiskFreeSpaceEx(folder, out var free, out _, out _))
+            return null;
+        return (long)Math.Min(free, long.MaxValue);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceEx(string directoryName, out ulong freeBytesAvailable, out ulong totalBytes, out ulong totalFreeBytes);
 
     private static bool SameDrive(string a, string b) =>
         string.Equals(Path.GetPathRoot(a), Path.GetPathRoot(b), StringComparison.OrdinalIgnoreCase);
