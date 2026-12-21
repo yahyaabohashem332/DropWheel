@@ -95,7 +95,7 @@ public sealed class MoreDocumentFormatsTests
         linked.Inlines.Add(new TextRun(" first."));
         doc.Blocks.Add(linked);
         var table = new M.Table();
-        foreach (var (a, b) in new[] { ("Item", "Count"), ("Petal", "5"), ("Leaf", "9") })
+        foreach (var (a, b) in new[] { ("Item", "Count"), ("Petal", "5"), ("Leaf", "9"), ("Wood", "") })
         {
             var row = new M.TableRow();
             foreach (var text in new[] { a, b })
@@ -138,8 +138,10 @@ public sealed class MoreDocumentFormatsTests
         Assert.Contains("Read the guide first.", paragraphs);
         Assert.DoesNotContain(paragraphs, p => p.Contains("HYPERLINK", StringComparison.Ordinal));
         var table = Assert.Single(doc.Blocks.OfType<M.Table>());
-        Assert.Equal(3, table.Rows.Count);
+        Assert.Equal(4, table.Rows.Count);
         Assert.Equal(["Petal", "5"], table.Rows[1].Cells.Select(c => c.Blocks.PlainText().Trim()));
+        // An empty cell's mark is not the end of its row.
+        Assert.Equal(["Wood", ""], table.Rows[3].Cells.Select(c => c.Blocks.PlainText().Trim()));
         Assert.Equal("After the table.", paragraphs[^1]);
     }
 

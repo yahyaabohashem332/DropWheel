@@ -119,7 +119,9 @@ internal static class SheetPdfWriter
         table.RightPadding = Padding;
         table.Format.Font.Size = fontSize;
         table.Format.SpaceAfter = 0;
-        foreach (var w in widths)
+        // A right-to-left sheet has its column A on the right.
+        var mirrored = sheet.RightToLeft;
+        foreach (var w in mirrored ? widths.Reverse() : widths)
             table.AddColumn(Unit.FromPoint(w));
 
         for (var r = 0; r < sheet.Rows.Count; r++)
@@ -138,7 +140,7 @@ internal static class SheetPdfWriter
                 if (index >= source.Count || source[index].IsEmpty)
                     continue;
                 var cell = source[index];
-                var target = row.Cells[c];
+                var target = row.Cells[mirrored ? count - 1 - c : c];
                 var text = DocxSanitize(cell.DisplayText);
                 var p = target.AddParagraph();
                 if (cell.IsNumeric)
