@@ -176,7 +176,7 @@ public sealed class TrimAudioWindow : AudioToolWindow
         _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End));
         _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t));
         // The times run left to right like the lane; each label reads beside its box in the interface's direction.
-        var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, Children = { Text("Start ", "Petal.Label"), _startBox } };
+        var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Left, Children = { Text("Start ", "Petal.Label"), _startBox } };
         var end = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Right, Children = { Text("End ", "Petal.Label"), _endBox } };
         times.Children.Add(start);
         times.Children.Add(end);
