@@ -154,6 +154,9 @@
       toc.scrollTop = Math.max(0, link.offsetTop - toc.clientHeight / 3);
   }
   window.addEventListener('hashchange', route);
+  // Straight to the text of the view that is open: the link's address isn't a view, and would open the overview.
+  var skip = $('.skip');
+  if (skip) skip.addEventListener('click', function (e) { e.preventDefault(); $('#main').focus(); });
   function resume() {
     var begin = $('.begin a');
     var last = partsByN[state.last];
@@ -218,6 +221,19 @@
     if (first) first.focus();
   }
 
+  // ───── turning a card over: only the side shown is read aloud ─────
+  function showSide(card) {
+    var back = card.classList.contains('flipped');
+    $('.front', card).setAttribute('aria-hidden', String(back));
+    $('.back', card).setAttribute('aria-hidden', String(!back));
+  }
+  function turn(card) {
+    card.classList.toggle('flipped');
+    showSide(card);
+    announce($(card.classList.contains('flipped') ? '.back .t' : '.front .t', card).textContent);
+  }
+  $$('.part .card').forEach(showSide);
+
   // ───── what a click does ─────
   doc.addEventListener('click', function (e) {
     var t = e.target;
@@ -226,7 +242,7 @@
     var redo = t.closest('.part .q .redo');
     if (redo) { e.preventDefault(); unanswer(redo.closest('.q')); return; }
     var card = t.closest('.part .card');
-    if (card) { card.classList.toggle('flipped'); return; }
+    if (card) { turn(card); return; }
     var mark = t.closest('.mark');
     if (mark) {
       var n = mark.getAttribute('data-p');
@@ -236,18 +252,20 @@
       return;
     }
     var term = t.closest('.term');
-    if (term) { e.preventDefault(); if (popFor === term) hidePop(); else showPop(term); return; }
+    // A meaning the pointer opened by passing over its term stays when the term is pressed; pressed again, it closes.
+    if (term) { e.preventDefault(); if (popFor === term && !popHover) hidePop(); else showPop(term); return; }
     if (!t.closest('#pop')) hidePop();
   });
 
   // ───── terms ─────
-  var pop = $('#pop'), terms = {}, popFor = null, popTimer = 0;
+  var pop = $('#pop'), terms = {}, popFor = null, popHover = false, popTimer = 0;
   data.terms.forEach(function (t) { terms[t.id] = t; });
   $$('.term').forEach(function (el) { el.removeAttribute('title'); el.setAttribute('role', 'button'); el.setAttribute('aria-describedby', 'pop'); });
-  function showPop(el) {
+  function showPop(el, hovered) {
     var t = terms[el.getAttribute('data-t')];
     if (!t) return;
     clearTimeout(popTimer);
+    popHover = !!hovered;
     pop.textContent = '';
     pop.appendChild(h('strong', { text: t.t }));
     pop.appendChild(h('span', { text: t.m }));
@@ -267,11 +285,13 @@
   if (hover) {
     doc.addEventListener('mouseover', function (e) {
       var term = e.target.closest && e.target.closest('.term');
-      if (term && term !== popFor) { clearTimeout(popTimer); popTimer = setTimeout(function () { showPop(term); }, 150); }
+      if (term && term !== popFor) { clearTimeout(popTimer); popTimer = setTimeout(function () { showPop(term, true); }, 150); }
       else if (!term && !e.target.closest('#pop') && popFor) { clearTimeout(popTimer); popTimer = setTimeout(hidePop, 250); }
     });
   }
-  doc.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('term')) showPop(e.target); });
+  // Reached with the keyboard only: a press focuses the term too, and its click, which comes after, would close it again.
+  function byKeyboard(el) { try { return el.matches(':focus-visible'); } catch (e) { return false; } }
+  doc.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('term') && byKeyboard(e.target)) showPop(e.target); });
   doc.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { hidePop(); closeHits(); closeMenu(); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('term')) { e.preventDefault(); if (popFor === e.target) hidePop(); else showPop(e.target); }
@@ -388,11 +408,12 @@
       slot.appendChild(bar);
       var card = this.queue[0];
       if (!card) { slot.appendChild(h('p', { class: 'score', text: W.allKnown })); return; }
-      var face = h('button', { type: 'button', class: 'card', 'aria-label': W.turn }, [
+      var face = h('button', { type: 'button', class: 'card', 'aria-description': W.turn }, [
         h('span', { class: 'face front' }, [h('span', { class: 't', text: card.f })]),
         h('span', { class: 'face back' }, [h('span', { class: 't', text: card.b }), h('span', { class: 'src', text: card.w })]),
       ]);
-      face.addEventListener('click', function () { face.classList.toggle('flipped'); });
+      showSide(face);
+      face.addEventListener('click', function () { turn(face); });
       slot.appendChild(h('div', { class: 'stage' }, [face]));
       slot.appendChild(h('div', { class: 'grade' }, [
         h('button', { type: 'button', class: 'btn again', text: W.notYet + ' (1)', onclick: function () { self.grade(false); } }),
@@ -418,7 +439,9 @@
   };
   doc.addEventListener('keydown', function (e) {
     if (!current || current.id !== 'cards' || !Trainer.face || (e.target.closest && e.target.closest('input, select, textarea'))) return;
-    if (e.key === ' ' || e.key === 'Enter') { if (e.target === Trainer.face) return; e.preventDefault(); Trainer.face.classList.toggle('flipped'); }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Enter and Space press the button or the link they are on; anywhere else they turn the card.
+    if (e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('a, button, summary')) return; e.preventDefault(); turn(Trainer.face); }
     else if (e.key === '1') Trainer.grade(false);
     else if (e.key === '2') Trainer.grade(true);
   });
@@ -515,7 +538,12 @@
   };
 
   // ───── activities: pieces to drag, or to press and then press where they go ─────
-  function same(a, b) { return fold(a).replace(/[^\p{L}\p{N}]+/gu, '') === fold(b).replace(/[^\p{L}\p{N}]+/gu, ''); }
+  // Words compared by their letters; "-5" isn't "5" and "+" isn't "−", so with a number or a sign everything counts.
+  function bare(s) {
+    var t = fold(s).replace(/−/g, '-').replace(/(\p{L})-(?=\p{L}{2})/gu, '$1 ').replace(/\s+/g, ' ').trim();
+    return /[\p{N}+\-×÷=<>%*\/^]/u.test(t) ? t : t.replace(/[^\p{L}\p{N}]+/gu, '') || t;
+  }
+  function same(a, b) { return bare(a) === bare(b); }
   function solved(act) { var s = state.a[act.id]; return !!(s && s.d); }
   function record(act, right, total, shown) {
     var s = state.a[act.id] || {};
@@ -530,7 +558,7 @@
   function Board(act, onResult) {
     if (act.k === 'tf') return TrueFalse(act, onResult);
     var root = h('div', { class: 'board', 'data-k': act.k });
-    var places = [], held = null, bank = null, drag = null, swallow = false;
+    var places = [], held = null, bank = null, drag = null, swallow = false, revealed = false;
     var items = act.i, order = act.o || [];
     function textOf(p) { return $('.t', p).textContent; }
     function piece(text, value) {
@@ -587,6 +615,8 @@
     });
     root.addEventListener('pointermove', function (e) {
       if (!drag || e.pointerId !== drag.id) return;
+      // The button was let go outside the board, where nothing told it so.
+      if (e.pointerType === 'mouse' && !e.buttons) { drop(e, true); return; }
       if (!drag.on) {
         if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
         drag.on = true;
@@ -698,11 +728,13 @@
       verdict.textContent = s[0] === s[1] ? W.allRight : fmt(W.rightOf, s[0], s[1]);
       verdict.className = 'verdict ' + (s[0] === s[1] ? 'good' : 'bad');
       announce(verdict.textContent);
-      record(act, s[0], s[1], false);
-      if (onResult) onResult(s[0], s[1]);
+      // Once the answer was shown, putting it right counts for nothing until it is started again.
+      record(act, s[0], s[1], revealed);
+      if (onResult && !revealed) onResult(s[0], s[1]);
     } });
     var show = h('button', { type: 'button', class: 'link', text: W.showAnswer, onclick: function () {
       hold(null); clearMarks();
+      revealed = true;
       var all = $$('.piece', root);
       if (act.k === 'sort') all.forEach(function (p) { slots[act.g.indexOf(items[+p.getAttribute('data-v')][1])]._well.appendChild(p); });
       else {
@@ -1016,6 +1048,7 @@
       b.onclick = function () { if (!b._dragged) add(i); b._dragged = false; };
       // Dragged onto the flask, or anywhere near it.
       b.addEventListener('pointerdown', function (e) {
+        b._dragged = false;
         if (e.button !== 0) return;
         var ghost = null, x0 = e.clientX, y0 = e.clientY;
         function move(ev) {
@@ -1023,13 +1056,15 @@
           if (ghost) { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; var r = drop.getBoundingClientRect(); drop.classList.toggle('over', ev.clientX > r.left - 30 && ev.clientX < r.right + 30 && ev.clientY > r.top - 30 && ev.clientY < r.bottom + 30); }
         }
         function up(ev) {
-          doc.removeEventListener('pointermove', move); doc.removeEventListener('pointerup', up);
+          doc.removeEventListener('pointermove', move); doc.removeEventListener('pointerup', up); doc.removeEventListener('pointercancel', up);
           if (!ghost) return;
           ghost.remove();
-          if (drop.classList.contains('over')) add(i);
+          // The click of this drag, if it comes to the bottle at all, comes at once; the next one is a press of its own.
+          setTimeout(function () { b._dragged = false; }, 0);
+          if (ev.type === 'pointerup' && drop.classList.contains('over')) add(i);
           drop.classList.remove('over');
         }
-        doc.addEventListener('pointermove', move); doc.addEventListener('pointerup', up);
+        doc.addEventListener('pointermove', move); doc.addEventListener('pointerup', up); doc.addEventListener('pointercancel', up);
       });
       shelf.appendChild(b);
     });
@@ -1411,7 +1446,8 @@
       input.addEventListener('input', function () { shown.textContent = withUnit(parseFloat(input.value), g[2]); side(mine, parseFloat(input.value)); });
       side(mine, mid);
       reveal.onclick = function () {
-        var guess = parseFloat(input.value), off = Math.abs(guess - g[1]) / (Math.abs(g[1]) || (hi - lo) || 1);
+        // Measured against the answer and against the slider: on one from 1900 to 2000 no guess is far from 1969 by itself.
+        var guess = parseFloat(input.value), miss = Math.abs(guess - g[1]), off = Math.max(miss / (Math.abs(g[1]) || (hi - lo) || 1), miss / ((hi - lo) || 1));
         input.disabled = true; reveal.hidden = true; next.hidden = false;
         side(truth, guess);
         track.classList.add('shown');
@@ -1633,7 +1669,8 @@
       slot.appendChild(h('p', { class: 'note', text: W.kept }));
       slot.appendChild(h('p', null, [h('button', { type: 'button', class: 'link', text: W.reset, onclick: function () {
         if (!window.confirm(W.resetSure)) return;
-        state = fresh(); keep(); Trainer.queue = null; restore(); refreshMarks(); Stand.render();
+        // Opened again from the beginning: the labs, the test and the rest hold what was done in them.
+        state = fresh(); keep(); location.reload();
       } })]));
     },
   };

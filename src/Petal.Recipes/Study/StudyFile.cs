@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Petal.Core.Formats;
 using Petal.Core.Models;
 using Petal.Core.Text;
+using Petal.Core.Util;
 using Petal.Engines.Documents;
 using Petal.Recipes.Cloud;
 using Petal.Recipes.Questions;
@@ -466,9 +467,9 @@ public static partial class StudyFile
         if (NoExample().IsMatch(example) || example.Count(char.IsLetterOrDigit) < 25)
             example = "";
         var terms = Items(Part("TERMS"), pairs: true).Select(Pair).Where(p => p.Left.Length is > 0 and <= 80 && p.Right.Length > 2).Select(p => (p.Left, p.Right)).ToList();
-        var cards = Items(Part("CARDS"), pairs: true).Select(Pair).Where(p => p.Left.Length > 2 && p.Right.Length > 0).Select(p => (p.Left, p.Right)).ToList();
-        var signals = Items(Part("SIGNALS"), pairs: true).Select(Pair).Where(p => p.Left.Length is > 1 and <= 120 && p.Right.Length is > 0 and <= 160).Select(p => (p.Left, p.Right)).Take(4).ToList();
-        var traps = Items(Part("TRAPS"), pairs: true).Select(Pair).Where(p => p.Left.Length is > 3 and <= 160 && p.Right.Length is > 3 and <= 300).Select(p => (p.Left, p.Right)).Take(3).ToList();
+        var cards = Items(Part("CARDS"), pairs: true).Select(Asked).Where(p => p.Left.Length > 2 && p.Right.Length > 0).Select(p => (p.Left, p.Right)).ToList();
+        var signals = Items(Part("SIGNALS"), pairs: true).Select(Asked).Where(p => p.Left.Length is > 1 and <= 120 && p.Right.Length is > 0 and <= 160).Select(p => (p.Left, p.Right)).Take(4).ToList();
+        var traps = Items(Part("TRAPS"), pairs: true).Select(Asked).Where(p => p.Left.Length is > 3 and <= 160 && p.Right.Length is > 3 and <= 300).Select(p => (p.Left, p.Right)).Take(3).ToList();
         var exam = Items(Part("EXAM")).Select(Plainly).Where(e => e.Length is > 8 and <= 300).Take(3).ToList();
         return new Reply(title, ideas, explanation, example.Trim(), terms, cards, Quiz(Part("QUIZ")), false) { Signals = signals, Traps = traps, Exam = exam };
     }
@@ -478,7 +479,8 @@ public static partial class StudyFile
 
     /// <summary>
     /// Lines of a list, each without its bullet. In a list with bullets a line without one carries on the item before
-    /// it (unless it is a pair of its own, "term = meaning"); in a list without any, each line is an item.
+    /// it (unless it is a pair of its own, "term = meaning", and not an equation the item before goes on with); in a list
+    /// without any, each line is an item.
     /// </summary>
     private static List<string> Items(string block, bool pairs = false)
     {
@@ -487,12 +489,43 @@ public static partial class StudyFile
         var items = new List<string>();
         foreach (var line in lines)
         {
-            if (!bulleted || Bullet().IsMatch(line) || items.Count == 0 || pairs && line.Contains('='))
+            if (!bulleted || Bullet().IsMatch(line) || items.Count == 0 || pairs && OwnPair(line))
                 items.Add(Bullet().Replace(line, ""));
             else
                 items[^1] += " " + line;
         }
         return items.Where(i => i.Length > 0).ToList();
+        bool OwnPair(string line) => EqualsSign().Match(line) is { Success: true, Index: > 0 } sign && Pair(items[^1]).Right.Length > 0 && !Equation().IsMatch(line[..sign.Index]);
+    }
+
+    /// <summary>An equals sign, and not part of "&lt;=", "&gt;=", "!=" or "==".</summary>
+    [GeneratedRegex(@"(?<![<>!=:])=(?!=)")]
+    private static partial Regex EqualsSign();
+
+    /// <summary>
+    /// Words that end in one side of an equation, so the equals sign after them is the equation's own: a letter alone
+    /// after other words, with a number before it or a power after it ("… if 2x", "… for x²"), or an operation ("… x + 2").
+    /// </summary>
+    [GeneratedRegex(@"\s\(?\d*\p{L}(?:[²³⁴-⁹]|\^\d+)?\)?\s*$|[\p{L}\p{N}²³)]\s*[+\-−*×/÷^]\s*[\p{L}\p{N}.²³()]+\s*$")]
+    private static partial Regex Equation();
+
+    /// <summary>
+    /// A line whose first side asks something ("question = answer") in two. The question may hold an equation of its own:
+    /// "What is x if 2x = 4? = 2" is parted after its question mark, "Solve x + 2 = 5 = x is 3" at its second sign.
+    /// </summary>
+    internal static (string Left, string Right) Asked(string item)
+    {
+        if (Regex.Match(item, @"[?؟][""”»')\]]*(?=\s*=(?!=))") is { Success: true } mark)
+            return (Plainly(item[..(mark.Index + mark.Length)]), Plainly(item[(item.IndexOf('=', mark.Index) + 1)..]));
+        var signs = EqualsSign().Matches(item);
+        if (signs.Count == 0)
+            return Pair(item);
+        bool equation = Equation().IsMatch(item[..signs[0].Index]);
+        // "question? answer", with the equation in either: the question mark parts them.
+        if (Regex.Match(item, @"[?؟](?=\s+\S)") is { Success: true } asked && (equation || asked.Index < signs[0].Index))
+            return (Plainly(item[..(asked.Index + 1)]), Plainly(item[(asked.Index + 1)..]));
+        int at = signs[equation && signs.Count > 1 ? 1 : 0].Index;
+        return at == 0 ? ("", "") : (Plainly(item[..at]), Plainly(item[(at + 1)..]));
     }
 
     /// <summary>
@@ -589,6 +622,14 @@ public static partial class StudyFile
         var said = Plainly(right).Trim('(', ')', '.', ' ');
         if (said.Length == 0)
             return -1;
+        // By its words first: "A plant cell" may be the third choice, though it begins with a letter alone.
+        if (said.Length > 2)
+        {
+            var wanted = said.TrimEnd('.', '،', ' ');
+            int named = options.FindIndex(o => string.Equals(Plainly(o).TrimEnd('.', '،', ' '), wanted, StringComparison.OrdinalIgnoreCase));
+            if (named >= 0)
+                return named;
+        }
         if (said == "الف" || said.StartsWith("الف)", StringComparison.Ordinal) || said.StartsWith("الف ", StringComparison.Ordinal))
             return 0;
         int letter = said[0] switch
@@ -600,9 +641,9 @@ public static partial class StudyFile
             _ => -1,
         };
         // "B", "B)", "B. Leaves": a letter standing alone, not the first letter of a word.
-        if (letter >= 0 && (said.Length == 1 || !char.IsLetter(said[1])))
+        if (letter >= 0 && (said.Length == 1 || !char.IsLetter(said[1]) && said[1] is not ('\'' or '’')))
             return letter;
-        return options.FindIndex(o => string.Equals(Plainly(o), said, StringComparison.OrdinalIgnoreCase));
+        return -1;
     }
 
     /// <summary>
@@ -1118,8 +1159,8 @@ public static partial class StudyFile
     {
         try
         {
-            Directory.CreateDirectory(CacheFolder);
-            File.WriteAllText(path, reply, new UTF8Encoding(false));
+            // Whole or not at all: a reply cut off by a power cut would be taken for the model's own for ever after.
+            SafeFile.WriteAllText(path, reply);
             // Now and then, the oldest let go: what the model wrote, and documents as they were laid out.
             if (Random.Shared.Next(50) == 0)
             {
