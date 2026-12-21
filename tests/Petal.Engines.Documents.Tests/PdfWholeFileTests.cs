@@ -236,4 +236,30 @@ public sealed partial class PdfWholeFileTests
         Assert.True(opened.Wait(TimeSpan.FromSeconds(20)), "still opening");
         Assert.Equal(1, opened.Result);
     }
+
+    [Fact]
+    public void Editing_says_when_the_password_typed_is_the_owners()
+    {
+        var path = Path.Combine(Fixtures.Instance.NewOutputDir("owner-password"), "locked.pdf");
+        using (var document = new PdfSharp.Pdf.PdfDocument())
+        {
+            using (var gfx = PdfSharp.Drawing.XGraphics.FromPdfPage(document.AddPage()))
+                gfx.DrawString("Hello", new PdfSharp.Drawing.XFont("Arial", 12), PdfSharp.Drawing.XBrushes.Black, 50, 50);
+            document.SecuritySettings.UserPassword = "client";
+            document.SecuritySettings.OwnerPassword = "boss";
+            document.Save(path);
+        }
+        using (var byOwner = PdfEditSession.Open(path, "boss"))
+            Assert.True(byOwner.OpenedByOwnerPassword);
+        using (var byReader = PdfEditSession.Open(path, "client"))
+            Assert.False(byReader.OpenedByOwnerPassword);
+    }
+
+    [Fact]
+    public void A_damaged_file_doesnt_stop_the_password_window_from_asking()
+    {
+        var path = Path.Combine(Fixtures.Instance.NewOutputDir("damaged-password"), "damaged.pdf");
+        File.WriteAllText(path, "%PDF-1.7\nthis is not a PDF at all");
+        Assert.False(PdfSecurityTools.NeedsPassword(path));
+    }
 }

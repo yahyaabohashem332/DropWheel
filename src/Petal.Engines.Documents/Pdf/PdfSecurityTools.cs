@@ -13,7 +13,10 @@ public sealed record PdfProtectOptions(string OpenPassword, bool AllowPrinting =
 /// <summary>Password protection with AES-256, and removing it again.</summary>
 public static class PdfSecurityTools
 {
-    /// <summary>True when the PDF asks for a password before it opens.</summary>
+    /// <summary>
+    /// True when the PDF asks for a password before it opens. A damaged or unreadable file doesn't: the job on it then says
+    /// what is wrong, instead of the window that asked never getting an answer.
+    /// </summary>
     public static bool NeedsPassword(string path)
     {
         try
@@ -24,6 +27,10 @@ public static class PdfSecurityTools
         catch (PdfOpenException ex) when (ex.NeedsPassword)
         {
             return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
