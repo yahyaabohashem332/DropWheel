@@ -327,7 +327,7 @@ internal sealed class CameraBubble : Window
         double r = _diameter / 2.0;
         cx = Math.Clamp(cx, _area.Left + r, Math.Max(_area.Left + r, _area.Right - r));
         cy = Math.Clamp(cy, _area.Top + r, Math.Max(_area.Top + r, _area.Bottom - r));
-        SetWindowPos(_handle, HWND_TOPMOST, (int)Math.Round(cx - r), (int)Math.Round(cy - r), _diameter, _diameter, SWP_NOACTIVATE);
+        Interop.OnScreen.Place(_handle, (int)Math.Round(cx - r), (int)Math.Round(cy - r), _diameter, _diameter, HWND_TOPMOST, SWP_NOACTIVATE);
         Moved?.Invoke();
     }
 

@@ -183,7 +183,7 @@ internal sealed partial class CircleWindow : Window
         }
         else
             SourceInitialized += (_, _) =>
-                SetWindowPos(new WindowInteropHelper(this).Handle, new IntPtr(-1), _bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height, SWP_SHOWWINDOW);
+                Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, _bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height, new IntPtr(-1), SWP_SHOWWINDOW);
         Loaded += (_, _) =>
         {
             Layout();

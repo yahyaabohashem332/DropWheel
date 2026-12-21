@@ -66,13 +66,18 @@ internal sealed partial class CircleWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error(ex, $"Circle Anything: {id}");
-            if (_card is { } card)
+            if (_card is { } card && card.IsLoaded)
             {
                 card.Done(L.T("It didn't work. The activity log has the details."));
             }
             else if (IsLoaded)
             {
                 ShowCard("alert", "Something went wrong").Done(L.T("It didn't work. The activity log has the details."));
+            }
+            else
+            {
+                // The still was already put away (Save, Tools, Cut Out close it first): a card of its own says so.
+                Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Something went wrong"), L.T("It didn't work. The activity log has the details."));
             }
         }
     }
@@ -89,8 +94,21 @@ internal sealed partial class CircleWindow
 
     private static string Preview(string text)
     {
-        var flat = string.Join(' ', text.Split((char[])['\n', '\r', '\t', ' '], StringSplitOptions.RemoveEmptyEntries));
+        var flat = Flat(text);
         return flat.Length > 60 ? flat[..60] + "…" : flat;
+    }
+
+    /// <summary>The text on one line, its spaces joined.</summary>
+    private static string Flat(string text) => string.Join(' ', text.Split((char[])['\n', '\r', '\t', ' '], StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>What is searched for: the text on one line, up to <paramref name="most"/> characters, cut between words.</summary>
+    internal static string Query(string text, int most = 300)
+    {
+        var flat = Flat(text);
+        if (flat.Length <= most)
+            return flat;
+        int space = flat.LastIndexOf(' ', most);
+        return flat[..(space > 0 ? space : most)];
     }
 
     /// <summary>
@@ -251,16 +269,14 @@ internal sealed partial class CircleWindow
 
     private void SearchWeb(CircleContent c)
     {
-        var query = Preview(c.Prose).TrimEnd('…');
-        if (query.Length > 300)
-            query = query[..300];
+        var query = Query(c.Prose);
         Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(query));
         Leave("Searching the web", query);
     }
 
     private void Files(CircleContent c)
     {
-        var query = Preview(c.Prose).TrimEnd('…');
+        var query = Query(c.Prose);
         Close();
         Search.SearchWindow.ShowSingle(query);
     }
@@ -271,6 +287,8 @@ internal sealed partial class CircleWindow
             return;
         if (Words.SelectedText.TrySet(PictureTables.ToTabs(table)))
             Leave("Table copied", L.P(table.Rows.Count, "{0} row", "{0} rows") + " · " + L.P(table.Columns, "{0} column", "{0} columns"));
+        else
+            ShowCard("alert", "The clipboard is busy").Done(L.T("Another program is holding the clipboard. Try again."));
     }
 
     private async Task SaveExcelAsync(CircleContent c, CancellationToken ct)
@@ -426,7 +444,8 @@ internal sealed partial class CircleWindow
                         .FirstOrDefault();
                     if (topWarning != null)
                     {
-                        fakeWarnings.Add($"⚠ {topWarning.Message}: {topWarning.Detail}");
+                        // The detail is written in English only, so other languages show the warning's name alone.
+                        fakeWarnings.Add(L.Code == "en" ? $"⚠ {topWarning.Message}: {topWarning.Detail}" : "⚠ " + L.T(topWarning.Message));
                     }
                 }
             }
@@ -437,7 +456,7 @@ internal sealed partial class CircleWindow
                 var card = ShowCard("alert", L.T("⚠ Suspicious link detected"));
                 var warningText = string.Join("\n\n", fakeWarnings);
                 card.Text = L.F("{0}\n\n{1}", text, warningText);
-                card.Chip("open", L.T("Open anyway"), () => { Open(text); Leave("Link opened", text); });
+                card.Chip("externalLink", L.T("Open anyway"), () => { Open(text); Leave("Link opened", text); });
                 card.Chip("copy", L.T("Copy instead"), () => Copy(text, "Code copied"));
                 return;
             }
@@ -618,9 +637,16 @@ internal sealed partial class CircleWindow
                 speaking.Token.ThrowIfCancellationRequested();
                 var wav = Path.Combine(Path.GetTempPath(), "Petal", $"circle-{Guid.NewGuid():N}.wav");
                 Directory.CreateDirectory(Path.GetDirectoryName(wav)!);
-                await Task.Run(() => Petal.Engines.Media.Speech.SpeakToFileAsync(piece, voice, 1.0, wav, null, null, speaking.Token), speaking.Token);
-                await PlayAsync(wav, speaking.Token);
-                Forget(wav);
+                try
+                {
+                    await Task.Run(() => Petal.Engines.Media.Speech.SpeakToFileAsync(piece, voice, 1.0, wav, null, null, speaking.Token), speaking.Token);
+                    await PlayAsync(wav, speaking.Token);
+                }
+                finally
+                {
+                    // Stopped half way too: the player has let go of it by now.
+                    Forget(wav);
+                }
             }
             card.Done();
         }
