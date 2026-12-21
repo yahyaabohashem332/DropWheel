@@ -243,14 +243,15 @@ public static class Formats
             return Kepub;
         var ext = Path.GetExtension(name);
         var format = ext.Length > 1 ? ByExtension.GetValueOrDefault(ext[1..]) : null;
-        if (format == Ts && ext.Equals(".ts", StringComparison.OrdinalIgnoreCase) && !LooksLikeTransportStream(path))
+        if (format == Ts && (ext.Equals(".ts", StringComparison.OrdinalIgnoreCase) || ext.Equals(".mts", StringComparison.OrdinalIgnoreCase)) && !LooksLikeTransportStream(path))
             return null;
         return format;
     }
 
     /// <summary>
-    /// A ".ts" file is a video when it starts with a transport stream's packets (0x47 every 188 bytes); TypeScript
-    /// source code doesn't. A file that isn't there yet (a name for a result) is taken as video.
+    /// A ".ts" or ".mts" file is a video when it starts with a transport stream's packets: 0x47 every 188 bytes, or after a
+    /// four-byte time in each packet of 192 as camcorders write them. TypeScript source code doesn't. A file that isn't there
+    /// yet (a name for a result) is taken as video.
     /// </summary>
     private static bool LooksLikeTransportStream(string path)
     {
@@ -259,9 +260,10 @@ public static class Formats
             if (!File.Exists(path))
                 return true;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            Span<byte> head = stackalloc byte[189];
+            Span<byte> head = stackalloc byte[197];
             int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-            return read >= 1 && head[0] == 0x47 && (read < 189 || head[188] == 0x47);
+            return (read >= 1 && head[0] == 0x47 && (read < 189 || head[188] == 0x47))
+                || (read >= 5 && head[4] == 0x47 && (read < 197 || head[196] == 0x47));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

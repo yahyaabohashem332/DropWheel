@@ -124,7 +124,9 @@ public sealed class WatchRule
     {
         dir = Path.TrimEndingDirectorySeparator(dir);
         root = Path.TrimEndingDirectorySeparator(root);
+        // A drive's root keeps its backslash ("E:\"), so nothing is to be added for what is inside it.
+        var inside = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         return dir.Equals(root, StringComparison.OrdinalIgnoreCase)
-            || dir.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            || dir.StartsWith(inside, StringComparison.OrdinalIgnoreCase);
     }
 }

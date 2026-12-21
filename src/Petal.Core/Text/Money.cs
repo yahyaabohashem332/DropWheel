@@ -148,20 +148,24 @@ public static class Money
         if (comma >= 0 && dot >= 0)
             s = comma > dot ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", "");
         else if (comma >= 0)
-            s = s.Length - comma - 1 == 3 ? s.Replace(",", "") : s.Replace(',', '.');
-        else if (dot >= 0 && (s.Count(c => c == '.') > 1 || (s.Length - dot - 1 == 3 && (Get(code)?.Decimals ?? 2) < 3 && s[..dot].Length <= 3 && DotThousands.Contains(code))))
+            s = s.Length - comma - 1 == 3 && Whole(comma) ? s.Replace(",", "") : s.Replace(',', '.');
+        else if (dot >= 0 && (s.Count(c => c == '.') > 1 || (s.Length - dot - 1 == 3 && (Get(code)?.Decimals ?? 2) < 3 && s[..dot].Length <= 3 && Whole(dot) && DotThousands.Contains(code))))
             s = s.Replace(".", "");
         return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+        // "0.285 €" is less than one, however many digits follow.
+        bool Whole(int mark) => s[..mark].TrimStart('0').Length > 0;
     }
 
     /// <summary>Currencies usually written with a dot between the thousands ("1.299 €").</summary>
     private static readonly HashSet<string> DotThousands = ["EUR", "TRY", "IDR", "IRR", "CHF"];
 
-    private static double Multiplier(string word) => word switch
+    private static double Multiplier(string word) => word.ToLowerInvariant() switch
     {
-        "k" or "K" or "ألف" or "آلاف" or "الف" or "thousand" or "mille" or "bin" or "ribu" or "mil" => 1e3,
-        "m" or "M" or "مليون" or "ملايين" or "million" or "millions" or "milyon" or "juta" or "millones" => 1e6,
-        _ => 1e9,
+        "k" or "ألف" or "آلاف" or "الف" or "thousand" or "mille" or "bin" or "ribu" or "mil" => 1e3,
+        "m" or "مليون" or "ملايين" or "million" or "millions" or "milyon" or "juta" or "millones" => 1e6,
+        "bn" or "b" or "مليار" or "billion" or "billions" or "milyar" => 1e9,
+        _ => throw new ArgumentOutOfRangeException(nameof(word), word, "A multiplier without its number."),
     };
 
     private static readonly string Names = string.Join("|", All.SelectMany(c => c.Names).Concat(Shared.SelectMany(s => s.Names))
