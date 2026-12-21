@@ -378,6 +378,7 @@ public static class Swatches
     internal static IReadOnlyList<Swatch> Extract(MagickImage source, int count)
     {
         using var image = (MagickImage)source.Clone();
+        ImageLoader.ToPlainSrgb(image);
         image.FilterType = FilterType.Box;
         image.Resize(new MagickGeometry(120, 120) { Greater = true });
         var bytes = image.GetPixels().ToByteArray(PixelMapping.RGBA)!;

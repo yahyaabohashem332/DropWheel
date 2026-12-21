@@ -17,8 +17,10 @@ public sealed class ArchiveConverter : IConverter
             var temp = job.OutputPath + ".petal-tmp";
             try
             {
-                var entries = ArchiveIO.Read(job.InputPath, job.From, f => progress?.Report(f * 0.98));
+                var entries = ArchiveIO.Read(job.InputPath, job.From, f => progress?.Report(f * 0.98), cancellationToken);
                 ArchiveIO.Write(temp, job.To, entries, cancellationToken);
+                // An archive from the internet is still one in its new format.
+                WebMark.Put(temp, WebMark.Of(job.InputPath));
                 File.Move(temp, job.OutputPath);
                 progress?.Report(1);
                 return JobResult.Single(job.OutputPath);

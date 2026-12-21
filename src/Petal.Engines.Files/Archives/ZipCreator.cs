@@ -112,29 +112,49 @@ public static class ZipCreator
 
     private sealed record Item(string Name, string? File, long Length, DateTime Modified);
 
-    /// <summary>Files under their own name; folders keep their name as the top folder in the archive.</summary>
+    /// <summary>
+    /// Files under their own name; folders keep their name as the top folder in the archive. Two of one name from different
+    /// places are numbered ("scan 2.pdf"): unpacking would write one over the other.
+    /// </summary>
     private static IEnumerable<Item> Collect(IReadOnlyList<string> paths)
     {
-        foreach (var raw in paths)
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // The real names come first, so that a number never takes the name of a file that comes later.
+        var given = paths.Select(p => Path.GetFileName(p.TrimEnd('\\', '/'))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string Free(string name, bool folder)
+        {
+            if (used.Add(name))
+                return name;
+            var (stem, extension) = folder ? (name, "") : (Path.GetFileNameWithoutExtension(name), Path.GetExtension(name));
+            for (int n = 2; ; n++)
+            {
+                var numbered = $"{stem} {n}{extension}";
+                if (!given.Contains(numbered) && used.Add(numbered))
+                    return numbered;
+            }
+        }
+        foreach (var raw in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var path = raw.TrimEnd('\\', '/');
             if (File.Exists(path))
             {
                 var info = new FileInfo(path);
-                yield return new Item(info.Name, info.FullName, info.Length, info.LastWriteTime);
+                yield return new Item(Free(info.Name, folder: false), info.FullName, info.Length, info.LastWriteTime);
                 continue;
             }
             if (!Directory.Exists(path))
                 continue;
             var root = new DirectoryInfo(path);
-            var parent = root.Parent?.FullName ?? root.FullName;
-            yield return new Item(Relative(parent, root.FullName) + "/", null, 0, root.LastWriteTime);
+            // A whole drive has no name of its own: what is in it goes to the top.
+            var top = root.Parent is null ? "" : Free(root.Name, folder: true) + "/";
+            if (top.Length > 0)
+                yield return new Item(top, null, 0, root.LastWriteTime);
             foreach (var entry in root.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.System, IgnoreInaccessible = true }))
             {
                 if (entry is FileInfo f)
-                    yield return new Item(Relative(parent, f.FullName), f.FullName, f.Length, f.LastWriteTime);
-                else if (entry is DirectoryInfo d && !d.EnumerateFileSystemInfos().Any())
-                    yield return new Item(Relative(parent, d.FullName) + "/", null, 0, d.LastWriteTime);
+                    yield return new Item(top + Relative(root.FullName, f.FullName), f.FullName, f.Length, f.LastWriteTime);
+                else if (entry is DirectoryInfo d && !d.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).Any())
+                    yield return new Item(top + Relative(root.FullName, d.FullName) + "/", null, 0, d.LastWriteTime);
             }
         }
     }

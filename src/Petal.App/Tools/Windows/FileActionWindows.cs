@@ -46,6 +46,7 @@ public sealed class ZipWindow : ToolWindow
         Body.Children.Add(Text(L.P(paths.Count, "{0} item", "{0} items") + " · " + Sizes.Describe(paths), "Petal.Section"));
         var name = new DockPanel();
         var ext = Text(".zip", "Petal.Label");
+        ext.FlowDirection = FlowDirection.LeftToRight;
         ext.Margin = new Thickness(6, 0, 0, 0);
         ext.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(ext, Dock.Right);

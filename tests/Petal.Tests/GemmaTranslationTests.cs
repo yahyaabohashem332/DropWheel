@@ -231,6 +231,68 @@ public sealed class GemmaTranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refused_text_is_said_to_be_too_long_and_the_card_isnt_blamed()
+    {
+        Have(ModelCatalog.LlamaCpp, ModelCatalog.GemmaQuick);
+        using var server = new HttpListener();
+        int port = Random.Shared.Next(41000, 49000), asked = 0;
+        server.Prefixes.Add($"http://127.0.0.1:{port}/");
+        server.Start();
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                // As llama.cpp's server answers a text longer than its room.
+                var context = await server.GetContextAsync();
+                Interlocked.Increment(ref asked);
+                context.Response.StatusCode = 400;
+                context.Response.Close();
+            }
+        });
+        GemmaServer.TestServer = $"http://127.0.0.1:{port}";
+        await Assert.ThrowsAsync<Petal.Recipes.TextTooLongException>(() => GemmaTranslation.TranslateAsync("Kelime iki parçadan oluştu.", "tr", "ar", live: true));
+        Assert.Equal(1, asked);
+        Assert.False(File.Exists(Path.Combine(_folder, ModelStore.LlamaCardFailed)));
+    }
+
+    [Fact]
+    public async Task Stopping_while_the_model_loads_leaves_no_server_and_doesnt_rule_the_card_out()
+    {
+        Have(ModelCatalog.LlamaCpp, ModelCatalog.GemmaQuick);
+        var runtime = Path.Combine(_folder, ModelStore.LlamaRuntime);
+        Directory.CreateDirectory(runtime);
+        File.WriteAllText(Path.Combine(runtime, "llama-completion.exe"), "");
+        var card = Environment.GetEnvironmentVariable("PETAL_NO_CARD");
+        Environment.SetEnvironmentVariable("PETAL_NO_CARD", "1");
+        // Something that runs on and never answers, as the server does while the model loads.
+        GemmaServer.TestStart = _ => new System.Diagnostics.ProcessStartInfo("ping", ["-n", "60", "127.0.0.1"])
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            var asked = GemmaTranslation.TranslateAsync("Kelime.", "tr", "ar", live: true, cancellationToken: stop.Token);
+            bool ran = false;
+            for (int i = 0; i < 100 && !(ran = GemmaServer.Running); i++)
+                await Task.Delay(50);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked);
+            Assert.True(ran);
+            Assert.False(GemmaServer.Running);
+            Assert.False(File.Exists(Path.Combine(_folder, ModelStore.LlamaCardFailed)));
+        }
+        finally
+        {
+            GemmaServer.TestStart = null;
+            Environment.SetEnvironmentVariable("PETAL_NO_CARD", card);
+        }
+    }
+
+    [Fact]
     public async Task A_translation_is_proofread_with_its_original_beside_it()
     {
         Have(ModelCatalog.LlamaCpp, ModelCatalog.GemmaQuick);

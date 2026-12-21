@@ -268,7 +268,7 @@ public sealed class RecipeWindow : ToolWindow
                 var place = new PlacePicker(step.Place);
                 place.Changed += p => { step.Place = p; Changed(); };
                 panel.Children.Add(Row("Position", place, 110, 8));
-                var color = new ColorWell((Color)ColorConverter.ConvertFromString(step.Color));
+                var color = new ColorWell(Petal.Recipes.StampRenderer.ColorOf(step.Color));
                 color.Changed += c => { step.Color = ColorWell.Hex(c); Changed(); };
                 panel.Children.Add(Row("Colour", color, 110, 8));
                 var opacity = Slider(10, 100, step.Opacity * 100, v => $"{v:0}%", 5);

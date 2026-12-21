@@ -41,6 +41,8 @@ public sealed class PetalDropTests : IDisposable
         Assert.Equal("This PC", asked!.From);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(inbox, "photo.jpg")));
         Assert.Equal("سلام", await File.ReadAllTextAsync(Path.Combine(inbox, "Trip", "Day 1", "notes.txt")));
+        // Marked as from another computer, as a download is.
+        Assert.Contains("ZoneId=3", await File.ReadAllTextAsync(Path.Combine(inbox, "photo.jpg") + ":Zone.Identifier"));
         // Sent again: kept beside the first, not over it.
         Assert.Equal(DropOutcome.Sent, await PetalDrop.SendAsync(new DropPeer("Other PC", "other", IPAddress.Loopback, receiver.Port), "This PC", [photo]));
         await Task.Delay(300);

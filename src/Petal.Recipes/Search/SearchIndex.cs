@@ -21,6 +21,20 @@ public sealed record SearchHit(string Path, IndexedKind Kind, double Score, bool
 
 public sealed record SearchResults(IReadOnlyList<SearchHit> ByMeaning, IReadOnlyList<SearchHit> ByWords);
 
+/// <summary>How reading a file went.</summary>
+public enum ReadOutcome
+{
+    Read,
+    /// <summary>It can't be read; not tried again until it changes.</summary>
+    Failed,
+    /// <summary>Another program has it open: tried again after the next scan.</summary>
+    Held,
+    /// <summary>It took too long: tried again after the next scan, a few times.</summary>
+    TooSlow,
+    /// <summary>Its drive is gone, or its content is only in the cloud: read once a scan finds it here.</summary>
+    NotHere,
+}
+
 /// <summary>Counts for the status line.</summary>
 public readonly record struct IndexStatus(int Files, int Waiting, int Pictures);
 
@@ -31,7 +45,11 @@ public readonly record struct IndexStatus(int Files, int Waiting, int Pictures);
 /// </summary>
 public sealed class SearchIndex : IDisposable
 {
-    private const int Pending = 0, Done = 1, Failed = 2;
+    // What the numbers of the state column mean (0: waiting to be read).
+    private const int Done = 1, Failed = 2, NotHere = 3, Later = 4;
+
+    /// <summary>How many times a file that takes too long is read.</summary>
+    private const int MostTries = 3;
     private readonly SqliteConnection _db;
     private readonly Lock _gate = new();
     private List<(long Id, float[] Vector)>? _vectors;
@@ -59,6 +77,11 @@ public sealed class SearchIndex : IDisposable
             CREATE INDEX IF NOT EXISTS files_state ON files(state);
             CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(name, body, tokenize = 'unicode61 remove_diacritics 2');
             """);
+        // Added later: an index made before is kept.
+        using var columns = _db.CreateCommand();
+        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('files') WHERE name = 'tries'";
+        if (Convert.ToInt64(columns.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) == 0)
+            Execute("ALTER TABLE files ADD COLUMN tries INTEGER NOT NULL DEFAULT 0");
     }
 
     private void Execute(string sql, params (string Name, object? Value)[] parameters)
@@ -97,7 +120,9 @@ public sealed class SearchIndex : IDisposable
             upsert.CommandText = """
                 INSERT INTO files (path, size, modified, kind, state, seen) VALUES ($path, $size, $modified, $kind, 0, $scan)
                 ON CONFLICT(path) DO UPDATE SET
-                    state = CASE WHEN files.size = excluded.size AND files.modified = excluded.modified THEN files.state ELSE 0 END,
+                    state = CASE WHEN files.size = excluded.size AND files.modified = excluded.modified
+                            AND NOT (files.state = 3 AND $here) AND NOT (files.state = 4 AND files.tries < $tries) THEN files.state ELSE 0 END,
+                    tries = CASE WHEN files.size = excluded.size AND files.modified = excluded.modified THEN files.tries ELSE 0 END,
                     vector = CASE WHEN files.size = excluded.size AND files.modified = excluded.modified THEN files.vector ELSE NULL END,
                     size = excluded.size, modified = excluded.modified, kind = excluded.kind, seen = excluded.seen
                 """;
@@ -105,9 +130,12 @@ public sealed class SearchIndex : IDisposable
             var size = upsert.Parameters.Add("$size", SqliteType.Integer);
             var modified = upsert.Parameters.Add("$modified", SqliteType.Integer);
             var kind = upsert.Parameters.Add("$kind", SqliteType.Integer);
+            var here = upsert.Parameters.Add("$here", SqliteType.Integer);
             upsert.Parameters.AddWithValue("$scan", scan);
+            upsert.Parameters.AddWithValue("$tries", MostTries);
             foreach (var file in files)
             {
+                here.Value = Petal.Core.Util.OnThisPc.IsElsewhere(file.Attributes) ? 0 : 1;
                 path.Value = file.FullName;
                 size.Value = file.Length;
                 modified.Value = file.LastWriteTimeUtc.Ticks;
@@ -124,12 +152,45 @@ public sealed class SearchIndex : IDisposable
                     DELETE FROM files WHERE seen <> $scan AND (path LIKE $prefix ESCAPE '\');
                     """;
                 forget.Parameters.AddWithValue("$scan", scan);
-                forget.Parameters.AddWithValue("$prefix", Like(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar) + "%");
+                forget.Parameters.AddWithValue("$prefix", Under(root));
                 forget.ExecuteNonQuery();
             }
             transaction.Commit();
             _vectors = null;
         }
+    }
+
+    /// <summary>
+    /// Forgets every file that isn't in one of these folders: one taken out of the search isn't searched any more, and
+    /// nothing of it is kept.
+    /// </summary>
+    public void Keep(IReadOnlyList<string> roots)
+    {
+        if (roots.Count == 0)
+            return;
+        lock (_gate)
+        {
+            using var transaction = _db.BeginTransaction();
+            using var forget = _db.CreateCommand();
+            forget.Transaction = transaction;
+            var kept = string.Join(" OR ", roots.Select((_, i) => $@"path LIKE $root{i} ESCAPE '\'"));
+            forget.CommandText = $"""
+                DELETE FROM words WHERE rowid IN (SELECT id FROM files WHERE NOT ({kept}));
+                DELETE FROM files WHERE NOT ({kept});
+                """;
+            for (int i = 0; i < roots.Count; i++)
+                forget.Parameters.AddWithValue($"$root{i}", Under(roots[i]));
+            if (forget.ExecuteNonQuery() > 0)
+                _vectors = null;
+            transaction.Commit();
+        }
+    }
+
+    /// <summary>What the paths inside a folder are like. A drive's own path ("D:\") already ends as it should.</summary>
+    private static string Under(string root)
+    {
+        var folder = Path.GetFullPath(root);
+        return Like(folder.EndsWith(Path.DirectorySeparatorChar) ? folder : folder + Path.DirectorySeparatorChar) + "%";
     }
 
     private static string Like(string text) => text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
@@ -162,16 +223,24 @@ public sealed class SearchIndex : IDisposable
     }
 
     /// <summary>Stores what was read from a file: the words in it and, for pictures and videos, what it shows.</summary>
-    public void Store(long id, string path, string? body, float[]? vector, bool failed = false)
+    public void Store(long id, string path, string? body, float[]? vector, ReadOutcome outcome = ReadOutcome.Read)
     {
+        int state = outcome switch
+        {
+            ReadOutcome.Read => Done,
+            ReadOutcome.Failed => Failed,
+            ReadOutcome.NotHere => NotHere,
+            _ => Later,
+        };
         lock (_gate)
         {
             using var transaction = _db.BeginTransaction();
             using (var update = _db.CreateCommand())
             {
                 update.Transaction = transaction;
-                update.CommandText = "UPDATE files SET state = $state, vector = $vector WHERE id = $id";
-                update.Parameters.AddWithValue("$state", failed ? Failed : Done);
+                update.CommandText = "UPDATE files SET state = $state, vector = $vector, tries = tries + $more WHERE id = $id";
+                update.Parameters.AddWithValue("$state", state);
+                update.Parameters.AddWithValue("$more", outcome == ReadOutcome.TooSlow ? 1 : 0);
                 update.Parameters.AddWithValue("$vector", vector is null ? DBNull.Value : MemoryMarshal.AsBytes(vector.AsSpan()).ToArray());
                 update.Parameters.AddWithValue("$id", id);
                 update.ExecuteNonQuery();

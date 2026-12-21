@@ -102,7 +102,12 @@ public static partial class SmartNamer
     internal static string? Invoice(string text, bool arabic)
     {
         var head = text.Length > 1500 ? text[..1500] : text;
+        // One word alone calls a letter that says "confirm receipt" an invoice. It is one when the word is in its first
+        // lines, as a title, or when it reads like one: two of an invoice's words, or one with an amount of money.
         if (!InvoiceWord().IsMatch(head))
+            return null;
+        bool titled = head.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Take(4).Any(l => l.Length <= 40 && InvoiceWord().IsMatch(l));
+        if (!titled && !Organizer.LooksLikeInvoice(head))
             return null;
         var from = head.Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length >= 3 && l.Count(char.IsLetter) >= 3 && !InvoiceWord().IsMatch(l));
         var date = DatePattern().Match(head) is { Success: true } m ? m.Value.Replace('/', '-').Replace('.', '-') : null;
@@ -141,7 +146,7 @@ public static partial class SmartNamer
         return clean.Length == 0 ? null : clean;
     }
 
-    [GeneratedRegex(@"\b(invoice|receipt|bill|tax invoice)\b|فاتورة|إيصال|ايصال", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(invoice|receipt|tax invoice)\b|فاتورة|إيصال|ايصال", RegexOptions.IgnoreCase)]
     private static partial Regex InvoiceWord();
 
     [GeneratedRegex(@"\b(20\d\d[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]20\d\d)\b")]

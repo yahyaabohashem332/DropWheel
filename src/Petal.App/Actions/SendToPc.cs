@@ -96,6 +96,9 @@ internal static class PcDrop
         catch (System.Net.Sockets.SocketException ex)
         {
             Log.Error(ex, "Receiving from other PCs");
+            // The setting says on: the user is told it isn't, rather than other PCs finding nothing.
+            Application.Current.Dispatcher.BeginInvoke(() => Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "")
+                .Fail(L.T("Files from other PCs can't be received"), L.T("Another program is using the network port DropWheel listens on. Close it, then turn receiving on again in Settings.")));
         }
     }
 }
@@ -137,6 +140,8 @@ internal sealed class SendToPcWindow : ToolWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                Log.Info($"send to PC: measuring ({ex.Message})");
+                heading.Text = FileLabel(paths) + " · " + L.T("Some files here can't be read.");
             }
         }
         _status = Text("Looking for PCs with DropWheel on this network…", "Petal.Caption");
@@ -279,7 +284,8 @@ internal sealed class ReceiveWindow : ToolWindow
         Body.Children.Add(Text(L.F("{0} wants to send you {1} ({2}).", offer.From, L.P(offer.Files.Count, "{0} file", "{0} files"), Sizes.Format(offer.Total)), "Petal.Body"));
         var list = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         foreach (var file in offer.Files.Take(12))
-            list.Children.Add(Text($"{file.Name} · {Sizes.Format(file.Size)}", "Petal.Caption"));
+            // In a right-to-left line the name comes first, then its size ("trip.jpg · 3.4 م.ب").
+            list.Children.Add(Text(file.Name + (L.IsRightToLeft ? "\u200F · " : " · ") + Sizes.Format(file.Size), "Petal.Caption"));
         if (offer.Files.Count > 12)
             list.Children.Add(Text(L.F("…and {0} more", offer.Files.Count - 12), "Petal.Caption"));
         Body.Children.Add(list);

@@ -151,6 +151,9 @@ public sealed class WorkFeatureTests : IDisposable
         Assert.Equal("فاتورة مؤسسة النخيل 03-05-2026",
             SmartNamer.Invoice("فاتورة ضريبية\nمؤسسة النخيل\nالتاريخ 03.05.2026", arabic: true));
         Assert.Null(SmartNamer.Invoice("Minutes of the weekly meeting", arabic: false));
+        // A word in passing doesn't make an invoice of a letter, nor a name of a CV.
+        Assert.Null(SmartNamer.Invoice("Dear Sir or Madam,\nThank you for your letter of last week.\nWe read it with interest.\nWe will write again.\nPlease confirm receipt of this letter by answering it.", arabic: false));
+        Assert.Null(SmartNamer.Invoice("Bill Smith\nCurriculum vitae\n12 London Road", arabic: false));
         Assert.Equal("The quarterly budget review for the",
             SmartNamer.FirstWords("2026\n\n--- 14 ---\nThe quarterly budget review for the north office\nmore"));
         Assert.Null(SmartNamer.FirstWords("123 456\n---"));

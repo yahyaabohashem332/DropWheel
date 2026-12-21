@@ -196,6 +196,8 @@ public partial class App : Application
         }
 
         Util.RunningWork.WatchSession();
+        // A screen recording DropWheel closed during (Windows shut down, or it was ended) is saved now.
+        Screen.ScreenRecorder.Recover();
 
         // Everything else starts part by part: one that fails is named in a card and in DropWheel Health,
         // and the others start all the same.
@@ -645,6 +647,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Work.TimeTracker.Flush();
+        // Windows shutting down ends DropWheel without Quit: a focus session gives the sound back and counts its minutes.
+        Screen.FocusMode.Leave();
         _tray?.Dispose();
         _instanceMutex?.Dispose();
         base.OnExit(e);

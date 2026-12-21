@@ -42,7 +42,7 @@ public static class ImageTracer
     {
         int originalWidth = (int)source.Width, originalHeight = (int)source.Height;
         using var image = (MagickImage)source.Clone();
-        image.ColorSpace = ColorSpace.sRGB;
+        ImageLoader.ToPlainSrgb(image);
         double scale = 1;
         int longest = Math.Max(originalWidth, originalHeight);
         if (longest > LargestSide)
@@ -289,14 +289,17 @@ public static class ImageTracer
         }
     }
 
-    /// <summary>The colour that holds most of the picture's edge.</summary>
+    /// <summary>The colour that holds most of the picture's edge; -1 when most of it is see-through, as the background is then gone already.</summary>
     private static int BorderColour(int[] labels, int width, int height, int colours)
     {
         var count = new int[colours];
+        int clear = 0;
         void Add(int p)
         {
             if (labels[p] >= 0)
                 count[labels[p]]++;
+            else
+                clear++;
         }
         for (int x = 0; x < width; x++)
         {
@@ -308,7 +311,7 @@ public static class ImageTracer
             Add(y * width);
             Add(y * width + width - 1);
         }
-        return count.Max() == 0 ? -1 : Array.IndexOf(count, count.Max());
+        return count.Length == 0 || count.Max() <= clear ? -1 : Array.IndexOf(count, count.Max());
     }
 
     // ---- Outlines.

@@ -8,6 +8,7 @@ using ImageMagick;
 using Petal.App.Input;
 using Petal.App.Jobs;
 using Petal.App.Localization;
+using Petal.App.Util;
 using Petal.Core.Jobs;
 using Petal.Core.Tools;
 using Petal.Engines.Imaging;
@@ -85,7 +86,7 @@ public sealed class TraceToSvgWindow : ToolWindow
             if (mine != _draw)
                 return;
             _picture.Source = picture;
-            _status.Text = L.F("{0} colours, {1} shapes, {2} KB.", result.Colours, result.Shapes, Math.Max(1, Encoding.UTF8.GetByteCount(result.Svg) / 1024));
+            _status.Text = L.P(result.Colours, "{0} colour", "{0} colours") + " · " + L.P(result.Shapes, "{0} shape", "{0} shapes") + " · " + Sizes.Format(Encoding.UTF8.GetByteCount(result.Svg));
         }
         catch (OperationCanceledException)
         {

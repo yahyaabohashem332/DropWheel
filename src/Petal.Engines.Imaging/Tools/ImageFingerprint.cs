@@ -8,6 +8,51 @@ namespace Petal.Engines.Imaging;
 public sealed record ImagePrint(ulong Hash, int Width, int Height)
 {
     public double Aspect => Height == 0 ? 0 : (double)Width / Height;
+
+    /// <summary>The picture at 16 × 16, with its colours and what shows through it (red, green, blue, alpha).</summary>
+    public byte[] Look { get; init; } = [];
+
+    /// <summary>
+    /// Whether two pictures whose hashes are alike are the same picture. The hash only knows where the picture gets darker
+    /// from left to right: every plain background, blank page and white icon on a transparent ground has the same one. So
+    /// their colours are compared, on white and on black, and may differ by no more than saving again makes them, and by
+    /// less the plainer they are; one with nothing in it to tell it by is like no other.
+    /// </summary>
+    public bool SamePicture(ImagePrint other)
+    {
+        if (Look.Length == 0 || Look.Length != other.Look.Length || Contrast < 2)
+            return false;
+        double most = Math.Min(8, Contrast * 0.25) * (Look.Length / 4 * 3);
+        foreach (int ground in (int[])[255, 0])
+        {
+            double apart = 0;
+            for (int i = 0; i < Look.Length; i += 4)
+            {
+                for (int c = 0; c < 3; c++)
+                    apart += Math.Abs(On(ground, Look, i, c) - On(ground, other.Look, i, c));
+                if (apart > most)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private double? _contrast;
+
+    private double Contrast => _contrast ??= Math.Max(Spread(255), Spread(0));
+
+    /// <summary>How much the picture's cells differ from each other in brightness, on a ground.</summary>
+    private double Spread(int ground)
+    {
+        var light = new double[Look.Length / 4];
+        for (int i = 0; i < light.Length; i++)
+            light[i] = On(ground, Look, i * 4, 0) * 0.3 + On(ground, Look, i * 4, 1) * 0.59 + On(ground, Look, i * 4, 2) * 0.11;
+        double mean = light.Average();
+        return Math.Sqrt(light.Average(v => (v - mean) * (v - mean)));
+    }
+
+    private static double On(int ground, byte[] look, int pixel, int channel) =>
+        ground + (look[pixel + channel] - ground) * look[pixel + 3] / 255.0;
 }
 
 /// <summary>
@@ -52,6 +97,16 @@ public static class ImageFingerprint
 
     private static ImagePrint Of(MagickImage image, int width, int height)
     {
+        byte[] look;
+        using (var small = image.Clone())
+        {
+            if (small.ColorSpace != ColorSpace.sRGB)
+                small.ColorSpace = ColorSpace.sRGB;
+            small.FilterType = FilterType.Box;
+            small.Resize(new MagickGeometry(16, 16) { IgnoreAspectRatio = true });
+            using var pixels = small.GetPixels();
+            look = pixels.ToByteArray(PixelMapping.RGBA) ?? [];
+        }
         ImageWriter.FlattenOnWhite(image);
         image.ColorType = ColorType.Grayscale;
         image.FilterType = FilterType.Box;
@@ -69,7 +124,7 @@ public static class ImageFingerprint
                 bit++;
             }
         }
-        return new ImagePrint(hash, width, height);
+        return new ImagePrint(hash, width, height) { Look = look };
     }
 
     /// <summary>How many of the 64 bits differ: 0 is the same picture, up to about 8 a near copy.</summary>

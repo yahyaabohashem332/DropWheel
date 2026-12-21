@@ -47,8 +47,9 @@ public static class MeetingNotes
             var rest = line;
             while (rest.Length > size)
             {
-                chunks.Add(rest[..size]);
-                rest = rest[size..];
+                int cut = char.IsHighSurrogate(rest[size - 1]) ? size - 1 : size;
+                chunks.Add(rest[..cut]);
+                rest = rest[cut..];
             }
             current.Append(rest).Append('\n');
         }
@@ -66,33 +67,17 @@ public static class MeetingNotes
     public static async Task<string> SummarizeAsync(string transcript, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         bool arabic = KeyboardLayout.LooksArabicLanguage(transcript);
-        var parts = Chunks(transcript, AskPetal.MaxWritingText - 500);
-        string material;
-        if (parts.Count == 1)
-        {
-            material = parts[0];
-        }
-        else
-        {
-            var notes = new List<string>();
-            for (int i = 0; i < parts.Count; i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                notes.Add(await AskPetal.WriteAsync(
-                    $"This is part {i + 1} of {parts.Count} of a meeting transcript. Write short notes of what was discussed, any decisions, and any tasks with who will do them, in {Language(arabic)}. Reply with the notes only.",
-                    parts[i], 500, cancellationToken).ConfigureAwait(false));
-                progress?.Report((i + 1.0) / (parts.Count + 1));
-            }
-            material = string.Join("\n\n", notes);
-            if (material.Length > AskPetal.MaxWritingText)
-                material = material[..AskPetal.MaxWritingText];
-        }
+        // The notes of a long meeting may themselves be too long to be read together: they are boiled down again, never cut,
+        // since what is decided and who does what is mostly said at the end.
+        var material = await AskPetal.CondenseAsync(transcript,
+            (part, parts) => $"This is part {part} of {parts} of a meeting transcript. Write short notes of what was discussed, any decisions, and any tasks with who will do them, in {Language(arabic)}. Reply with the notes only.",
+            progress, cancellationToken).ConfigureAwait(false);
         var headings = arabic ? ("الملخص", "القرارات", "المهام") : ("Summary", "Decisions", "Action items");
         var result = await AskPetal.WriteAsync(
             $"From this meeting, write three sections in {Language(arabic)} with these exact headings, each on its own line starting with \"## \": " +
             $"\"## {headings.Item1}\" (3 to 5 sentences), \"## {headings.Item2}\" (bullet points starting with \"- \", or \"- None\"), " +
             $"\"## {headings.Item3}\" (bullet points \"- \" with who does what and when, if said, or \"- None\"). Reply with the three sections only.",
-            material, 700, cancellationToken).ConfigureAwait(false);
+            material, 1200, cancellationToken).ConfigureAwait(false);
         progress?.Report(1);
         return result;
     }

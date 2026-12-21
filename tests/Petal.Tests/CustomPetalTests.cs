@@ -76,6 +76,39 @@ public sealed class CustomPetalTests : IDisposable
     }
 
     [Fact]
+    public void A_petal_with_nulls_in_it_doesnt_take_the_others_away()
+    {
+        Directory.CreateDirectory(CustomPetal.Folder);
+        File.WriteAllText(Path.Combine(CustomPetal.Folder, "a.json"), """{ "name": null, "accepts": null, "program": null, "arguments": null }""");
+        File.WriteAllText(Path.Combine(CustomPetal.Folder, "b.json"), """{ "name": "B", "accepts": ["png", null], "program": "certutil", "arguments": ["-dump", null, "{input}"] }""");
+        var petals = CustomPetal.LoadAll();
+        Assert.Equal(2, petals.Count);
+        Assert.Single(petals, p => p.Problem is null);
+        Assert.True(petals.Single(p => p.Problem is null).Takes([Path.Combine(_dir, "x.png")]));
+    }
+
+    [Fact]
+    public void A_batch_file_isnt_run_with_files_names()
+    {
+        Directory.CreateDirectory(CustomPetal.Folder);
+        var batch = Path.Combine(_dir, "tool.cmd");
+        File.WriteAllText(batch, "@echo %1");
+        File.WriteAllText(Path.Combine(CustomPetal.Folder, "a.json"),
+            System.Text.Json.JsonSerializer.Serialize(new { name = "Batch", accepts = new[] { "png" }, program = batch, arguments = new[] { "{input}" } }));
+        var petal = Assert.Single(CustomPetal.LoadAll());
+        Assert.Contains("batch file", petal.Problem);
+        Assert.False(petal.Takes([Path.Combine(_dir, "a&calc&.png")]));
+    }
+
+    [Fact]
+    public void What_a_program_prints_is_read_in_the_consoles_letters_when_it_isnt_utf8()
+    {
+        Assert.Equal("صورة.png", CustomPetal.Printed(System.Text.Encoding.UTF8.GetBytes("صورة.png"), 720));
+        var console = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(720)!;
+        Assert.Equal("صورة.png", CustomPetal.Printed(console.GetBytes("صورة.png"), 720));
+    }
+
+    [Fact]
     public void All_files_go_to_one_run_when_asked()
     {
         Directory.CreateDirectory(CustomPetal.Folder);

@@ -129,6 +129,15 @@ internal static class ImageFormats
         return null;
     }
 
+    /// <summary>A WebP with several frames (its extended header says so).</summary>
+    public static bool IsAnimatedWebp(string path)
+    {
+        Span<byte> head = stackalloc byte[21];
+        using var stream = ImageLoader.OpenRead(path);
+        return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length
+            && head[12..16].SequenceEqual("VP8X"u8) && (head[20] & 0x02) != 0;
+    }
+
     /// <summary>True for formats that store pixels with lossy compression, so re-encoding should reuse their quality.</summary>
     public static bool IsLossy(FileFormat format) =>
         format == F.Jpg || format == F.Webp || format == F.Heic || format == F.Avif || format == F.Jxl || format == F.Jp2 || format == F.Dds;

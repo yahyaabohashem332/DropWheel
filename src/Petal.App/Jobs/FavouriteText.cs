@@ -18,7 +18,7 @@ public static class FavouriteText
         [(0, "As in Settings"), (95, "95"), (90, "90"), (85, "85"), (80, "80"), (70, "70"), (60, "60"), (50, "50")];
 
     public static readonly (int Value, string Label)[] VideoQualities =
-        [(0, "As in Settings"), (17, "Best"), (20, "High"), (24, "Balanced"), (28, "Small")];
+        [(0, "As in Settings"), (17, "Best"), (20, "High"), (24, "Balanced"), (28, "Small file")];
 
     private static readonly int[] AudioBitrates = [320, 256, 192, 128, 96];
 

@@ -152,7 +152,7 @@ internal sealed class MediaView : FloatView
             var info = await Petal.Engines.Media.MediaProbe.ProbeAsync(Path, _closing.Token);
             _length = info.Duration;
             var length = Petal.Core.Text.Durations.Format(info.Duration);
-            Tell(QuickLookWindow.Facts(Path, _video && info.Width > 0 ? $"{info.Width} × {info.Height} · {length}" : length));
+            Tell(QuickLookWindow.Facts(Path, _video && info.Width > 0 ? L.Ltr($"{info.Width} × {info.Height}") + $" · {length}" : length));
             if (!_video)
             {
                 var peaks = await Tools.Parts.Peaks.LoadAsync(Path);
@@ -279,7 +279,9 @@ internal sealed class MediaView : FloatView
         var said = CueAt(_cues, at);
         if (!_converted || _caption.Visibility == Visibility.Collapsed || said is not null)
         {
-            _line.Text = said ?? "";
+            _line.Text = SubtitleFile.Plain(said ?? "");
+            // A subtitle reads in its own direction ("Where did we park the car?" keeps its question mark at the end).
+            _line.FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(_line.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             _caption.Visibility = said is null ? Visibility.Collapsed : Visibility.Visible;
         }
     }

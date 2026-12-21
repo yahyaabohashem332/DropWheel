@@ -1043,9 +1043,12 @@ public static class PictureTranslation
                 int a = layer[s + 3];
                 if (a == 0)
                     continue;
+                // The text's colours are weighted by their own cover and the picture's aren't: over ground that is itself see-through,
+                // each counts by how much of it shows, or the ground's hidden colour (mostly black) would rim the letters.
+                int under = canvas[t + 3] * (255 - a) / 255, whole = Math.Min(255, a + under);
                 for (int c = 0; c < 3; c++)
-                    canvas[t + c] = (byte)Math.Min(255, layer[s + c] + canvas[t + c] * (255 - a) / 255);
-                canvas[t + 3] = (byte)Math.Min(255, a + canvas[t + 3] * (255 - a) / 255);
+                    canvas[t + c] = (byte)Math.Min(255, (layer[s + c] * 255 + canvas[t + c] * under) / whole);
+                canvas[t + 3] = (byte)whole;
             }
         }
     }

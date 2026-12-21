@@ -144,7 +144,10 @@ public static class PetalDrop
             }
             else if (Directory.Exists(path))
             {
-                var root = Path.GetDirectoryName(Path.GetFullPath(path).TrimEnd('\\', '/')) ?? "";
+                // A drive has no name of its own: its letter is the folder the other PC gets.
+                var top = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+                if (top.Length == 0)
+                    top = Path.GetFullPath(path)[..1];
                 var options = new EnumerationOptions
                 {
                     RecurseSubdirectories = true,
@@ -152,7 +155,7 @@ public static class PetalDrop
                     AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
                 };
                 foreach (var info in new DirectoryInfo(path).EnumerateFiles("*", options))
-                    list.Add((info.FullName, new DropFile(Path.GetRelativePath(root, info.FullName).Replace('\\', '/'), info.Length)));
+                    list.Add((info.FullName, new DropFile(top + "/" + Path.GetRelativePath(path, info.FullName).Replace('\\', '/'), info.Length)));
             }
         }
         return list;
@@ -312,7 +315,7 @@ public static class PetalDrop
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³"];
 
     /// <summary>"nul", "CON.txt", "com1.tar.gz": names Windows keeps for devices in every folder.</summary>
-    private static bool IsDeviceName(string part)
+    internal static bool IsDeviceName(string part)
     {
         var stem = part.Split('.')[0].TrimEnd(' ');
         return DeviceNames.Contains(stem, StringComparer.OrdinalIgnoreCase);
@@ -367,8 +370,18 @@ public sealed class DropReceiver : IAsyncDisposable
         _udp = new UdpClient(AddressFamily.InterNetwork);
         if (discoverable)
         {
-            _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, PetalDrop.DiscoveryPort));
+            try
+            {
+                _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _udp.Client.Bind(new IPEndPoint(IPAddress.Any, PetalDrop.DiscoveryPort));
+            }
+            catch (SocketException)
+            {
+                // Another program holds the port: nothing is left listening that no PC can find.
+                _listener.Stop();
+                _udp.Dispose();
+                throw;
+            }
             _ = AnswerAsync();
         }
         _ = AcceptAsync();
@@ -519,6 +532,8 @@ public sealed class DropReceiver : IAsyncDisposable
                 }
                 target = Finish(part, target);
                 part = null;
+                // From someone else's PC, as a download is: Office opens it protected and SmartScreen checks it.
+                Archives.WebMark.Put(target, FromElsewhere);
                 saved.Add(target);
             }
             await PetalDrop.WriteBlockAsync(stream, Encoding.UTF8.GetBytes("done"), stall.Next());
@@ -533,6 +548,8 @@ public sealed class DropReceiver : IAsyncDisposable
             Failed?.Invoke(from, saved);
         }
     }
+
+    private static readonly byte[] FromElsewhere = Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n");
 
     /// <summary>
     /// A name nothing has, nor is being written under, and its ".part" file opened: "photo.jpg", then "photo 2.jpg"…

@@ -42,13 +42,7 @@ internal static class MetadataWriter
         var jpeg = JpegFile.Parse(original);
         if (removeAll)
         {
-            // Keep only what decoding needs: JFIF (minus its thumbnail), Adobe colour transform, ICC, tables.
-            var kept = jpeg.Segments
-                .Where(s => !(s.IsApp || s.IsComment) || s.IsIcc || s.IsAdobe || s.IsJfif)
-                .Select(s => s.IsJfif ? JpegFile.CleanJfif(s) : s)
-                .ToList();
-            jpeg.Segments.Clear();
-            jpeg.Segments.AddRange(kept);
+            jpeg.KeepForDecoding(keepIcc: true);
             if (state.OrientationOnlyExif() is { } orientation)
                 jpeg.Segments.Insert(ExifIndex(jpeg), JpegFile.ExifSegment(orientation));
             // Anything after EOI (MPF HDR gain maps, depth maps, maker trailers) goes too.
@@ -158,7 +152,7 @@ internal static class MetadataWriter
             exif = state.ExifChanged ? state.ExifBytes() : webp.Exif;
             xmp = state.XmpChanged ? state.XmpBytes() : webp.Xmp;
         }
-        return webp.Build(icc, exif, xmp, state.Width, state.Height);
+        return webp.Build(icc, exif, xmp, state.Width, state.Height, keepOthers: !removeAll);
     }
 
     private static async Task ReencodeAsync(string inputPath, byte[] original, FileFormat? format, MetadataState state, string outputPath,

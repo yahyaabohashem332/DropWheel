@@ -38,6 +38,10 @@ public class DubTranslationTests(ITestOutputHelper output)
         Assert.False(DubTranslation.Fits("قال لا", line, "ar", "en"));
         Assert.False(DubTranslation.Fits(string.Join(' ', Enumerable.Repeat("word", 40)), line, "ar", "en"));
         Assert.True(DubTranslation.Fits("قال لا", new DubLine(0, 2, "He said no", ""), "en", "ar"));
+        // Persian and Urdu are in the same letters.
+        Assert.True(DubTranslation.Fits("او گفت نه", new DubLine(0, 2, "He said no", ""), "en", "fa"));
+        Assert.True(DubTranslation.Fits("اس نے کہا نہیں", new DubLine(0, 2, "He said no", ""), "en", "ur"));
+        Assert.False(DubTranslation.Fits("He said no", new DubLine(0, 2, "He said no", ""), "en", "fa"));
     }
 
     [Fact]

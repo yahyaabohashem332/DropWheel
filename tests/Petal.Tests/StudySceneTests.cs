@@ -123,6 +123,9 @@ public sealed class StudySceneTests : IDisposable
         Assert.True(StudySceneReader.FromPassage("m * v^2", passage));
         Assert.False(StudySceneReader.FromPassage("a * 2 + 5", passage));
         Assert.False(StudySceneReader.FromPassage("speed", passage));
+        // A digit in a slider's name is part of the name, not a number of the rule.
+        Assert.True(StudySceneReader.FromPassage("k * m2", "The force between two masses m1 and m2 grows with each."));
+        Assert.True(StudySceneReader.FromPassage("k * m٢ + m1", "The masses."));
         // Read with its passage, a simulation whose rule is made up isn't one.
         const string reply = "SIMULATE: Heat\nVAR: a | acid | g | 1 | 10 | 5\nRESULT: t | temperature | °C | a * 2 + 5";
         Assert.Single(StudySceneReader.Read(reply, "Page 1"));

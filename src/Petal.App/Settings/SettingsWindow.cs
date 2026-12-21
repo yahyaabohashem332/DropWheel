@@ -289,8 +289,8 @@ public sealed partial class SettingsWindow : ToolWindow
         Sync();
         panel.Children.Add(Row("Save results", where, 150, 0));
         panel.Children.Add(folderRow);
-        panel.Children.Add(Switch("Select results", "Highlight new files in the open File Explorer window.", _s.SelectResultInExplorer, v => _s.SelectResultInExplorer = v));
         panel.Children.Add(Text("Originals are never changed. Results get names like “photo.png” or “photo Compressed.jpg”.", "Petal.Caption").WithMargin(150, 10, 0, 0));
+        panel.Children.Add(Switch("Select results", "Highlight new files in the open File Explorer window.", _s.SelectResultInExplorer, v => _s.SelectResultInExplorer = v));
         return panel;
     }
 
@@ -307,7 +307,7 @@ public sealed partial class SettingsWindow : ToolWindow
         dpi.Changed += v => { c.RenderDpi = v; Save(); };
         panel.Children.Add(Row("Page images (DPI)", dpi, 150, 10));
 
-        var video = Segments([(17, "Best"), (20, "High"), (24, "Balanced"), (28, "Small")], NearestCrf(c.VideoCrf));
+        var video = Segments([(17, "Best"), (20, "High"), (24, "Balanced"), (28, "Small file")], NearestCrf(c.VideoCrf));
         video.Changed += v => { c.VideoCrf = v; Save(); };
         panel.Children.Add(Row("Video quality", video, 150, 10));
 

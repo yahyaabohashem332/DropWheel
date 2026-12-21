@@ -58,7 +58,9 @@ public static partial class ProjectCollector
     {
         try
         {
-            if (File.Exists(recorded))
+            // A file on another computer is opened only where the project itself is: any other would be offered this user's sign-in.
+            var host = LinkedPaths.Host(recorded);
+            if ((host is null || host.Equals(LinkedPaths.Host(projectFolder), StringComparison.OrdinalIgnoreCase)) && File.Exists(recorded))
                 return Path.GetFullPath(recorded);
         }
         catch (ArgumentException)
@@ -190,7 +192,7 @@ public static partial class ProjectCollector
             var escaped = System.Security.SecurityElement.Escape(newPath)!;
             var relative = System.Security.SecurityElement.Escape(Path.GetRelativePath(outputFolder, newPath))!;
             body = PathElement().Replace(body, m => $"<{m.Groups[1].Value}>{escaped}</{m.Groups[1].Value}>");
-            return RelativePathElement().Replace(body, $"<RelativePath>{relative}</RelativePath>");
+            return RelativePathElement().Replace(body, _ => $"<RelativePath>{relative}</RelativePath>");
         });
         if (changed == 0)
             return false;

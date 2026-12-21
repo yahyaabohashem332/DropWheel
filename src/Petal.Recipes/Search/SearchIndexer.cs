@@ -2,6 +2,7 @@ using System.IO;
 using ImageMagick;
 using Petal.Core.Formats;
 using Petal.Core.Jobs;
+using Petal.Core.Util;
 using Petal.Engines.Documents;
 using Petal.Engines.Imaging;
 using Petal.Engines.Media;
@@ -23,7 +24,10 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
     };
     private float[]? _textLike, _photoLike;
 
-    /// <summary>The folders' files (no hidden or system ones, nor program folders), and records them in the index.</summary>
+    /// <summary>
+    /// The folders' files (no hidden or system ones, nor program folders), and records them in the index. What it holds from
+    /// folders that are no longer among <paramref name="roots"/> is forgotten; one that isn't connected now is still among them.
+    /// </summary>
     public int Scan(IReadOnlyList<string> roots, CancellationToken cancellationToken)
     {
         var existing = roots.Where(Directory.Exists).ToList();
@@ -31,7 +35,7 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint | FileAttributes.Temporary,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.Temporary,
         };
         var folders = new Stack<DirectoryInfo>(existing.Select(r => new DirectoryInfo(r)));
         while (folders.Count > 0 && files.Count < MaxFiles)
@@ -42,12 +46,13 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
             {
                 foreach (var file in folder.EnumerateFiles("*", options))
                 {
-                    if (file.Length > 0 && !file.Name.EndsWith(".petal-tmp", StringComparison.OrdinalIgnoreCase) && !file.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
+                    if (file.Length > 0 && !file.Name.EndsWith(".petal-tmp", StringComparison.OrdinalIgnoreCase) && !file.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
+                        && !OnThisPc.IsLink(file.FullName, file.Attributes))
                         files.Add(file);
                 }
                 foreach (var sub in folder.EnumerateDirectories("*", options))
                 {
-                    if (!SkippedFolders.Contains(sub.Name))
+                    if (!SkippedFolders.Contains(sub.Name) && !OnThisPc.IsFolderElsewhere(sub.Attributes) && !OnThisPc.IsLink(sub.FullName, sub.Attributes))
                         folders.Push(sub);
                 }
             }
@@ -56,6 +61,7 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
             }
         }
         index.Update(files, existing);
+        index.Keep(roots);
         return files.Count;
     }
 
@@ -68,10 +74,17 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
         var (id, path, kind) = next[0];
         string? body = null;
         float[]? vector = null;
-        bool failed = false;
+        var outcome = ReadOutcome.Read;
         try
         {
-            if (File.Exists(path))
+            var file = new FileInfo(path);
+            if (!file.Exists || OnThisPc.IsElsewhere(file.Attributes))
+            {
+                // On a drive that is gone for now, or only in the cloud: reading must not download it. Found by its name
+                // until it is here.
+                outcome = ReadOutcome.NotHere;
+            }
+            else
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromMinutes(2));
@@ -91,11 +104,39 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // An unreadable file is still found by its name.
-            failed = true;
+            // An unreadable file is still found by its name. One that Word has open, or that took too long on a busy PC,
+            // may be read another time.
+            outcome = ex is OperationCanceledException ? ReadOutcome.TooSlow : !File.Exists(path) ? ReadOutcome.NotHere : IsHeld(path) ? ReadOutcome.Held : ReadOutcome.Failed;
         }
-        index.Store(id, path, body, vector, failed);
+        try
+        {
+            index.Store(id, path, body, vector, outcome);
+        }
+        catch (ArgumentException)
+        {
+            // Words that can't be kept: left waiting, this file would hold up all those after it.
+            index.Store(id, path, null, vector, ReadOutcome.Failed);
+        }
         return true;
+    }
+
+    /// <summary>Whether another program has the file open, so that it can't be read now.</summary>
+    private static bool IsHeld(string path)
+    {
+        try
+        {
+            using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return false;
+        }
+        catch (IOException ex)
+        {
+            // A sharing violation, or a part of it locked.
+            return (ex.HResult & 0xFFFF) is 32 or 33;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private async Task<(string?, float[]?)> PictureAsync(string path, CancellationToken ct)
@@ -154,7 +195,7 @@ public sealed class SearchIndexer(SearchIndex index, ConverterRegistry converter
         var stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
         foreach (var extension in new[] { ".srt", ".vtt", ".txt" })
         {
-            if (File.Exists(stem + extension))
+            if (new FileInfo(stem + extension) is { Exists: true } beside && !OnThisPc.IsElsewhere(beside.Attributes))
                 return DocumentEngine.ReadTextFile(stem + extension);
         }
         return null;

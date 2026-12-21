@@ -37,7 +37,7 @@ public sealed class ReframeWindow : MediaToolWindow
         _preview.Children.Add(_overlay);
         Body.Children.Add(Growing(_preview));
         _mode = Segments([(ReframeMode.Follow, "Follow"), (ReframeMode.Centre, "Middle"), (ReframeMode.Blurred, "Whole picture")], ReframeMode.Follow);
-        _size = Segments([(1080, "1080 × 1920"), (720, "720 × 1280")], 1080);
+        _size = Segments([(1080, L.Ltr("1080 × 1920")), (720, L.Ltr("720 × 1280"))], 1080);
         Body.Children.Add(Row("Tall window", _mode, 110, 0));
         Body.Children.Add(Row("Size", _size, 110, 10));
         _how.Style = (Style)FindResource("Petal.Caption");

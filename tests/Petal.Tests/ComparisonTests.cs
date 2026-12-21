@@ -39,6 +39,14 @@ public sealed class ComparisonTests : IDisposable
     }
 
     [Fact]
+    public void A_space_isnt_lost_where_the_text_goes_on_or_a_break_went()
+    {
+        Assert.Equal("One two [+three]", Show(TextDiff.Compare("One two", "One two three")[0].Parts));
+        var joined = TextDiff.Compare("The first sentence is here.\nThe second one follows it.", "The first sentence is here. The second one follows it.");
+        Assert.Contains("here. The", string.Join("|", joined.Select(p => string.Concat(p.Parts.Where(x => x.Kind != DiffKind.Removed).Select(x => x.Text)))));
+    }
+
+    [Fact]
     public void Arabic_words_are_compared_too()
     {
         var diff = TextDiff.Compare("مرحبا بكم في بتل", "أهلا بكم في بتل");

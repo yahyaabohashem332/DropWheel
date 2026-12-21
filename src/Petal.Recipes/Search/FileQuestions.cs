@@ -59,7 +59,9 @@ public static partial class FileQuestions
             string? text = null;
             try
             {
-                text = await readOriginal(path, cancellationToken).ConfigureAwait(false);
+                // A file moved to the cloud since it was read isn't downloaded for a question.
+                if (new System.IO.FileInfo(path) is not { Exists: true } file || !Petal.Core.Util.OnThisPc.IsElsewhere(file.Attributes))
+                    text = await readOriginal(path, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -98,9 +100,25 @@ public static partial class FileQuestions
         var current = new StringBuilder();
         foreach (var piece in Sentences().Split(text.Replace("\r\n", "\n")))
         {
+            if (piece.Trim().Length <= PassageLength * 2)
+            {
+                Add(piece);
+                continue;
+            }
+            // Without sentences (a list, a bank statement, the index's own words): by its lines, and a line too long by its words.
+            foreach (var line in piece.Split('\n'))
+                foreach (var part in AskPetal.Parts(line, PassageLength))
+                    Add(part);
+        }
+        if (current.Length > 0)
+            passages.Add(current.ToString());
+        return passages;
+
+        void Add(string piece)
+        {
             var clean = Space().Replace(piece, " ").Trim();
             if (clean.Length == 0)
-                continue;
+                return;
             if (current.Length > 0 && current.Length + clean.Length > PassageLength)
             {
                 passages.Add(current.ToString());
@@ -108,11 +126,8 @@ public static partial class FileQuestions
             }
             if (current.Length > 0)
                 current.Append(' ');
-            current.Append(clean.Length > PassageLength * 2 ? clean[..(PassageLength * 2)] : clean);
+            current.Append(clean);
         }
-        if (current.Length > 0)
-            passages.Add(current.ToString());
-        return passages;
     }
 
     /// <summary>How well a passage matches: each question word found counts, more for rarer (longer) words and for finding several.</summary>
