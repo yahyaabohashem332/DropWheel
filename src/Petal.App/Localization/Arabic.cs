@@ -4169,5 +4169,9 @@ internal static class Arabic
         ["This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it."] = "تستخدم هذه الأداة {0} (الرخص: {1}). يُنزَّل مرة واحدة بحجم {2} ويبقى على هذا الكمبيوتر، ولا تغادره ملفاتك أبدًا.",
         ["Small file"] = "حجم صغير",
         ["{0} shapes"] = "شكل واحد|شكلان|{0} أشكال|{0} شكلًا|{0} شكل",
+        ["This text is too long for the AI model. Try a shorter part of it."] = "هذا النص أطول مما يستطيع نموذج الذكاء الاصطناعي قراءته. جرّب جزءًا أقصر منه.",
+        ["The answer was cut short, because it's longer than the AI model can write at once. Try a shorter text."] = "انقطعت الإجابة قبل نهايتها، لأنها أطول مما يستطيع نموذج الذكاء الاصطناعي كتابته دفعة واحدة. جرّب نصًا أقصر.",
+        ["\"{0}\" is a batch file, and a file's name could make it run something else. Name the program it runs instead."] = "«{0}» ملف دفعي، وقد يجعله اسمُ ملفٍ يشغّل شيئًا آخر. اكتب بدلًا منه اسم البرنامج الذي يشغّله.",
+        ["These passages of your files went to {0}, on your own key. Check the source before you rely on the answer."] = "أُرسلت هذه المقاطع من ملفاتك إلى {0}، بمفتاحك الخاص. تحقّق من المصدر قبل أن تعتمد على الإجابة.",
     };
 }
