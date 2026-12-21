@@ -218,6 +218,9 @@ public sealed class PdfEditSession : IDisposable
         }
     }
 
+    /// <summary>The whole document as it is, without its protection.</summary>
+    internal static byte[] Unprotected(byte[] bytes, string password, string name) => Plain(bytes, password, name).Working;
+
     private static bool IsEncrypted(byte[] bytes, string? password)
     {
         var options = new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true };

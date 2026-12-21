@@ -1007,6 +1007,10 @@ internal static class PdfWalk
 
     public static PdfArray? Array(PdfItem? item) => Value(item) as PdfArray;
 
+    /// <summary>What is pinned to a page: links, comments, a form's places.</summary>
+    public static List<PdfDictionary> Annotations(PdfDictionary page) =>
+        page.Elements.GetArray("/Annots")?.Elements.Select(Dictionary).OfType<PdfDictionary>().ToList() ?? [];
+
     /// <summary>A number however it is stored; null when it isn't one.</summary>
     public static double? Number(PdfItem? item) => Value(item) switch
     {

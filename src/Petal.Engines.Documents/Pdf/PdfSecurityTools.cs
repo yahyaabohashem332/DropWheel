@@ -95,18 +95,18 @@ public static class PdfSecurityTools
         }, cancellationToken);
 
     /// <summary>
-    /// Saves an unprotected copy, given the password that opens it. The pages, bookmarks and
-    /// document details are copied into a new file (editing in place would need the owner password).
+    /// Saves an unprotected copy, given the password that opens it: the same document with nothing but its protection taken off,
+    /// so its form, its layers, its links and its attachments are as they were.
     /// </summary>
-    public static async Task UnlockAsync(string input, string output, string password, IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        int count = await Task.Run(() =>
+    public static Task UnlockAsync(string input, string output, string password, IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() =>
         {
-            using var document = PdfSharpIO.Open(input, PdfDocumentOpenMode.Import, password);
-            return document.PageCount;
-        }, cancellationToken).ConfigureAwait(false);
-        var pages = Enumerable.Range(0, count).Select(i => new PdfPageOperation(i)).ToList();
-        await PdfPageTools.OrganizeAsync(input, output, pages, new PdfOrganizeOptions(Password: password), progress, cancellationToken).ConfigureAwait(false);
-    }
+            SafeOutput.EnsureNotInput(input, output);
+            var plain = PdfEditSession.Unprotected(File.ReadAllBytes(input), password, Path.GetFileName(input));
+            progress?.Report(0.9);
+            cancellationToken.ThrowIfCancellationRequested();
+            SafeOutput.WriteBytes(output, plain);
+            progress?.Report(1);
+        }, cancellationToken);
 }

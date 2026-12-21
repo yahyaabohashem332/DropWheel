@@ -50,7 +50,7 @@ internal sealed partial class PdfLeftovers(PdfDocument document)
             Prune(page);
             _shown.UnionWith(Contents(page));
             _shown.UnionWith(Drawings(page.Elements["/Resources"]));
-            foreach (var annotation in Annotations(page))
+            foreach (var annotation in PdfWalk.Annotations(page))
             {
                 if (_taken.Contains(annotation))
                     continue;
@@ -79,6 +79,30 @@ internal sealed partial class PdfLeftovers(PdfDocument document)
             }
         });
     }
+
+    /// <summary>
+    /// Takes what a file's pages never draw off their lists of resources: pages of a file taken apart would each carry the pictures of all the
+    /// others. A page whose content can't be read here keeps its whole list.
+    /// </summary>
+    public static void DropUnused(PdfDocument document)
+    {
+        var leftovers = new PdfLeftovers(document) { _all = true };
+        foreach (PdfPage page in document.Pages)
+        {
+            try
+            {
+                leftovers.Prune(page);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Every drawing counts as taken, so only those in use stay on the lists.</summary>
+    private bool _all;
+
+    private bool Taken(PdfDictionary drawing) => _all || _taken.Contains(drawing);
 
     /// <summary>Goes through everything the file will be saved with, each object before what it points at, so a way that is cut isn't gone down.</summary>
     internal static void Everything(PdfDocument document, Action<PdfDictionary> dictionaries, Action<PdfArray, string> arrays)
@@ -112,7 +136,7 @@ internal sealed partial class PdfLeftovers(PdfDocument document)
     /// </summary>
     private void Prune(PdfDictionary holder)
     {
-        if (!_pruned.Add(holder) || holder.Elements.GetDictionary("/Resources") is not { } resources || !Drawings(resources).Any(_taken.Contains))
+        if (!_pruned.Add(holder) || holder.Elements.GetDictionary("/Resources") is not { } resources || !Drawings(resources).Any(Taken))
             return;
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var content in holder is PdfPage page ? Contents(page) : [holder])
@@ -145,7 +169,7 @@ internal sealed partial class PdfLeftovers(PdfDocument document)
         {
             var kept = resources.Elements.GetDictionary(kind)!.Clone();
             foreach (var (_, name, value) in entries.Where(e => e.Kind == kind))
-                if (value is not null && !used.Contains(name) && Drawings(value).Any(_taken.Contains))
+                if (value is not null && !used.Contains(name) && Drawings(value).Any(Taken))
                     kept.Elements.Remove(name);
             own.Elements[kind] = kept;
         }
@@ -175,9 +199,6 @@ internal sealed partial class PdfLeftovers(PdfDocument document)
         PdfDictionary one => [one],
         _ => [],
     };
-
-    private static List<PdfDictionary> Annotations(PdfDictionary page) =>
-        page.Elements.GetArray("/Annots")?.Elements.Select(PdfWalk.Dictionary).OfType<PdfDictionary>().ToList() ?? [];
 
     private static bool IsPage(PdfDictionary dictionary) => dictionary is PdfPage || dictionary.Elements.GetName("/Type") is "/Page" or "/Template";
 

@@ -85,9 +85,12 @@ internal static partial class PdfForms
         _ => (flags & PushButtonFlag) != 0 ? PdfFieldKind.Button : (flags & RadioFlag) != 0 ? PdfFieldKind.Radio : PdfFieldKind.CheckBox,
     };
 
-    private static PdfItem? Inherited(PdfDictionary field, string key)
+    /// <summary>No form nests its fields deeper: past this a damaged file's fields are each other's parents.</summary>
+    internal const int DeepestField = 64;
+
+    internal static PdfItem? Inherited(PdfDictionary field, string key)
     {
-        for (var at = field; at is not null; at = at.Elements.GetDictionary("/Parent"))
+        for (var (at, depth) = ((PdfDictionary?)field, 0); at is not null && depth < DeepestField; at = at.Elements.GetDictionary("/Parent"), depth++)
             if (at.Elements.ContainsKey(key))
                 return at.Elements[key];
         return null;
@@ -541,7 +544,7 @@ internal static partial class PdfForms
         }
         field.Elements.Remove("/V");
         field.Elements.Remove("/DV");
-        while (true)
+        for (int depth = 0; depth < DeepestField; depth++)
         {
             var above = field.Elements.GetDictionary("/Parent");
             var list = above is null ? form.Elements.GetArray("/Fields") : above.Elements.GetArray("/Kids");
