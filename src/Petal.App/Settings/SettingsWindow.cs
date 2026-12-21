@@ -353,6 +353,55 @@ public sealed partial class SettingsWindow : ToolWindow
         return panel;
     }
 
+    /// <summary>Where people write to the developer; the Store's listing and the privacy policy give the same address.</summary>
+    internal const string SupportAddress = "supportdropwheel@gmail.com";
+
+    /// <summary>A letter to the developer, ready to write in the user's own mail app: the version, and nothing else about the PC.</summary>
+    internal static string ReportLink(bool ai) =>
+        $"mailto:{SupportAddress}?subject={Uri.EscapeDataString($"DropWheel {Version}: {(ai ? "AI content" : "a problem")}")}";
+
+    /// <summary>Reports to the developer. The Store asks every app with generative AI for a way to report what it makes (policy 11.16).</summary>
+    private UIElement ReportSection(bool aiOnly = false)
+    {
+        var buttons = new WrapPanel();
+        void Add(string label, bool ai)
+        {
+            var button = new Button { Content = L.T(label), Margin = new Thickness(0, 0, 8, 8) };
+            button.Click += (_, _) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(ReportLink(ai)) { UseShellExecute = true });
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    // No mail app: the address is under the buttons, to copy.
+                    Log.Error(ex, "Opening the mail app");
+                }
+            };
+            buttons.Children.Add(button);
+        }
+        if (!aiOnly)
+            Add("Report a Problem", ai: false);
+        Add("Report AI Content", ai: true);
+
+        var address = new TextBox
+        {
+            Text = SupportAddress, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0),
+            FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        address.SetResourceReference(ForegroundProperty, "Petal.Text");
+        System.Windows.Automation.AutomationProperties.SetName(address, L.T("Support e-mail"));
+        return new StackPanel
+        {
+            Children =
+            {
+                buttons, address,
+                Text("Your mail app opens with the message started; nothing is sent until you send it.", "Petal.Caption").WithMargin(0, 6, 0, 0),
+            },
+        };
+    }
+
     private static string? OfficePath()
     {
         try

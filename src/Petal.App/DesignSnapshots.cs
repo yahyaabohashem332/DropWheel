@@ -951,7 +951,7 @@ internal static partial class DesignSnapshots
             if (Localization.L.IsArabic)
                 captions.Show("We'll move the launch to next Thursday.", "سننقل الإطلاق إلى الخميس القادم.", "وسنخبر الفريق");
             else
-                captions.Show("سننقل الإطلاق إلى الخميس القادم.", "We'll move the launch to next Thursday.", "And we'll tell the team");
+                captions.Show("Pasaremos el lanzamiento al próximo jueves.", "We'll move the launch to next Thursday.", "And we'll tell the team");
             return captions;
         }),
         ("focuspill", () => new Screen.FocusPill()),
@@ -1387,20 +1387,24 @@ internal static partial class DesignSnapshots
     {
         var content = (FrameworkElement)window.Content;
         window.Content = null;
+        // The line drawn around it is outside the window: inside, the content would be narrower than in a real one.
+        double width = window.Width + 2;
         var frame = new System.Windows.Controls.Border
         {
-            Width = window.Width,
+            Width = width,
             Background = Palette.Brush(Theme.Current.WindowBackground),
             Child = content,
             BorderBrush = Palette.Brush(Theme.Current.Divider),
             BorderThickness = new Thickness(1),
             FlowDirection = window.FlowDirection,
         };
+        // Words with no colour of their own take the window's, which they were just taken out of.
+        System.Windows.Documents.TextElement.SetForeground(frame, window.Foreground);
         Localization.L.Apply(frame, mirror: false);
         if (!double.IsNaN(height)) frame.Height = height;
-        else if (window.SizeToContent == SizeToContent.Manual) frame.Height = window.Height;
-        frame.Measure(new Size(window.Width, double.PositiveInfinity));
-        var size = new Size(window.Width, double.IsNaN(frame.Height) ? frame.DesiredSize.Height : frame.Height);
+        else if (window.SizeToContent == SizeToContent.Manual) frame.Height = window.Height + 2;
+        frame.Measure(new Size(width, double.PositiveInfinity));
+        var size = new Size(width, double.IsNaN(frame.Height) ? frame.DesiredSize.Height : frame.Height);
         frame.Arrange(new Rect(size));
         // A left-to-right parent, so a right-to-left frame is mirrored as it is in a real window.
         var host = new System.Windows.Controls.Border { Child = frame };

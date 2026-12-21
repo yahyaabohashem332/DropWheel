@@ -17,7 +17,8 @@ public sealed class StorePackageTests
     public void File_Explorer_offers_Petal_for_every_extension_it_reads()
     {
         var listed = Manifest().Descendants(Uap + "FileType").Select(e => e.Value.TrimStart('.')).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missing = Formats.All.Where(f => f.CanRead).SelectMany(f => f.Extensions).Where(e => !e.Contains('.') && !listed.Contains(e)).ToList();
+        // (Windows keeps .ttf for itself: a package may not claim it.)
+        var missing = Formats.All.Where(f => f.CanRead).SelectMany(f => f.Extensions).Where(e => !e.Contains('.') && e != "ttf" && !listed.Contains(e)).ToList();
         Assert.True(missing.Count == 0, "Run tools/store/make_manifest.py; missing: " + string.Join(", ", missing));
         Assert.All(listed, e => Assert.Matches(@"^[^.\\]+$", e));
     }
@@ -63,6 +64,20 @@ public sealed class StorePackageTests
             Assert.Contains(placeholder, text);
         Assert.Contains("runFullTrust", text);
         Assert.Contains("unvirtualizedResources", text);
+    }
+
+    /// <summary>
+    /// ONNX Runtime is given only the address of a session's options: options nothing holds may be collected while the
+    /// model loads, which ends the whole app (0xC0000005).
+    /// </summary>
+    [Fact]
+    public void Every_models_options_are_held_while_it_loads()
+    {
+        var made = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .SelectMany(f => File.ReadLines(f).Where(l => l.Contains("new SessionOptions")).Select(l => $"{Path.GetFileName(f)}: {l.Trim()}")).ToList();
+        Assert.True(made.Count >= 8, $"Only {made.Count} were found.");
+        Assert.All(made, l => Assert.Matches(@": (using var \w+|_options) = new SessionOptions", l));
     }
 
     private static string RepoRoot()

@@ -18,6 +18,8 @@ public partial class LocalizationTests
     // Strings in the app's sources that are not interface text, or read the same in Arabic.
     private static readonly HashSet<string> NotTranslated = new(StringComparer.Ordinal)
     {
+        // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
+        "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.",
         "Microsoft Word", "Google Chrome", "Visual Studio Code", "Telegram",
         "text/x-moz-url", "image/", "video/", "audio/", "x.", "www.", "application/octet-stream", "binary/octet-stream",
         "Photosynthesis", "Making food from light.", "Where does it happen?", "Leaves", "Roots", "Soil", "Air", "The text says so.", "Page 1",

@@ -85,7 +85,9 @@ public sealed class VoiceCloner : IDisposable
     {
         try
         {
-            var options = new SessionOptions
+            // Held until the session is made: ONNX Runtime is only given their address, and options the garbage
+            // collector took meanwhile brought the whole app down (0xC0000005) while this large model loaded.
+            using var options = new SessionOptions
             {
                 // DirectML wants these off.
                 EnableMemoryPattern = false,

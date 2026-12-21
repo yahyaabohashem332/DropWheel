@@ -4149,5 +4149,13 @@ internal static class Arabic
         ["The model designs a scene of its own for each part's main idea"] = "يصمّم النموذج مشهدًا خاصًا للفكرة الرئيسية في كل جزء",
         ["Like a museum exhibit made for the idea: dust that gathers into a star, boxes pushed with sliders. One request a part, on your API key; each scene runs closed off in the page."] = "كمعروضة متحف صُنعت للفكرة: غبار يتجمّع فيصير نجمًا، وصناديق تدفعها بالمنزلقات. طلب واحد لكل جزء على مفتاحك، وكل مشهد يعمل معزولًا داخل الصفحة.",
         ["Needs your own API key (Use My API Key below): a model on this PC can't write these scenes well."] = "يحتاج مفتاح API الخاص بك (استخدام مفتاحي أدناه): نموذج هذا الجهاز لا يكتب هذه المشاهد جيدًا.",
+        ["What AI Makes"] = "ما يصنعه الذكاء الاصطناعي",
+        ["AI can be wrong, or make something it shouldn't. Check what it makes before you rely on it, and tell the developer about anything offensive or harmful."] = "قد يخطئ الذكاء الاصطناعي أو يصنع ما لا ينبغي. راجع ما يصنعه قبل أن تعتمد عليه، وأخبر المطوّر بكل ما هو مسيء أو ضار.",
+        ["Help and Reports"] = "المساعدة والبلاغات",
+        ["Something went wrong, or an AI tool made something offensive or harmful? Tell the developer."] = "حدث خطأ ما، أو صنعت أداة ذكاء اصطناعي شيئًا مسيئًا أو ضارًا؟ أخبر المطوّر.",
+        ["Report a Problem"] = "الإبلاغ عن مشكلة",
+        ["Report AI Content"] = "الإبلاغ عن محتوى ذكاء اصطناعي",
+        ["Support e-mail"] = "بريد الدعم",
+        ["Your mail app opens with the message started; nothing is sent until you send it."] = "يفتح برنامج البريد لديك والرسالة جاهزة لتكتبها، ولا يُرسل شيء حتى ترسلها أنت.",
     };
 }

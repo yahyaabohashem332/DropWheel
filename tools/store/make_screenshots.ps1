@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-  Draws the Store's screenshots (1920 x 1080, English and Arabic) into store\screenshots.
+  Draws the Store's screenshots (1920 x 1080, English: the language the Store launch is in) and its logos.
 
 .DESCRIPTION
-  Petal renders its own wheels and windows (--snapshots, --snapshot-tools) over a soft backdrop; this
-  script then sets each one beside a headline in its language. WPF draws the text, so Arabic is shaped
-  and laid out right to left. Settings, history and statistics go to a scratch folder, never the user's.
+  DropWheel renders its own wheels and windows (--snapshots, --snapshot-tools) over a soft backdrop; this
+  script then sets each one beside a headline. Settings, history and statistics go to a scratch folder,
+  never the user's. tools\store\study-page.png is a page Study File made from our own sample text
+  (Gemma 4 E4B), photographed in a browser.
 
 .EXAMPLE
   pwsh tools\store\make_screenshots.ps1
@@ -21,7 +22,7 @@ if (-not (Test-Path $Petal)) { throw "Petal.exe isn't at ${Petal}: build the app
 $out = Join-Path $root 'store\screenshots'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('petal-shots-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $work | Out-Null
-$W = 1920; $H = 1080; $Wheel = 840; $Margin = 120
+$W = 1920; $H = 1080; $Wheel = 1300; $WheelCentre = 1370; $Margin = 120
 
 function Get-Colour([string]$hex) { [System.Windows.Media.ColorConverter]::ConvertFromString($hex) }
 
@@ -69,10 +70,15 @@ $backdrop = New-Object System.Windows.Media.Imaging.RenderTargetBitmap($W, $H, 9
 $backdrop.Render($visual)
 $backdrop.Freeze()
 
-# The wheel's own background is the part of the backdrop it sits on, at half size (it renders at 2x).
+# The wheel's own background is the part of the backdrop it sits on, at half size (it renders at 2x). The wheel's
+# picture reaches past the top and bottom, where nothing of it is seen.
 function Save-WheelBackground([int]$left, [string]$path) {
-    $crop = New-Object System.Windows.Media.Imaging.CroppedBitmap($backdrop, (New-Object System.Windows.Int32Rect($left, (($H - $Wheel) / 2), $Wheel, $Wheel)))
-    $half = New-Object System.Windows.Media.Imaging.TransformedBitmap($crop, (New-Object System.Windows.Media.ScaleTransform(0.5, 0.5)))
+    $drawing = New-Object System.Windows.Media.DrawingVisual
+    $context = $drawing.RenderOpen()
+    $context.DrawImage($backdrop, (New-Object System.Windows.Rect((-$left / 2), (($Wheel - $H) / 4), ($W / 2), ($H / 2))))
+    $context.Close()
+    $half = New-Object System.Windows.Media.Imaging.RenderTargetBitmap(($Wheel / 2), ($Wheel / 2), 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+    $half.Render($drawing)
     Save-Png $half $path
 }
 
@@ -105,79 +111,91 @@ function Invoke-Petal([string[]]$arguments, [string]$expect) {
 $env:PETAL_SETTINGS_DIR = Join-Path $work 'settings'
 New-Item -ItemType Directory -Force $env:PETAL_SETTINGS_DIR | Out-Null
 
-$shots = @{
-    'en' = @(
-        @{ Image = 'dark-conversions-hover'; Title = 'Drag. Tap Shift. Drop.'; Text = 'Every format a file can become, right under your cursor. The result is saved beside the original.' },
-        @{ Image = 'dark-tools-hover'; Title = '53 tools on the Ctrl wheel'; Text = 'Compress, resize, watermark, remove backgrounds, transcribe and more, all on your PC.' },
-        @{ Image = 'dark-actions-hover'; Title = 'Actions on the Alt wheel'; Text = 'Share, send to your phone, clean for sharing, rename, zip, or copy to folders of your own.' },
-        @{ Image = 'dark-ring-quick'; Title = 'Wheels without files'; Text = 'Dark mode, mute, the microphone, keep awake and screenshots. Press Ctrl + Win + Z with nothing selected.' },
-        @{ Image = 'dark-ring-browser'; Title = 'A wheel for the app in front'; Text = 'Ready-made shortcuts for browsers, Office, VS Code, Photoshop, Teams and more.' },
-        @{ Image = 'window:dark-stats'; Title = 'Everything stays on your PC'; Text = 'No account, no uploads, no tracking. Even your statistics are counted on this PC only.' }
-    )
-    'ar' = @(
-        @{ Image = 'dark-conversions-hover'; Title = 'اسحب. اضغط Shift. أفلت.'; Text = 'كل صيغة يمكن أن يصير إليها الملف، تحت المؤشر مباشرة. ويُحفظ الناتج بجانب الأصل.' },
-        @{ Image = 'dark-tools-hover'; Title = '53 أداة في عجلة Ctrl'; Text = 'الضغط، وتغيير الحجم، والعلامة المائية، وإزالة الخلفية، وتفريغ الكلام وغيرها، كلها على جهازك.' },
-        @{ Image = 'dark-actions-hover'; Title = 'الإجراءات في عجلة Alt'; Text = 'شارك، وأرسل إلى هاتفك، ونظّف قبل المشاركة، وأعد التسمية، واضغط في ZIP، أو انسخ إلى مجلداتك.' },
-        @{ Image = 'dark-ring-quick'; Title = 'عجلات لا تحتاج ملفات'; Text = 'الوضع الداكن، وكتم الصوت، والميكروفون، وإبقاء الجهاز متيقظًا، ولقطات الشاشة. اضغط Ctrl + Win + Z دون تحديد شيء.' },
-        @{ Image = 'dark-ring-browser'; Title = 'عجلة للتطبيق الذي في الواجهة'; Text = 'اختصارات جاهزة للمتصفحات وOffice وVS Code وPhotoshop وTeams وغيرها.' },
-        @{ Image = 'window:dark-stats'; Title = 'كل شيء يبقى على جهازك'; Text = 'لا حساب، ولا رفع، ولا تتبّع. حتى إحصاءاتك تُعدّ على هذا الجهاز وحده.' }
-    )
-}
+# Cut: the part of a picture that is the thing itself (x, y, width, height, corner), without the desktop drawn round it.
+$shots = @(
+    @{ Image = 'dark-conversions-hover'; Title = 'Drag. Tap Shift. Drop.'; Text = 'Every format a file can become, right under your cursor. The result is saved beside the original.' },
+    @{ Image = 'dark-tools-hover'; Title = '72 tools on the Ctrl wheel'; Text = 'Compress, resize, watermark, remove backgrounds, transcribe and more, all on your PC.' },
+    @{ Image = 'dark-actions-hover'; Title = 'Actions on the Alt wheel'; Text = 'Share, send to your phone, clean for sharing, rename, zip, or copy to folders of your own.' },
+    @{ Image = 'study-page'; Window = $true; Title = 'Any book, ready to study'; Text = 'A book, slides or a recorded lecture becomes one interactive page: explained, with cards and questions.' },
+    @{ Image = 'dark-studio'; Window = $true; Title = 'Recordings that look edited'; Text = 'The view zooms in where you click, the pointer glides, and you trim on a timeline.' },
+    @{ Image = 'dark-captions'; Window = $true; Cut = @(69, 69, 1236, 242, 30); Title = 'Live captions, translated'; Text = 'Of any video, call or lesson, as it is said. Between eight languages, on your PC.' },
+    @{ Image = 'dark-palettequery'; Window = $true; Cut = @(96, 96, 1280, 1091, 32); Title = 'A few letters away'; Text = 'The command palette runs any action and opens any app or file. Press Ctrl + Win + K.' },
+    @{ Image = 'dark-ring-quick'; Title = 'Wheels without files'; Text = 'Dark mode, mute, the microphone, keep awake and screenshots. Press Ctrl + Win + Z with nothing selected.' },
+    @{ Image = 'dark-ring-browser'; Title = 'A wheel for the app in front'; Text = 'Ready-made shortcuts for browsers, Office, VS Code, Photoshop, Teams and more.' },
+    @{ Image = 'dark-stats'; Window = $true; Title = 'Your files stay yours'; Text = 'No account, no ads, no tracking. Even your statistics are counted on this PC only.' }
+)
 $logo = Open-Image (Join-Path $root 'src\Petal.App\Assets\Petal-1024.png')
 
-foreach ($lang in 'en', 'ar') {
-    $rtl = $lang -eq 'ar'
-    # English reads from the left, so the wheel sits on the right; Arabic the other way round.
-    $wheelLeft = if ($rtl) { $Margin } else { $W - $Margin - $Wheel }
-    $textLeft = if ($rtl) { $W - $Margin - 720 } else { $Margin }
-    $folder = Join-Path $work $lang
-    New-Item -ItemType Directory -Force $folder | Out-Null
-    $background = Join-Path $work "background-$lang.png"
-    Save-WheelBackground $wheelLeft $background
-    $sample = Join-Path $work ($(if ($rtl) { 'غروب.jpg' } else { 'Sunset.jpg' }))
-    Save-Sample $sample
-    Invoke-Petal @('--snapshots', $folder, $background, $sample, '--lang', $lang) (Join-Path $folder 'dark-ring-browser.png')
-    Invoke-Petal @('--snapshot-tools', $folder, $work, 'stats', '--lang', $lang) (Join-Path $folder 'dark-stats.png')
+$folder = Join-Path $work 'en'
+New-Item -ItemType Directory -Force $folder | Out-Null
+# The words are read from the left, so the picture sits on the right.
+$wheelLeft = $WheelCentre - $Wheel / 2
+$background = Join-Path $work 'background.png'
+Save-WheelBackground $wheelLeft $background
+$sample = Join-Path $work 'Sunset.jpg'
+Save-Sample $sample
+Invoke-Petal @('--snapshots', $folder, $background, $sample, '--lang', 'en') (Join-Path $folder 'dark-ring-browser.png')
+foreach ($case in 'studio', 'captions', 'palettequery', 'stats') {
+    Invoke-Petal @('--snapshot-tools', $folder, (Join-Path $root 'testdata'), $case, '--lang', 'en') (Join-Path $folder "dark-$case.png")
+}
+Copy-Item (Join-Path $PSScriptRoot 'study-page.png') $folder
 
-    $target = Join-Path $out $(if ($rtl) { 'ar-SA' } else { 'en-US' })
-    New-Item -ItemType Directory -Force $target | Out-Null
-    Get-ChildItem $target -Filter '*.png' | Remove-Item
-    $n = 0
-    foreach ($shot in $shots[$lang]) {
-        $n++
-        $canvas = New-Object System.Windows.Controls.Canvas -Property @{ Width = $W; Height = $H; FlowDirection = 'LeftToRight' }
-        $canvas.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $backdrop; Width = $W; Height = $H })) | Out-Null
-        if ($shot.Image -like 'window:*') {
-            $picture = Open-Image (Join-Path $folder ($shot.Image.Substring(7) + '.png'))
-            $height = [Math]::Min(860, $picture.PixelHeight)
-            $width = $picture.PixelWidth / $picture.PixelHeight * $height
-            $image = New-Object System.Windows.Controls.Image -Property @{ Source = $picture; Width = $width; Height = $height }
-            $image.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 48; ShadowDepth = 12; Opacity = 0.45; Direction = 270 }
-            [System.Windows.Controls.Canvas]::SetLeft($image, $wheelLeft + ($Wheel - $width) / 2)
-            [System.Windows.Controls.Canvas]::SetTop($image, ($H - $height) / 2)
-        } else {
-            $image = New-Object System.Windows.Controls.Image -Property @{ Source = (Open-Image (Join-Path $folder ($shot.Image + '.png'))); Width = $Wheel; Height = $Wheel }
-            [System.Windows.Controls.Canvas]::SetLeft($image, $wheelLeft)
-            [System.Windows.Controls.Canvas]::SetTop($image, ($H - $Wheel) / 2)
+$target = Join-Path $out 'en-US'
+New-Item -ItemType Directory -Force $target | Out-Null
+Get-ChildItem $target -Filter '*.png' | Remove-Item
+$n = 0
+foreach ($shot in $shots) {
+    $n++
+    $canvas = New-Object System.Windows.Controls.Canvas -Property @{ Width = $W; Height = $H }
+    $canvas.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $backdrop; Width = $W; Height = $H })) | Out-Null
+    $picture = Open-Image (Join-Path $folder ($shot.Image + '.png'))
+    $wordsWidth = 720
+    if ($shot.Window) {
+        $corner = 16.0
+        if ($shot.Cut) {
+            $x, $y, $cutWidth, $cutHeight, $corner = $shot.Cut
+            $picture = New-Object System.Windows.Media.Imaging.CroppedBitmap($picture, (New-Object System.Windows.Int32Rect($x, $y, $cutWidth, $cutHeight)))
         }
-        $canvas.Children.Add($image) | Out-Null
-
-        $words = New-Object System.Windows.Controls.StackPanel -Property @{ Width = 720; FlowDirection = $(if ($rtl) { 'RightToLeft' } else { 'LeftToRight' }) }
-        $brand = New-Object System.Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; Margin = '0,0,0,40' }
-        $brand.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $logo; Width = 52; Height = 52; FlowDirection = 'LeftToRight' })) | Out-Null
-        $brand.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = 'Petal'; FontFamily = 'Segoe UI'; FontWeight = 'SemiBold'; FontSize = 30; Foreground = 'White'; VerticalAlignment = 'Center'; Margin = '14,0,14,0' })) | Out-Null
-        $words.Children.Add($brand) | Out-Null
-        $words.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $shot.Title; FontFamily = 'Segoe UI'; FontWeight = $(if ($rtl) { 'Bold' } else { 'SemiBold' }); FontSize = 64; LineHeight = 80; Foreground = 'White'; TextWrapping = 'Wrap' })) | Out-Null
-        $words.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $shot.Text; FontFamily = 'Segoe UI'; FontSize = 30; LineHeight = 44; Foreground = (New-Object System.Windows.Media.SolidColorBrush((Get-Colour '#D9D4F2'))); TextWrapping = 'Wrap'; Margin = '0,24,0,0' })) | Out-Null
-        $words.Measure((New-Object System.Windows.Size(720, [double]::PositiveInfinity)))
-        [System.Windows.Controls.Canvas]::SetLeft($words, $textLeft)
-        [System.Windows.Controls.Canvas]::SetTop($words, ($H - $words.DesiredSize.Height) / 2)
-        $canvas.Children.Add($words) | Out-Null
-
-        $file = Join-Path $target ('{0:00}-{1}.png' -f $n, ($shot.Image -replace '^(window:)?(dark|light)-', ''))
-        Save-Png (Render-Element $canvas $W $H) $file
-        Write-Host $file
+        # As large as fits: a wide window takes some of the words' room.
+        $scale = [Math]::Min(1.0, [Math]::Min(1120.0 / $picture.PixelWidth, 880.0 / $picture.PixelHeight))
+        $width = $picture.PixelWidth * $scale
+        $height = $picture.PixelHeight * $scale
+        $brush = New-Object System.Windows.Media.ImageBrush($picture)
+        $image = New-Object System.Windows.Controls.Border -Property @{ Width = $width; Height = $height; CornerRadius = (New-Object System.Windows.CornerRadius($corner * $scale)); Background = $brush }
+        $image.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 48; ShadowDepth = 12; Opacity = 0.45; Direction = 270 }
+        $left = [Math]::Min($W - 80.0 - $width, $WheelCentre - $width / 2)
+        $wordsWidth = [Math]::Min(720.0, $left - $Margin - 60)
+    } else {
+        $height = $Wheel
+        $left = $wheelLeft
+        $image = New-Object System.Windows.Controls.Image -Property @{ Source = $picture; Width = $Wheel; Height = $Wheel }
+        # The picture's left edge melts into the backdrop.
+        $fade = New-Object System.Windows.Media.LinearGradientBrush
+        $fade.StartPoint = '0,0'; $fade.EndPoint = '1,0'
+        $fade.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Get-Colour '#00000000'), 0)))
+        $fade.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Get-Colour '#FF000000'), 0.2)))
+        $image.OpacityMask = $fade
     }
+    [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($image, 'HighQuality')
+    [System.Windows.Controls.Canvas]::SetLeft($image, $left)
+    [System.Windows.Controls.Canvas]::SetTop($image, ($H - $height) / 2)
+    $canvas.Children.Add($image) | Out-Null
+
+    $words = New-Object System.Windows.Controls.StackPanel -Property @{ Width = $wordsWidth }
+    $brand = New-Object System.Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; Margin = '0,0,0,40' }
+    $brand.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $logo; Width = 52; Height = 52 })) | Out-Null
+    $brand.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = 'DropWheel'; FontFamily = 'Segoe UI'; FontWeight = 'SemiBold'; FontSize = 30; Foreground = 'White'; VerticalAlignment = 'Center'; Margin = '14,0,14,0' })) | Out-Null
+    $words.Children.Add($brand) | Out-Null
+    $words.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $shot.Title; FontFamily = 'Segoe UI'; FontWeight = 'SemiBold'; FontSize = 64; LineHeight = 80; Foreground = 'White'; TextWrapping = 'Wrap' })) | Out-Null
+    $words.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $shot.Text; FontFamily = 'Segoe UI'; FontSize = 30; LineHeight = 44; Foreground = (New-Object System.Windows.Media.SolidColorBrush((Get-Colour '#D9D4F2'))); TextWrapping = 'Wrap'; Margin = '0,24,0,0' })) | Out-Null
+    $words.Measure((New-Object System.Windows.Size($wordsWidth, [double]::PositiveInfinity)))
+    [System.Windows.Controls.Canvas]::SetLeft($words, $Margin)
+    [System.Windows.Controls.Canvas]::SetTop($words, ($H - $words.DesiredSize.Height) / 2)
+    $canvas.Children.Add($words) | Out-Null
+
+    $file = Join-Path $target ('{0:00}-{1}.png' -f $n, ($shot.Image -replace '^dark-', ''))
+    Save-Png (Render-Element $canvas $W $H) $file
+    Write-Host $file
 }
 # ---------- the listing's art: box art, poster and tile icon ----------
 $logos = Join-Path $root 'store\logos'
@@ -187,7 +205,7 @@ foreach ($art in @(@{ Name = 'box-art-2160x2160.png'; W = 2160; H = 2160 }, @{ N
     $canvas.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $backdrop; Stretch = 'UniformToFill' })) | Out-Null
     $stack = New-Object System.Windows.Controls.StackPanel -Property @{ VerticalAlignment = 'Center'; HorizontalAlignment = 'Center' }
     $stack.Children.Add((New-Object System.Windows.Controls.Image -Property @{ Source = $logo; Width = $art.W * 0.42; Height = $art.W * 0.42 })) | Out-Null
-    $stack.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = 'Petal'; FontFamily = 'Segoe UI'; FontWeight = 'SemiBold'; FontSize = $art.W * 0.085; Foreground = 'White'; HorizontalAlignment = 'Center'; Margin = "0,$($art.W * 0.04),0,0" })) | Out-Null
+    $stack.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = 'DropWheel'; FontFamily = 'Segoe UI'; FontWeight = 'SemiBold'; FontSize = $art.W * 0.085; Foreground = 'White'; HorizontalAlignment = 'Center'; Margin = "0,$($art.W * 0.04),0,0" })) | Out-Null
     $canvas.Children.Add($stack) | Out-Null
     Save-Png (Render-Element $canvas $art.W $art.H) (Join-Path $logos $art.Name)
 }

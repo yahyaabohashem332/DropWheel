@@ -34,7 +34,7 @@ internal sealed class PassageModel : IDisposable
 
     public PassageModel()
     {
-        var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount, 1, 8) };
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount, 1, 8) };
         _pieces = new Unigram(File.ReadAllBytes(ModelStore.Find(ModelCatalog.PassagesVocabulary) ?? throw new FileNotFoundException("The passage model isn't downloaded yet.")));
         _session = new InferenceSession(ModelStore.Find(ModelCatalog.Passages) ?? throw new FileNotFoundException("The passage model isn't downloaded yet."), options);
     }

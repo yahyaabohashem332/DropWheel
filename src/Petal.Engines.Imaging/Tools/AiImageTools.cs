@@ -40,7 +40,7 @@ internal sealed class OnnxModel
         {
             try
             {
-                var options = new SessionOptions
+                using var options = new SessionOptions
                 {
                     // DirectML wants these off.
                     EnableMemoryPattern = false,
@@ -55,7 +55,7 @@ internal sealed class OnnxModel
                 // No DirectX 12 device: the processor it is.
             }
         }
-        var cpu = new SessionOptions
+        using var cpu = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
             IntraOpNumThreads = Environment.ProcessorCount,

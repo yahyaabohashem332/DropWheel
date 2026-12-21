@@ -96,7 +96,8 @@ public sealed partial class SettingsWindow
         AddPage("Work & Sharing", "users", CardsPage("Work & Sharing", "The command palette, snippets, workspaces, and receiving files from other PCs.", Split(WorkSection(), "Work & Sharing")));
         AddPage("AI", "sparkles", CardsPage("AI", "Models on this PC, your own API keys, and searching by meaning.",
             Card("AI Models", "Download a model and run it on this PC, or use your own API key from Gemini, ChatGPT or Claude at your own cost.", AiSection()),
-            Card("Search by Meaning", "Find files by what they're about: the words in documents and screenshots, and what photos and videos show. DropWheel reads the folders below while the PC is idle; the index stays on this PC.", SearchSection())));
+            Card("Search by Meaning", "Find files by what they're about: the words in documents and screenshots, and what photos and videos show. DropWheel reads the folders below while the PC is idle; the index stays on this PC.", SearchSection()),
+            Card("What AI Makes", "AI can be wrong, or make something it shouldn't. Check what it makes before you rely on it, and tell the developer about anything offensive or harmful.", ReportSection(aiOnly: true))));
         AddPage("Conversions", "sliders", CardsPage("Conversions", "Where results go, and their quality.",
             Card("Results", null, OutputSection()),
             Card("Quality", "Defaults used by conversions. Tools have their own settings in their windows.", QualitySection())));
@@ -109,7 +110,8 @@ public sealed partial class SettingsWindow
             Card("General", null, GeneralSection()),
             Card("Helpers", "DropWheel uses these programs when they're installed, on this PC.", EnginesSection()),
             Card("Backup", "All your settings, wheels, favourites, recipes, automations and petals in one file: to keep, or to bring to another PC.", BackupSection()),
-            Card("Updates", null, UpdatesSection())));
+            Card("Updates", null, UpdatesSection()),
+            Card("Help and Reports", "Something went wrong, or an AI tool made something offensive or harmful? Tell the developer.", ReportSection())));
         Group("Learn");
         AddToolPage("How it works", "info", "A short look at the wheel.", Onboarding.WelcomeWindow.ForPage, 1200);
         AddToolPage("Practice", "target", "Try the wheel on a sample file.", Onboarding.PracticeWindow.ForPage, 1120);

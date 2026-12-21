@@ -25,6 +25,8 @@ groups = [
     ('petal.documents', 'DocumentsName', ['Pdf', 'Document', 'Text', 'Ebook', 'Slides', 'Spreadsheet', 'Subtitle', 'Data']),
     ('petal.others', 'OthersName', ['Archive', 'Project', 'Palette', 'Font', 'Model', 'Drawing']),
 ]
+# Windows keeps these for itself: a package's claim to one is ignored.
+reserved = {'ttf'}
 placed = {f for _, _, fs in groups for f in fs}
 missing = set(families) - placed
 assert not missing, f'families without a group: {missing}'
@@ -35,7 +37,7 @@ for name, resource, fams in groups:
     for fam in fams:
         for ext in families.get(fam, []):
             # Windows associates single extensions only: .tar.gz files come as .gz.
-            if '.' not in ext and ext not in extensions:
+            if '.' not in ext and ext not in extensions and ext not in reserved:
                 extensions.append(ext)
     types = '\n'.join(f'              <uap:FileType>.{e}</uap:FileType>' for e in extensions)
     associations.append(f'''        <uap3:Extension Category="windows.fileTypeAssociation">
@@ -83,7 +85,6 @@ manifest = f'''<?xml version="1.0" encoding="utf-8"?>
 
   <Resources>
     <Resource Language="en-us" />
-    <Resource Language="ar-sa" />
   </Resources>
 
   <Applications>

@@ -23,10 +23,10 @@
     <value>$DISPLAY_NAME$ command line</value>
   </data>
   <data name="CommandDescription" xml:space="preserve">
-    <value>Petal's conversions and tools from a terminal.</value>
+    <value>$DISPLAY_NAME$ conversions and tools from a terminal.</value>
   </data>
   <data name="ConvertVerb" xml:space="preserve">
-    <value>Convert with Petal</value>
+    <value>Convert with $DISPLAY_NAME$</value>
   </data>
   <data name="PicturesName" xml:space="preserve">
     <value>Picture</value>

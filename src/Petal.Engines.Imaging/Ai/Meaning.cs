@@ -36,9 +36,11 @@ public static class Meaning
     /// <summary>Threads each model may use: few, so indexing in the background stays out of the way.</summary>
     public static int Threads { get; set; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
-    private static InferenceSession Session(ModelInfo model) =>
-        new(ModelStore.Find(model) ?? throw new FileNotFoundException($"{model.Name} isn't downloaded yet."),
-            new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Threads });
+    private static InferenceSession Session(ModelInfo model)
+    {
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Threads };
+        return new InferenceSession(ModelStore.Find(model) ?? throw new FileNotFoundException($"{model.Name} isn't downloaded yet."), options);
+    }
 
     /// <summary>The picture's meaning, from its upright, centre-cropped middle.</summary>
     public static float[] EmbedImage(string path)

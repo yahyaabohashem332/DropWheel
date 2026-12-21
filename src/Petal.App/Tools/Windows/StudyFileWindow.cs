@@ -633,11 +633,13 @@ public sealed class StudyFileWindow : ToolWindow
     {
         _templatesLine.Inlines.Clear();
         var import = new Hyperlink(new Run(L.T("Import templates…")));
+        import.SetResourceReference(TextElement.ForegroundProperty, "Petal.Accent");
         import.Click += (_, _) => ImportTemplates();
         _templatesLine.Inlines.Add(import);
         if (SettingsStore.Current.StudyTemplates.Count > 0)
         {
             var export = new Hyperlink(new Run(L.T("Send your templates…")));
+            export.SetResourceReference(TextElement.ForegroundProperty, "Petal.Accent");
             export.Click += (_, _) => ExportTemplates();
             _templatesLine.Inlines.Add(new Run("  ·  "));
             _templatesLine.Inlines.Add(export);
@@ -783,6 +785,7 @@ public sealed class StudyFileWindow : ToolWindow
         if (fix is null || apply is null)
             return;
         var link = new Hyperlink(new Run(fix));
+        link.SetResourceReference(TextElement.ForegroundProperty, "Petal.Accent");
         link.Click += (_, _) => apply();
         _mismatch.Inlines.Add(new Run(" "));
         _mismatch.Inlines.Add(link);

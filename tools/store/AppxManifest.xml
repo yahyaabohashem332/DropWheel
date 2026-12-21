@@ -31,7 +31,6 @@
 
   <Resources>
     <Resource Language="en-us" />
-    <Resource Language="ar-sa" />
   </Resources>
 
   <Applications>
@@ -253,7 +252,6 @@
               <uap:FileType>.key</uap:FileType>
               <uap:FileType>.ase</uap:FileType>
               <uap:FileType>.aco</uap:FileType>
-              <uap:FileType>.ttf</uap:FileType>
               <uap:FileType>.otf</uap:FileType>
               <uap:FileType>.woff</uap:FileType>
               <uap:FileType>.woff2</uap:FileType>

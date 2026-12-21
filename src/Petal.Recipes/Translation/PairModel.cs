@@ -70,7 +70,7 @@ internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string
             if (Shared.TryGetValue(key, out var known))
                 return _loaded = known;
             string Find(ModelInfo model) => ModelStore.Find(model) ?? throw new FileNotFoundException("The translation model isn't downloaded yet.");
-            var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Threads };
+            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Threads };
             // Threads that wait for work by spinning keep whole cores busy doing nothing, between one word and the
             // next: cores the speech model wants while captions run.
             options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");

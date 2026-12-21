@@ -49,7 +49,7 @@ internal sealed class AutoBlurDetector : IDisposable
 
     public AutoBlurDetector(bool faces, bool plates)
     {
-        var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
         if (faces)
             _face = new InferenceSession(ModelStore.Find(ModelCatalog.FaceFinder) ?? throw new FileNotFoundException("The face model isn't downloaded yet."), options);
         if (plates)

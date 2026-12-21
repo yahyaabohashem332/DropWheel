@@ -8,8 +8,11 @@ namespace Petal.App.Screen.Studio;
 /// <summary>A pointer's picture, drawn large so it stays sharp when the video zooms in, and the point of it that clicks.</summary>
 internal sealed record PointerPicture(SKImage Image, double HotX, double HotY, double Nominal)
 {
-    /// <summary>How many of its pixels make one pixel of the pointer as Windows draws it at 100 %.</summary>
-    public double PixelsPerPoint => Image.Height / Nominal;
+    /// <summary>
+    /// How many of its pixels make one pixel of the pointer as Windows draws it at 100 %. Worked out once: the preview may
+    /// be drawn once more after its window let the picture go.
+    /// </summary>
+    public double PixelsPerPoint { get; } = Image.Height / Nominal;
 }
 
 /// <summary>

@@ -240,6 +240,7 @@
 
     <!-- On/off switch, Windows style. Use with CheckBox Style="{StaticResource Petal.Switch}". -->
     <Style x:Key="Petal.Switch" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource Petal.Text}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Petal.FocusVisual}" />
         <Setter Property="Template">

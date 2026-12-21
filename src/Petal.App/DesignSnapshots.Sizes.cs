@@ -103,6 +103,9 @@ internal static partial class DesignSnapshots
                 }
                 if (!own && window.Scroller.ExtentHeight > window.Scroller.ViewportHeight + 1 && window.Scroller.ComputedVerticalScrollBarVisibility != Visibility.Visible)
                     bad.Add($"{when}: no way to scroll");
+                // (At its least the body may be wider than the window; at its own width or more it never is.)
+                if (when != "least" && !own && window.Scroller.ComputedHorizontalScrollBarVisibility == Visibility.Visible)
+                    bad.Add($"{when}: scrolls sideways by {window.Scroller.ScrollableWidth:0.#} ({window.Scroller.ActualWidth:0.##} of the window's {window.ActualWidth:0.##})");
                 if (words)
                     bad.AddRange(CutNow().Except(cutBefore).Select(t => $"{when}: {t}"));
                 if (pictures is not null)

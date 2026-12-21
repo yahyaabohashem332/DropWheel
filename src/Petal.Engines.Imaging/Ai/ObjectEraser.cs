@@ -117,8 +117,10 @@ public static class ObjectEraser
                 input[c * Side * Side + i] = rgb[i * 3 + c] / 255f;
         InferenceSession session;
         lock (Gate)
-            session = _session ??= new InferenceSession(ModelStore.Find(ModelCatalog.Lama) ?? throw new FileNotFoundException("The eraser model isn't downloaded yet."),
-                new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Environment.ProcessorCount });
+        {
+            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Environment.ProcessorCount };
+            session = _session ??= new InferenceSession(ModelStore.Find(ModelCatalog.Lama) ?? throw new FileNotFoundException("The eraser model isn't downloaded yet."), options);
+        }
         using var imageTensor = OrtValue.CreateTensorValueFromMemory(input, [1, 3, Side, Side]);
         using var maskTensor = OrtValue.CreateTensorValueFromMemory(small, [1, 1, Side, Side]);
         using var run = new RunOptions();

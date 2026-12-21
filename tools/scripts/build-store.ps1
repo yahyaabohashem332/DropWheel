@@ -1,29 +1,29 @@
 <#
 .SYNOPSIS
-  Builds Petal's Microsoft Store package (.msix) from the release in dist\Petal.
+  Builds DropWheel's Microsoft Store package (.msix) from the release in dist\Petal.
 
 .DESCRIPTION
   Run tools\scripts\build.ps1 first: this packs what it published. The package gets the Store's tiles,
-  Petal's file types in File Explorer's menu, the "petal" command for terminals, a startup task, and
-  Piper, llama.cpp and DeepFilterNet (the programs behind natural voices, Ask Petal and Remove Noise),
+  DropWheel's file types in File Explorer's menu, the "petal" command for terminals, a startup task, and
+  Piper, both builds of llama.cpp and DeepFilterNet (the programs behind the natural voice, the AI tools and Remove Noise),
   so the Store's copy never downloads a program: only the models' data.
 
-  The identity values come from Partner Center (Apps and games > Petal > Product management > Product
+  The identity values come from Partner Center (Apps and games > DropWheel > Product management > Product
   identity). Until they are given, the package carries placeholders that Partner Center refuses.
 
   The Store signs what it publishes, so the upload needs no certificate. -CertificatePfx signs the
   package only to try it on a PC before submitting (that PC must trust the certificate).
 
 .EXAMPLE
-  pwsh tools\scripts\build-store.ps1 -Version 1.5.0 -IdentityName 12345PetalDev.Petal -Publisher "CN=ABCD1234-..." -PublisherDisplayName "Petal Dev"
+  pwsh tools\scripts\build-store.ps1 -Version 1.27.1 -IdentityName 12345Publisher.DropWheel -Publisher "CN=ABCD1234-..." -PublisherDisplayName "Publisher"
 #>
 param(
     [Parameter(Mandatory)][string]$Version,
-    [string]$IdentityName = 'PetalDev.Petal',
+    [string]$IdentityName = 'Placeholder.DropWheel',
     [string]$Publisher = 'CN=Petal Dev',
     [string]$PublisherDisplayName = 'Petal Dev',
     # The name reserved in Partner Center; the manifest's must match it exactly.
-    [string]$DisplayName = 'Petal',
+    [string]$DisplayName = 'DropWheel',
     [string]$CertificatePfx,
     [string]$CertificatePassword,
     # Keeps dist\store\layout, to register it on a PC in developer mode (Add-AppxPackage -Register).
@@ -46,7 +46,8 @@ if ($built -notlike "$Version*") { throw "dist\Petal holds Petal $built, not $Ve
 # ---------- the SDK's packaging tools ----------
 function Find-SdkTool([string]$name) {
     $kits = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\$name" -ErrorAction SilentlyContinue
-    $nuget = Get-ChildItem (Join-Path $env:USERPROFILE ".nuget\packages\microsoft.windows.sdk.buildtools\*\bin\10.*\x64\$name") -ErrorAction SilentlyContinue
+    $packages = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+    $nuget = Get-ChildItem (Join-Path $packages "microsoft.windows.sdk.buildtools\*\bin\10.*\x64\$name") -ErrorAction SilentlyContinue
     @($kits) + @($nuget) | Where-Object { $_ } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not (Find-SdkTool 'makeappx.exe')) {
@@ -66,19 +67,21 @@ if (-not $makeappx -or -not $makepri) { throw "makeappx.exe or makepri.exe wasn'
 # ---------- the layout: the release, as the package holds it ----------
 if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 New-Item -ItemType Directory -Force $layout | Out-Null
-robocopy $release $layout /E /NFL /NDL /NJH /NJS /NP /XF '*.pdb' '*.lib' | Out-Null
+# (Only the program's own .lib files stay behind: LGPL texts are named COPYING.LIB, and must ship.)
+$unused = @(Get-ChildItem $release -Filter '*.lib' | ForEach-Object FullName)
+robocopy $release $layout /E /NFL /NDL /NJH /NJS /NP /XF '*.pdb' @unused | Out-Null
 if ($LASTEXITCODE -ge 8) { throw 'Copying the release failed' }
 # The command line: Petal.com in the setup's folder, but an app execution alias must name an .exe.
 Move-Item (Join-Path $layout 'Petal.com') (Join-Path $layout 'petal-cli.exe') -Force
 Copy-Item (Join-Path $store 'Assets\*') (Join-Path $layout 'Assets') -Force
 
-# The programs among the downloads (Piper, llama.cpp, DeepFilterNet) ship inside the package, checked
+# The programs among the downloads (Piper, llama.cpp for the processor and for graphics cards, DeepFilterNet) ship inside the package, checked
 # against the same SHA-256 Petal checks: the Store's copy downloads only the models' data.
 $catalog = Get-Content (Join-Path $root 'src\Petal.Core\Models\ModelStore.cs') -Raw
 New-Item -ItemType Directory -Force $cache | Out-Null
 $models = Join-Path $layout 'tools\models'
 New-Item -ItemType Directory -Force $models | Out-Null
-foreach ($id in 'piper', 'llama-cpp', 'deepfilternet') {
+foreach ($id in 'piper', 'llama-cpp', 'llama-cpp-vulkan', 'deepfilternet') {
     # The package is x64 (it packs dist\Petal): an entry with an ARM64 build too gives its x64 one.
     $match = [regex]::Matches($catalog, "new\(\s*""$id"",\s*""[^""]+"",\s*""([^""]+)"",\s*""([^""]+)"",\s*""([0-9a-f]{64})"",\s*([0-9_]+)", 'Singleline') |
         Where-Object { $_.Groups[1].Value -notmatch 'arm64' } | Select-Object -First 1
@@ -110,7 +113,7 @@ $priRoot = Join-Path $out 'pri'
 if (Test-Path $priRoot) { Remove-Item $priRoot -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $priRoot 'Assets') | Out-Null
 Copy-Item (Join-Path $store 'Assets\*') (Join-Path $priRoot 'Assets')
-foreach ($language in 'en-us', 'ar-sa') {
+foreach ($language in 'en-us') {
     $folder = Join-Path $priRoot "Strings\$language"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $words = (Get-Content (Join-Path $store "Strings\$language\Resources.resw") -Raw).Replace('$DISPLAY_NAME$', (& $escape $DisplayName))
@@ -120,7 +123,7 @@ Copy-Item (Join-Path $layout 'AppxManifest.xml') $priRoot
 $config = Join-Path $out 'priconfig.xml'
 & $makepri createconfig /cf $config /dq en-US /pv 10.0.0 /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'makepri createconfig failed' }
-# One package, not a bundle: Arabic and every scale stay in resources.pri instead of resource packs.
+# One package, not a bundle: every scale stays in resources.pri instead of resource packs.
 $priXml = [xml](Get-Content $config -Raw)
 $priXml.SelectNodes('//packaging') | ForEach-Object { $_.ParentNode.RemoveChild($_) | Out-Null }
 $priXml.Save($config)
@@ -131,8 +134,8 @@ Remove-Item $priRoot -Recurse -Force
 Remove-Item $config
 
 # ---------- the package ----------
-$package = Join-Path $out "Petal-$Version.msix"
-Get-ChildItem $out -Filter 'Petal-*.msix' | Remove-Item
+$package = Join-Path $out "DropWheel-$Version.msix"
+Get-ChildItem $out -Filter '*.msix' | Remove-Item
 & $makeappx pack /d $layout /p $package /o
 if ($LASTEXITCODE -ne 0) { throw 'makeappx pack failed' }
 
@@ -146,6 +149,6 @@ if ($CertificatePfx) {
 if (-not $KeepLayout) { Remove-Item $layout -Recurse -Force }
 $megabytes = [math]::Round((Get-Item $package).Length / 1MB)
 Write-Host "Store package: $package ($megabytes MB), $IdentityName $packageVersion"
-if ($IdentityName -eq 'PetalDev.Petal') {
+if ($IdentityName -eq 'Placeholder.DropWheel') {
     Write-Host 'The identity is still the placeholder: build again with the values from Partner Center before uploading.'
 }

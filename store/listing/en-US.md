@@ -1,42 +1,44 @@
 # Store listing — English (United States)
 
-Copy each part into Partner Center › Petal › Store listings › English (United States).
+Copy each part into Partner Center › DropWheel › Store listings › English (United States).
 Limits are Partner Center's own; every part below fits them.
 
 ## Product name
 
-Petal
+DropWheel
 
-(The name reserved in Partner Center. If "Petal" is taken, reserve another, such as "Petal File Wheel",
+(The name reserved in Partner Center. If "DropWheel" is taken, reserve another, such as "DropWheel File Converter",
 and build the package with `-DisplayName` set to it.)
 
 ## Short description
 
-Drag a file, tap a key, drop it on a petal. Petal converts, compresses and fixes pictures, videos, music
+Drag a file, tap a key, drop it on a petal. DropWheel converts, compresses and fixes pictures, videos, music
 and documents right on your PC: no uploads, no account, no waiting.
 
 ## Description
 
-Petal puts a wheel under your cursor while you drag a file. Tap Shift, Ctrl or Alt on the way and drop the
+DropWheel puts a wheel under your cursor while you drag a file. Tap Shift, Ctrl or Alt on the way and drop the
 file on a petal: the result is saved next to the original. There is no window to open, nothing to upload
 and nothing to set up first.
 
+HEIC photos and HEVC videos use the HEIF and HEVC Video Extensions from the Microsoft Store. Word, Excel and PowerPoint files keep their exact layout when Microsoft Office or LibreOffice is installed.
+
 Convert (Shift)
-• Every format the file can become, with your starred favourites first: 342 conversion paths.
+• Every format the file can become, with your starred favourites first: 744 conversion paths.
 • Pictures: JPG, PNG, WEBP, HEIC, AVIF, TIFF, BMP, ICO, GIF, SVG, PSD and camera RAW.
 • Video and audio: MP4, MOV, MKV, WEBM, AVI, MP3, M4A, WAV, FLAC, OGG and more; video to GIF.
 • Documents: PDF, Word, Excel, PowerPoint, OpenDocument, Markdown, HTML, e-books and subtitles.
+• Also data files (JSON, YAML, TOML, XML, contacts), archives (ZIP, 7Z, TAR, ISO), 3D models (STL, OBJ, 3MF, GLB), CAD drawings (DXF, DWG) and fonts.
 
 Tools (Ctrl)
-• 59 tools: compress, resize and rotate, crop, watermark, redact, edit and annotate photos, collages,
+• 72 tools: compress, resize and rotate, crop, watermark, redact, edit and annotate photos, collages,
   remove or replace a background, erase objects, upscale, copy text from a picture, QR codes,
   searchable PDFs, PDF passwords, page numbers and signatures, trim and split audio and video, remove
   pauses, animated captions, vertical video for Reels and Shorts, tables from pictures to Excel, compare
   two versions of a document, describe a picture, and more.
 • Rest on a petal to see how big the result will be, or chain petals into one run with Space.
-• AI that stays on your PC: transcribe speech, read text aloud with natural voices, remove noise,
-  separate vocals from music, translate English to Arabic.
-• Ask Petal: say what you want, in English or Arabic ("make them 1080 px WEBP and zip them") and Petal
+• AI that runs on your PC: transcribe speech, read text aloud, remove noise, separate vocals from music, translate between eight languages.
+• Ask DropWheel: say what you want, in English or Arabic ("make them 1080 px WEBP and zip them") and DropWheel
   builds the steps.
 
 Actions (Alt)
@@ -55,7 +57,7 @@ Wheels without files (Ctrl + Win + Z with nothing selected)
 Work faster
 • A command palette (Ctrl+Win+K): type a few letters to run any action, open an app or a file, paste a
   clip or work out a sum.
-• Live captions of any video, call or lesson, translated into Arabic as they come.
+• Live captions of any video, call or lesson, translated as they come into any of eight languages.
 • Meeting notes: the transcript, a summary, the decisions and the action items, written on this PC.
 • Snippets: ";addr" becomes your address in any app, with today's date or the Hijri date filled in.
 • Workspaces that open your apps and put every window back, and focus sessions that keep distractions down.
@@ -67,6 +69,16 @@ Work faster
 • Quick Look: press Space on a file in File Explorer to see it at once.
 • Ask Your Files: questions answered from your own documents by AI on this PC, with the sources.
 • Voice commands, a Stream Deck plugin, and a health check that fixes what it finds.
+
+Bigger jobs, done on your PC too
+• Study File: Turns a book, course material, lecture notes or a recorded lecture into one interactive page to study from and send to students: explained part by part, with its terms, cards and questions.
+• Edit PDF: Fills in, writes on, marks up and truly redacts a PDF in one window, saved as a new file beside the original.
+• Translate Document: Translates a Word, PowerPoint, Excel or PDF file into another language, as a new file beside the original with its formatting kept.
+• Ask a File: Answers questions about a PDF, a document, a spreadsheet or a recording from its own words, with the page, slide or minute it comes from.
+• Dub: Says a video's speech again in another language, from and into any of DropWheel's eight, in each speaker's own voice; the music is taken out and every other sound is kept.
+• Make Shorts: Turns a long video (a talk, an interview, a podcast, a lesson) into short clips ready for Reels, Shorts and TikTok: its best moments, found, framed and captioned.
+• Edit by Text: Cuts a video or a recording by editing what was said: take words out of the text and they are cut out of the picture and the sound.
+• Recording Studio: Turns a screen recording into a polished video: the view zooms in where you click and type, the pointer glides, the video sits on a background, and you cut, speed up and trim on a timeline.
 
 Folders work too
 • Drop a folder to convert everything inside into a copy beside it, or organize it by kind or month,
@@ -84,55 +96,42 @@ Made for every day
 • In English, Arabic, Turkish, Persian, Urdu, Indonesian, French and Spanish, right to left included.
 
 Private by design
-Everything runs on your PC. Petal has no account, no ads and no tracking, and never uploads your files.
-AI models download once, the first time a tool needs them, from their authors' public pages.
+DropWheel works on your files on your PC. It has no account, no ads and no tracking. Your files leave the PC only when you send them yourself, or when you choose a cloud AI service with your own key. AI models download once, the first time a tool needs them, from their authors' public pages.
+
+Generative AI
+Some tools (Study File, Ask a File, Ask DropWheel, Dub, summaries, rewriting and translation) use generative AI models to make new text or speech from what you give them. Results can be wrong, so check them before you rely on them. To report anything offensive or harmful, open Settings › System › Help and Reports, or write to the support address on this page.
 
 ## What's new in this version
 
-Petal 1.8:
-• See what a petal makes before you drop, and chain petals into one run.
-• Quick Look with Space in File Explorer, and thumbnails for Photoshop, Illustrator and InDesign files.
-• Record Steps guides, a webcam bubble in recordings, live regions, voice commands.
-• Remove pauses, animated captions, vertical video, tables from pictures, compare files, describe pictures.
-• Ask your files questions, answered on this PC. Stream Deck plugin and Petal Health.
-• Now in Turkish, Persian, Urdu, Indonesian, French and Spanish too.
+(Leave the field blank on the first submission, as Partner Center asks. For the next update:)
 
-Petal 1.7:
-• A command palette (Ctrl+Win+K): any action, app, file or sum in a few letters.
-• Live captions of any sound, and meeting notes with a summary and action items.
-• Polished recordings: zoom on clicks, a smooth pointer, a background.
-• Snippets that type themselves in any app, window workspaces, and focus sessions.
-• Private screenshots, rename by what's inside, keep the sharpest of similar shots, send to another PC.
-• A gallery of ready-made wheels, and wheels shared as a line of text.
-
-Petal 1.6:
-• Draw on the screen, whiteboards, zoom, a magnifier, a spotlight and a timer.
-• Screen recording with sound, scrolling screenshots, text from the screen, a colour picker and a ruler.
-• Text in any app: fix the keyboard layout, translate, change case, summarize and rewrite on this PC.
-• Dictation in any app with Ctrl+Win+J, and Ask Petal out loud.
-• Clipboard history, window arranging, sticky notes and a calculator in the wheel.
+DropWheel 1.27:
+• Every tool window can be made larger or smaller, and scrolls when its content is taller than the screen.
+• Study File: say what the page is for (study, teaching, presenting and more), with things to try by hand.
+• Many more kinds of files: data, subtitles, e-books, archives, 3D models and CAD drawings.
+• Favourites as presets you can share, and a second ring when a wheel has more petals than one ring holds.
 
 ## Product features (one per line, up to 20)
 
 A wheel under your cursor while you drag: tap Shift, Ctrl or Alt, drop on a petal
-342 conversion paths across pictures, video, audio, PDFs, Office documents, e-books and subtitles
-59 tools: compress, resize, crop, remove backgrounds, captions, vertical video, compare files
-Runs on your PC: nothing is uploaded, no account, no subscription
-Local AI: transcribe speech, read aloud, remove noise, separate vocals, translate to Arabic
-Ask Petal: describe what you want in English or Arabic and Petal builds the steps
+744 conversion paths: pictures, video, audio, PDF, Office, e-books, subtitles, data, archives, 3D and CAD
+72 tools: compress, resize, crop, remove backgrounds, captions, vertical video, compare files
+Works on your PC: your files stay on it, no account, no ads, no tracking
+Local AI: transcribe speech, read aloud, remove noise, separate vocals, translate between eight languages
+Ask DropWheel: describe what you want in English or Arabic and DropWheel builds the steps
 Wheels without files: dark mode, mute, microphone, keep awake, screenshots and more
 A wheel for the app in front: shortcuts for browsers, Office, VS Code, Photoshop, Teams
-Media wheel: play, pause, skip and volume for whatever is playing
+Live captions of anything the PC plays, translated as they come
 Petals of your own: keys, programs, scripts, folders, links and groups
 Folders too: convert everything inside, organize, one PDF, contact sheet, Excel report
 Find files by the words inside them, and photos by what they show
 Send files to your phone and scan documents with it over Wi-Fi
 Recipes and watched folders that convert new files as they arrive
 History that can put files back
-Seven accents, glass, solid or monochrome wheels, animations and sounds
+Edit PDF: fill in forms, write, highlight, sign and truly redact
 Eight languages: English, Arabic, Turkish, Persian, Urdu, Indonesian, French, Spanish
-Statistics of files handled and space saved, kept on this PC only
-Back up everything to one file and carry it to another PC
+Study File: a book, slides or a recorded lecture as one interactive page with cards and questions
+Dub a video into another language, make shorts from it, or cut it by editing its words
 A command line for terminals and scripts
 
 ## Search terms (up to 7)
@@ -148,17 +147,21 @@ drag and drop
 ## Screenshot captions
 
 1. Drag a file, tap Shift, drop it on a format.
-2. 59 tools on the Ctrl wheel, from compress to remove background.
+2. 72 tools on the Ctrl wheel, from compress to remove background.
 3. Share, send to your phone, rename and more on the Alt wheel.
-4. Wheels without files: quick Windows switches, one shortcut away.
-5. A wheel for the app in front, with its own shortcuts.
-6. Everything stays on your PC.
+4. A book or a lecture becomes one interactive page to study from.
+5. The Recording Studio: zooms, a smooth pointer and a timeline.
+6. Live captions of anything the PC plays, translated as they come.
+7. The command palette: any action, app or file in a few letters.
+8. Wheels without files: quick Windows switches, one shortcut away.
+9. A wheel for the app in front, with its own shortcuts.
+10. Your statistics are counted on this PC only.
 
 The images are in store/screenshots/en-US, in the same order.
 
 ## Copyright and trademark info
 
-© 2026 Petal Dev
+© 2026 DropWheel
 
 ## Additional license terms
 
@@ -166,7 +169,7 @@ Paste the English part of store/license-terms.md.
 
 ## Developed by
 
-Petal Dev
+DropWheel
 
 ## Privacy policy URL
 
@@ -174,4 +177,4 @@ The address where store/privacy-policy.html is published (see SUBMISSION.md).
 
 ## Support contact info
 
-YOUR-SUPPORT-EMAIL
+supportdropwheel@gmail.com
