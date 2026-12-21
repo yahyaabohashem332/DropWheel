@@ -268,8 +268,9 @@ public static class MediaPreview
         if (length is { } len)
             args.AddRange(["-t", Inv.N(Math.Max(0.001, len.TotalSeconds))]);
         args.AddRange(["-map", "0:a:0", "-vn", "-sn", "-dn"]);
-        if (filters.Count > 0)
-            args.AddRange(["-af", string.Join(',', filters)]);
+        // Raw samples have no times: sound that starts after the picture gets silence there first, so that what is found
+        // in it falls where it is in the file.
+        args.AddRange(["-af", string.Join(',', [PauseRemover.WholeTimeline, .. filters])]);
         args.AddRange(["-ac", Inv.I(channels), "-ar", Inv.I(rate), "-c:a", "pcm_f32le", "-f", "f32le", "-"]);
         return args;
     }

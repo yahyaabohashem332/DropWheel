@@ -2,6 +2,9 @@ using Petal.Core.Jobs;
 
 namespace Petal.Engines.Media.Internal;
 
+/// <summary>Pictures a second, and as FFmpeg is told it ("30000/1001").</summary>
+internal readonly record struct SteadyRate(double Value, string Text);
+
 /// <summary>Shared plumbing for the tool backends.</summary>
 internal static class ToolSupport
 {
@@ -59,6 +62,30 @@ internal static class ToolSupport
     /// <summary>Video is copied when the target container accepts the codec (audio-only edits on a video file).</summary>
     public static StreamMode CopyVideoIfPossible(MediaInfo info, ContainerSpec target) =>
         info.Video is { } v && !target.IsAudioOnly && target.CopyVideo.Contains(v.Codec) ? StreamMode.Copy : StreamMode.Encode;
+
+    /// <summary>
+    /// The steady rate to put a video's pictures on before some are cut out: its own where that is steady; for a video
+    /// of variable rate (a phone's, a call's, a browser's recording) that of its busiest parts, so none is lost, and
+    /// 30 or 60 a second where the file gives no believable one.
+    /// </summary>
+    public static SteadyRate SteadyRateOf(MediaStreamInfo video)
+    {
+        double average = video.FrameRate is > 1 and <= 240 ? video.FrameRate : 0, full = video.FullFrameRate;
+        double rate;
+        if (average > 0 && (Math.Abs(full - average) < average * 0.005 || Math.Abs(full - 2 * average) < average * 0.01))
+            rate = average; // Steady, or interlaced: its fields are counted.
+        else if (full >= average && full is > 1 and <= 60.5)
+            rate = full;
+        else
+            rate = average <= 30.5 ? 30 : average <= 60.5 ? 60 : average;
+        foreach (var whole in new[] { 24, 30, 60, 120 })
+        {
+            if (Math.Abs(rate - whole * 1000 / 1001.0) < whole * 0.0002)
+                return new SteadyRate(whole * 1000 / 1001.0, $"{whole * 1000}/1001");
+        }
+        rate = Math.Round(rate, 6);
+        return new SteadyRate(rate, Inv.N(rate));
+    }
 
     public static (double Start, double End) ClampRange(MediaInfo info, double start, double end)
     {

@@ -133,7 +133,21 @@ public static partial class PauseRemover
     /// The sound filter that keeps what <paramref name="expression"/> keeps: the sound in blocks of 32 samples (under a
     /// millisecond, so the cuts fall within one of the picture's), each kept or not, laid end to end.
     /// </summary>
-    internal static string AudioSelect(string expression) => $"asetnsamples=n=32:p=0,aselect='{expression}',asetpts=N/SR/TB";
+    /// <remarks>Sound that starts after the picture, or has gaps, gets silence there first, so that it stays with it.</remarks>
+    internal static string AudioSelect(string expression) => $"{WholeTimeline},asetnsamples=n=32:p=0,aselect='{expression}',asetpts=N/SR/TB";
+
+    /// <summary>
+    /// A sound filter that fills with silence what a track leaves out of the file's time: before its first sound, and in
+    /// its gaps. For sound whose place is then counted in samples.
+    /// </summary>
+    internal const string WholeTimeline = "aresample=async=1:first_pts=0";
+
+    /// <summary>
+    /// The picture filter that keeps what <paramref name="expression"/> keeps, laid end to end. The pictures are first put
+    /// on a steady clock that starts with the file: counted off as they are, those of a variable rate would run ahead of
+    /// the sound wherever some are missing.
+    /// </summary>
+    internal static string PictureSelect(string expression, SteadyRate rate) => $"fps=fps={rate.Text}:start_time=0,select='{expression}',setpts=N/FRAME_RATE/TB";
 
     private static string Short(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -176,7 +190,8 @@ public static partial class PauseRemover
             throw new MediaException("This file has no sound, so it has no pauses to find.");
         var length = info.Duration;
         var pauses = await DetectAsync(input, info, options, cancellationToken).ConfigureAwait(false);
-        var ranges = Fit(OnFrames(KeepRanges(pauses, length.TotalSeconds, Math.Max(0, options.Keep)), info.FrameRate));
+        SteadyRate? steady = info.Video is { } video ? ToolSupport.SteadyRateOf(video) : null;
+        var ranges = Fit(OnFrames(KeepRanges(pauses, length.TotalSeconds, Math.Max(0, options.Keep)), steady?.Value ?? 0));
         double kept = ranges.Sum(r => r.End - r.Start);
         int cut = Cuts(ranges, length.TotalSeconds);
         if (ranges.Count == 0 || length.TotalSeconds - kept < 0.2)
@@ -184,12 +199,11 @@ public static partial class PauseRemover
 
         // Each part from half a frame before its first frame to half a frame before the next part's, so the frames' times sit
         // well inside it whatever the rounding: a whole number of frames, and the picture doesn't gain one at every cut.
-        double rate = info.Video is not null && info.FrameRate is > 1 and < 1000 ? info.FrameRate : 0;
-        var expression = Expression(rate > 0 ? ranges.Select(r => (r.Start - 0.5 / rate, r.End - 0.5 / rate)).ToList() : ranges);
+        var expression = Expression(steady is { Value: var rate } ? ranges.Select(r => (r.Start - 0.5 / rate, r.End - 0.5 / rate)).ToList() : ranges);
         var target = Containers.ForOutput(output, input);
         var plan = ToolSupport.Plan(input, info, target, options.EffectiveSettings) with
         {
-            VideoFilter = info.Video is null ? null : $"select='{expression}',setpts=N/FRAME_RATE/TB",
+            VideoFilter = steady is { } clock ? PictureSelect(expression, clock) : null,
             // Sound cut in small steps, not whole encoded frames, so it ends where the picture does.
             AudioFilter = AudioSelect(expression),
             AllAudioTracks = false,
