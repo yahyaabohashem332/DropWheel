@@ -15,7 +15,9 @@ internal readonly record struct SheetCell(object? Value, string? Display = null)
         double d => d.ToString("R", CultureInfo.InvariantCulture),
         bool b => b ? "TRUE" : "FALSE",
         DateTime dt => dt.TimeOfDay == TimeSpan.Zero ? dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-        TimeSpan ts => ts.ToString(ts.TotalDays >= 1 ? @"d\.hh\:mm\:ss" : @"hh\:mm\:ss", CultureInfo.InvariantCulture),
+        // Hours past a day as hours (40:00:00), as Excel writes and reads durations; custom TimeSpan formats drop the minus.
+        TimeSpan ts => (ts < TimeSpan.Zero ? "-" : "") + ((long)ts.Duration().TotalHours).ToString("00", CultureInfo.InvariantCulture)
+                       + ts.Duration().ToString(@"\:mm\:ss", CultureInfo.InvariantCulture),
         _ => Convert.ToString(Value, CultureInfo.InvariantCulture) ?? "",
     };
 
@@ -50,6 +52,9 @@ internal sealed class SheetModel(string name)
 
     /// <summary>Column widths in Excel character units, when the source had them.</summary>
     public Dictionary<int, double> ColumnWidths { get; } = [];
+
+    /// <summary>Column A on the right, as Arabic sheets are set.</summary>
+    public bool RightToLeft { get; set; }
 
     public int ColumnCount => Rows.Count == 0 ? 0 : Rows.Max(r => r.Count);
 

@@ -82,7 +82,7 @@ public class FavouriteTests
 
         var hd = new Favourite { Format = "mp4", LongestSide = 1280, Quality = 28 };
         Assert.Equal("MP4 720p", FavouriteText.Label(hd));
-        Assert.Equal("MP4 · 720p · Small quality", FavouriteText.Describe(hd));
+        Assert.Equal("MP4 · 720p · Small file", FavouriteText.Describe(hd));
 
         Assert.Equal("MP3 128k", FavouriteText.Label(new Favourite { Format = "mp3", Quality = 128 }));
         Assert.Equal("JPG 70%", FavouriteText.Label(new Favourite { Format = "jpg", Quality = 70 }));

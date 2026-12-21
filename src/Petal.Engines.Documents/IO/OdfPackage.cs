@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Petal.Engines.Documents.Util;
 
 namespace Petal.Engines.Documents.IO;
 
@@ -89,6 +90,7 @@ internal static class Odf
         var entry = zip.GetEntry(name);
         if (entry is null)
             return null;
+        ZipParts.Check(entry.Length);
         using var s = entry.Open();
         return XDocument.Load(s, LoadOptions.PreserveWhitespace);
     }
@@ -96,12 +98,7 @@ internal static class Odf
     public static byte[]? ReadEntry(ZipArchive zip, string name)
     {
         var entry = zip.GetEntry(name.TrimStart('/'));
-        if (entry is null)
-            return null;
-        using var s = entry.Open();
-        using var ms = new MemoryStream();
-        s.CopyTo(ms);
-        return ms.ToArray();
+        return entry is null ? null : ZipParts.Read(entry);
     }
 
     /// <summary>Converts an ODF length ("2.5cm", "10mm", "1in", "12pt", "96px") to points.</summary>
@@ -139,6 +136,7 @@ internal static class Odf
 
     private static void AppendText(StringBuilder sb, XElement element)
     {
+        Nesting.Check();
         foreach (var node in element.Nodes())
         {
             if (node is XText t)
@@ -146,7 +144,7 @@ internal static class Odf
             else if (node is XElement e)
             {
                 if (e.Name == TextNs + "s")
-                    sb.Append(' ', int.TryParse((string?)e.Attribute(TextNs + "c"), out var c) ? c : 1);
+                    sb.Append(' ', int.TryParse((string?)e.Attribute(TextNs + "c"), out var c) ? Math.Clamp(c, 1, 1000) : 1);
                 else if (e.Name == TextNs + "tab")
                     sb.Append('\t');
                 else if (e.Name == TextNs + "line-break")

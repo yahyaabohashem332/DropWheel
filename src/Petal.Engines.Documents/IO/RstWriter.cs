@@ -24,7 +24,9 @@ internal sealed class RstWriter
     {
         string? folder = null;
         var saved = new Dictionary<ImageData, string>(ReferenceEqualityComparer.Instance);
-        var writer = new RstWriter(image =>
+        try
+        {
+            var writer = new RstWriter(image =>
         {
             if (saved.TryGetValue(image, out var rel))
                 return rel;
@@ -39,9 +41,17 @@ internal sealed class RstWriter
             rel = Path.GetFileName(folder) + "/" + name;
             saved[image] = rel;
             return rel;
-        });
-        File.WriteAllText(tempPath, writer.Render(doc), Text.TextFile.Utf8NoBom);
-        return folder;
+            });
+            File.WriteAllText(tempPath, writer.Render(doc), Text.TextFile.Utf8NoBom);
+            return folder;
+        }
+        catch
+        {
+            // A failed job leaves no pictures behind.
+            if (folder is not null)
+                Util.SafeOutput.TryDeleteDirectory(folder);
+            throw;
+        }
     }
 
     public static string ToRst(DocModel doc, Func<ImageData, string>? imagePath = null) =>
@@ -74,6 +84,7 @@ internal sealed class RstWriter
 
     private void WriteBlock(Block block, string indent)
     {
+        Util.Nesting.Check();
         switch (block)
         {
             case Heading h:
@@ -101,12 +112,12 @@ internal sealed class RstWriter
                     foreach (var line in Inlines(p.Inlines, oneLine: false).Split('\n'))
                         _sb.Append(indent).Append(line.Trim().Length == 0 ? "|" : "| " + line.Trim()).Append('\n');
                     _sb.Append('\n');
-                    break;
                 }
-                var text = Inlines(p.Inlines, oneLine: true).Trim();
-                if (text.Length == 0)
-                    break;
-                _sb.Append(indent).Append(EscapeLineStart(text)).Append("\n\n");
+                else if (Inlines(p.Inlines, oneLine: true).Trim() is { Length: > 0 } text)
+                    _sb.Append(indent).Append(EscapeLineStart(text)).Append("\n\n");
+                // A picture can't stand inside a line without a substitution: it follows its paragraph.
+                foreach (var picture in p.Inlines.OfType<InlineImage>())
+                    WriteImage(picture.Image, indent);
                 break;
             }
             case ListBlock l:
@@ -176,21 +187,12 @@ internal sealed class RstWriter
     /// <summary>A grid table: every cell on one line, the first row a header when the table marks it so.</summary>
     private void WriteTable(Table table, string indent)
     {
-        var columns = Math.Max(1, table.ColumnCount);
-        var rows = table.Rows.Select(r =>
-        {
-            var cells = new List<string>();
-            foreach (var c in r.Cells)
-            {
-                cells.Add(CellText(c));
-                for (var k = 1; k < c.ColSpan; k++)
-                    cells.Add("");
-            }
-            while (cells.Count < columns) cells.Add("");
-            return (Cells: cells.Take(columns).ToList(), r.IsHeader);
-        }).ToList();
-        if (rows.Count == 0)
+        // Each cell under its own column: a merged one in its first, the columns and rows it covers empty.
+        var filled = TableLayout.Filled(table);
+        var rows = filled.Select((r, i) => (Cells: r.Select(c => c is null ? "" : CellText(c)).ToList(), table.Rows[i].IsHeader)).ToList();
+        if (rows.Count == 0 || rows[0].Cells.Count == 0)
             return;
+        var columns = rows[0].Cells.Count;
         var widths = Enumerable.Range(0, columns).Select(i => Math.Max(1, rows.Max(r => Width(r.Cells[i])))).ToArray();
         string Border(char c) => indent + "+" + string.Join("+", widths.Select(w => new string(c, w + 2))) + "+\n";
         _sb.Append(Border('-'));
@@ -206,6 +208,15 @@ internal sealed class RstWriter
             _sb.Append(Border(header ? '=' : '-'));
         }
         _sb.Append('\n');
+        // Nor can a picture stand in a cell: those follow the table.
+        foreach (var cell in filled.SelectMany(r => r).OfType<TableCell>())
+            foreach (var picture in cell.Blocks.Descendants().SelectMany(b => b switch
+                     {
+                         ImageBlock i => [i.Image],
+                         Paragraph p => p.Inlines.OfType<InlineImage>().Select(i => i.Image),
+                         _ => [],
+                     }))
+                WriteImage(picture, indent);
     }
 
     private string CellText(TableCell cell) =>
@@ -215,6 +226,7 @@ internal sealed class RstWriter
             Heading h => Strong(Inlines(h.Inlines, oneLine: true)),
             ListBlock l => string.Join(" ", l.Items.Select(i => "• " + i.Blocks.PlainText())),
             CodeBlock c => c.Text.ReplaceLineEndings(" "),
+            Table or Quote => Escape(new[] { block }.PlainText().ReplaceLineEndings(" ")),
             _ => "",
         }).Where(t => t.Trim().Length > 0).Select(t => t.Trim()));
 

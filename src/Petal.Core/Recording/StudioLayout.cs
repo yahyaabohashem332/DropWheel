@@ -43,6 +43,10 @@ public static class StudioLayout
         };
         double w = aspect >= 1 ? shorter * aspect : shorter;
         double h = aspect >= 1 ? shorter : shorter / aspect;
+        // Windows' H.264 encoder takes up to 4096 pixels across and a 4096 × 2304 picture's area; a wider screen is made smaller.
+        double fit = Math.Min(1, Math.Min(4096 / Math.Max(w, h), Math.Sqrt(4096.0 * 2304 / (w * h))));
+        if (fit < 1)
+            return (Even(Math.Floor(w * fit / 2) * 2), Even(Math.Floor(h * fit / 2) * 2));
         return (Even(w), Even(h));
     }
 

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Petal.Core.Formats;
 using Petal.Core.Jobs;
 using Petal.Engines.Documents.Sheets;
+using Petal.Engines.Documents.Text;
 using Petal.Engines.Documents.Util;
 using F = Petal.Core.Formats.Formats;
 
@@ -65,14 +66,15 @@ public sealed class DataConverter : IConverter
 
     internal static JsonNode? ReadTree(string path, FileFormat format)
     {
-        var text = File.ReadAllText(path, Encoding.UTF8);
+        if (format == F.Xml)
+            return DataTree.ReadXml(File.ReadAllBytes(path));
+        var text = TextFile.ReadAllText(path);
         return format.Id switch
         {
             "json" => DataTree.ReadJson(text),
             "jsonl" => DataTree.ReadJsonLines(text),
             "yaml" => DataTree.ReadYaml(text),
             "toml" => DataTree.ReadToml(text),
-            "xml" => DataTree.ReadXml(text),
             _ => throw new NotSupportedException($"Cannot read {format.Label} as data."),
         };
     }

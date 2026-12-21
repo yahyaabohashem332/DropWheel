@@ -143,6 +143,8 @@ public sealed class SearchWindow : ToolWindow
         {
             _query.TextChanged += (_, _) =>
             {
+                // The first result of what was typed before isn't this search's.
+                _first = null;
                 _typing.Stop();
                 _typing.Start();
                 _ask.Visibility = SettingsStore.Current.SearchEnabled && Petal.Recipes.Search.FileQuestions.LooksLikeQuestion(_query.Text) ? Visibility.Visible : Visibility.Collapsed;
@@ -153,6 +155,14 @@ public sealed class SearchWindow : ToolWindow
                     await AskAsync();
                 else if (e.Key == Key.Enter && _first is not null)
                     Open(_first);
+                else if (e.Key == Key.Enter && _query.Text.Trim().Length > 0)
+                {
+                    // Pressed before this search came back: it is run now, and its first result opens.
+                    _typing.Stop();
+                    await SearchAsync();
+                    if (_first is { } first)
+                        Open(first);
+                }
                 else if (e.Key == Key.Escape)
                     Close();
             };

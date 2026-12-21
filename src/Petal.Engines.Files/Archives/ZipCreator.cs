@@ -99,7 +99,9 @@ public static class ZipCreator
                         try { zip.Dispose(); } catch when (!finished) { }
                     }
                 }
-                File.Move(temp, output, overwrite: true);
+                // A file of that name that appeared while the archive was written is never written over: the
+                // archive takes the next free name ("Photos 2.zip").
+                output = MoveToFree(temp, output);
                 progress?.Report(1);
                 return output;
             }
@@ -155,6 +157,29 @@ public static class ZipCreator
                     yield return new Item(top + Relative(root.FullName, f.FullName), f.FullName, f.Length, f.LastWriteTime);
                 else if (entry is DirectoryInfo d && !d.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).Any())
                     yield return new Item(top + Relative(root.FullName, d.FullName) + "/", null, 0, d.LastWriteTime);
+            }
+        }
+    }
+
+    /// <summary>Moves a finished file to <paramref name="output"/>, or to the first numbered name beside it that is free.</summary>
+    internal static string MoveToFree(string temp, string output)
+    {
+        var folder = Path.GetDirectoryName(output) ?? "";
+        var stem = Path.GetFileNameWithoutExtension(output);
+        var extension = Path.GetExtension(output);
+        for (int n = 1; ; n++)
+        {
+            var name = n == 1 ? output : Path.Combine(folder, $"{stem} {n}{extension}");
+            if (File.Exists(name) || Directory.Exists(name))
+                continue;
+            try
+            {
+                File.Move(temp, name);
+                return name;
+            }
+            catch (IOException) when (File.Exists(name) && n < 1000)
+            {
+                // Taken between the look and the move: the next number.
             }
         }
     }

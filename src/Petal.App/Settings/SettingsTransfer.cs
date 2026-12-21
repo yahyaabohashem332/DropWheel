@@ -76,6 +76,13 @@ public static class SettingsTransfer
         {
             throw new InvalidDataException("This settings file is damaged.", ex);
         }
+        // A favourite's folder on another PC is never looked at (Windows would sign in to it, and a host that
+        // doesn't answer freezes DropWheel): it is taken as missing, so results go where they usually do until
+        // the user chooses a folder, as with a favourite shared on its own.
+        foreach (var favourite in settings.Favourites)
+            if (!string.IsNullOrWhiteSpace(favourite.Folder)
+                && (!Path.IsPathFullyQualified(favourite.Folder) || Wheels.EntryTrust.IsRemote(favourite.Folder)))
+                favourite.Folder = null;
         var petals = new List<(string, string)>();
         if (root["petals"] is JsonArray list)
         {
@@ -116,6 +123,9 @@ public static class SettingsTransfer
             throw new IOException(ex.Message, ex);
         }
         imported.ApprovedPetals = [.. SettingsStore.Current.ApprovedPetals];
+        // Whatever the file says, its wheels weren't made on this PC: their programs, keys and addresses ask first.
+        foreach (var wheel in imported.Wheels)
+            Wheels.EntryTrust.MarkFromElsewhere(wheel.Items ?? []);
         imported.LastUpdateCheck = SettingsStore.Current.LastUpdateCheck;
         if (petals.Count > 0)
         {

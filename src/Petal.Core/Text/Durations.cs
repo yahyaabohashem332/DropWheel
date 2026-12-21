@@ -20,12 +20,14 @@ public static partial class Durations
         }
         // A plain number is minutes.
         if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var minutes))
-            return Valid(TimeSpan.FromMinutes(minutes));
+            return minutes is > 0 and < Longest ? Valid(TimeSpan.FromMinutes(minutes)) : null;
         var total = TimeSpan.Zero;
         bool any = false;
         foreach (Match m in Pieces().Matches(t))
         {
             double n = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (n >= Longest)
+                return null;
             var unit = m.Groups[2].Value;
             total += unit switch
             {
@@ -38,14 +40,16 @@ public static partial class Durations
         return any ? Valid(total) : null;
     }
 
+    /// <summary>More of any unit than a day holds, and little enough for a TimeSpan.</summary>
+    private const double Longest = 1e6;
+
     private static TimeSpan? Valid(TimeSpan span) => span > TimeSpan.Zero && span < TimeSpan.FromDays(1) ? span : null;
 
     private static string Normalise(string text)
     {
         var chars = text.Trim().ToLowerInvariant().Select(c => c switch
         {
-            >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
-            >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
+            _ when char.IsDigit(c) => (char)('0' + (int)char.GetNumericValue(c)),
             '٫' or ',' => '.',
             _ => c,
         });

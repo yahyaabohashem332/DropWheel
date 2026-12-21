@@ -37,14 +37,122 @@ internal static class WordBinaryReader
         if (lcbClx == 0 || fcClx + lcbClx > table.Length)
             throw new InvalidDataException("The document's text can't be found.");
 
-        var text = MainText(word, table.AsSpan((int)fcClx, (int)lcbClx), ccpText);
+        var pieces = new List<(int Start, int End, long Fc, bool Ansi)>();
+        var text = MainText(word, table.AsSpan((int)fcClx, (int)lcbClx), ccpText, pieces);
         var doc = new DocModel();
-        Build(text, doc);
+        Build(text, doc, RowEnds(word, table, pairs, text, pieces));
         return doc;
     }
 
+    /// <summary>
+    /// Where each table row ends, from the paragraph properties of the cell marks (sprmPFTtp): a row's own mark and
+    /// an empty cell's are the same character. Null when the properties can't be read; the reader then guesses.
+    /// </summary>
+    private static HashSet<int>? RowEnds(byte[] word, byte[] table, int pairs, string text, List<(int Start, int End, long Fc, bool Ansi)> pieces)
+    {
+        try
+        {
+            var fcBte = BinaryPrimitives.ReadUInt32LittleEndian(word.AsSpan(pairs + 13 * 8));
+            var lcbBte = BinaryPrimitives.ReadUInt32LittleEndian(word.AsSpan(pairs + 13 * 8 + 4));
+            if (lcbBte < 12 || fcBte + lcbBte > table.Length)
+                return null;
+            var bte = table.AsSpan((int)fcBte, (int)lcbBte);
+            var pages = (bte.Length - 4) / 8;
+            var runs = new List<(long From, long To, int Page, int Index)>();
+            for (var i = 0; i < pages; i++)
+            {
+                var pn = (int)(BinaryPrimitives.ReadUInt32LittleEndian(bte[((pages + 1) * 4 + i * 4)..]) & 0x3FFFFF);
+                if ((long)pn * 512 + 512 > word.Length)
+                    return null;
+                var fkp = word.AsSpan(pn * 512, 512);
+                int crun = fkp[511];
+                if (crun * 17 + 4 > 511)
+                    return null;
+                for (var r = 0; r < crun; r++)
+                    runs.Add((BinaryPrimitives.ReadUInt32LittleEndian(fkp[(r * 4)..]), BinaryPrimitives.ReadUInt32LittleEndian(fkp[((r + 1) * 4)..]), pn, r));
+            }
+            if (runs.Count == 0)
+                return null;
+            var ends = new HashSet<int>();
+            for (var cp = text.IndexOf('\u0007'); cp >= 0; cp = text.IndexOf('\u0007', cp + 1))
+            {
+                var piece = pieces.FindLast(p => p.Start <= cp && cp < p.End);
+                if (piece.End == 0)
+                    return null;
+                var fc = piece.Fc + (cp - piece.Start) * (piece.Ansi ? 1 : 2);
+                var run = runs.FindIndex(r => r.From <= fc && fc < r.To);
+                if (run < 0)
+                    return null;
+                if (IsRowEnd(word.AsSpan(runs[run].Page * 512, 512), runs[run].Index, out var known) && known)
+                    ends.Add(cp);
+                else if (!known)
+                    return null;
+            }
+            return ends;
+        }
+        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether the paragraph of a run in a PAPX page says it ends a table row; known is false when its properties don't parse.</summary>
+    private static bool IsRowEnd(ReadOnlySpan<byte> fkp, int index, out bool known)
+    {
+        known = true;
+        int crun = fkp[511];
+        var offset = fkp[(crun + 1) * 4 + index * 13] * 2;
+        if (offset == 0)
+            return false;
+        int cb = fkp[offset];
+        var size = cb != 0 ? cb * 2 - 1 : fkp[offset + 1] * 2;
+        var start = offset + (cb != 0 ? 1 : 2);
+        if (start + size > 511 || size < 2)
+        {
+            known = size >= 0 && start + size <= 511;
+            return false;
+        }
+        var grpprl = fkp.Slice(start + 2, size - 2); // after the style's number
+        for (var at = 0; at + 2 <= grpprl.Length;)
+        {
+            var sprm = BinaryPrimitives.ReadUInt16LittleEndian(grpprl[at..]);
+            at += 2;
+            int operand;
+            switch (sprm >> 13)
+            {
+                case 0 or 1: operand = 1; break;
+                case 2 or 4 or 5: operand = 2; break;
+                case 3: operand = 4; break;
+                case 7: operand = 3; break;
+                case 6 when sprm == 0xD608:
+                    // sprmTDefTable, which a row's mark carries: two bytes of length, one more than follow them.
+                    if (at + 2 > grpprl.Length)
+                    {
+                        known = false;
+                        return false;
+                    }
+                    operand = 1 + BinaryPrimitives.ReadUInt16LittleEndian(grpprl[at..]);
+                    break;
+                default:
+                    // Variable: a byte of length first; sprmPChgTabs's may say 255 and hold its own counts.
+                    if (at >= grpprl.Length || sprm == 0xC615 && grpprl[at] == 255)
+                    {
+                        known = false;
+                        return false;
+                    }
+                    operand = 1 + grpprl[at];
+                    break;
+            }
+            // sprmPFTtp, and sprmPFInnerTtp for a table within a table.
+            if (sprm is 0x2417 or 0x244C && at < grpprl.Length)
+                return grpprl[at] != 0;
+            at += operand;
+        }
+        return false;
+    }
+
     /// <summary>The main text, its pieces put together in order: 8-bit (Windows-1252) or UTF-16 each.</summary>
-    private static string MainText(byte[] word, ReadOnlySpan<byte> clx, int ccpText)
+    private static string MainText(byte[] word, ReadOnlySpan<byte> clx, int ccpText, List<(int Start, int End, long Fc, bool Ansi)> placed)
     {
         // Formatting entries (0x01) come first; the piece table (0x02) after them.
         var at = 0;
@@ -72,6 +180,7 @@ internal static class WordBinaryReader
                 var offset = (int)((fc & 0x3FFFFFFF) / 2);
                 if (offset + count > word.Length)
                     throw new InvalidDataException("The document is cut short.");
+                placed.Add((sb.Length, sb.Length + count, offset, true));
                 sb.Append(ansi.GetString(word, offset, count));
             }
             else
@@ -79,6 +188,7 @@ internal static class WordBinaryReader
                 var offset = (int)fc;
                 if (offset + count * 2 > word.Length)
                     throw new InvalidDataException("The document is cut short.");
+                placed.Add((sb.Length, sb.Length + count, offset, false));
                 sb.Append(Encoding.Unicode.GetString(word, offset, count * 2));
             }
         }
@@ -86,7 +196,7 @@ internal static class WordBinaryReader
     }
 
     /// <summary>Paragraphs, breaks and tables from the text's marks; a field shows its result, not its code.</summary>
-    private static void Build(string text, DocModel doc)
+    private static void Build(string text, DocModel doc, HashSet<int>? rowEnds)
     {
         var fields = new Stack<bool>(); // true once the field's result has begun
         var line = new StringBuilder();
@@ -121,8 +231,9 @@ internal static class WordBinaryReader
             cell = null;
         }
 
-        foreach (var c in text)
+        for (var index = 0; index < text.Length; index++)
         {
+            var c = text[index];
             if (c == '\u0013')
             {
                 fields.Push(false);
@@ -165,7 +276,7 @@ internal static class WordBinaryReader
                 case '\u0007':
                 {
                     var empty = line.Length == 0 && inlines.Count == 0 && cell is null;
-                    if (lastWasCellEnd && empty)
+                    if (rowEnds?.Contains(index) ?? lastWasCellEnd && empty)
                     {
                         // The row's own mark, after its last cell.
                         if (row is { Cells.Count: > 0 })

@@ -50,12 +50,14 @@ public sealed class ScanWindow : ToolWindow
     private ScanWindow(System.Net.IPAddress? address = null) : base("Scan with Phone", 380)
     {
         PrimaryButton.Content = L.T("Done");
-        PrimaryButton.Click += (_, _) => Close();
+        PrimaryButton.Click += async (_, _) => await SaveAndCloseAsync();
         _status = Text("", "Petal.Caption");
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.TextAlignment = TextAlignment.Center;
         _status.TextWrapping = TextWrapping.Wrap;
-        _idle = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => CheckIdle(), Dispatcher);
+        _idle = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, async (_, _) => await CheckIdleAsync(), Dispatcher);
+        // The timer starts by itself: it must stop however the window ends, or the window is never let go.
+        Closed += (_, _) => _idle.Stop();
 
         address ??= LanShare.LocalAddress();
         if (address is null)
@@ -140,10 +142,50 @@ public sealed class ScanWindow : ToolWindow
 
         Closed += async (_, _) =>
         {
-            _idle.Stop();
             await _share.DisposeAsync();
-            _session.Dispose();
+            await _session.CloseAsync();
         };
+    }
+
+    /// <summary>Pages photographed and not yet saved as a PDF.</summary>
+    internal override bool HasUnsavedWork => !_saving && _session is { PageCount: > 0 };
+
+    protected override string UnsavedQuestion =>
+        L.P(_session?.PageCount ?? 0, "Close without saving the page? It will be lost.", "Close without saving the {0} pages? They will be lost.");
+
+    private bool _saving;
+
+    /// <summary>Done: the pages not yet saved become a PDF first, then the window closes.</summary>
+    private async Task SaveAndCloseAsync()
+    {
+        if (await SaveLeftAsync())
+            Close();
+    }
+
+    /// <summary>Saves what the phone sent and wasn't saved; false when that failed and the pages are still here.</summary>
+    private async Task<bool> SaveLeftAsync()
+    {
+        if (_session is not { PageCount: > 0 } session || _saving)
+            return !_saving;
+        _saving = true;
+        PrimaryButton.IsEnabled = false;
+        SetStatus(L.T("Saving the PDF…"));
+        try
+        {
+            await session.SaveAsync();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error(ex, "Saving a phone scan");
+            SetStatus(L.T("That didn't work. Try again."));
+            return false;
+        }
+        finally
+        {
+            _saving = false;
+            PrimaryButton.IsEnabled = true;
+        }
     }
 
     private void SetStatus(string text) => _status.Text = text;
@@ -164,9 +206,10 @@ public sealed class ScanWindow : ToolWindow
         ExplorerSelection.SelectIfVisible([path]);
     }
 
-    private void CheckIdle()
+    private async Task CheckIdleAsync()
     {
-        if (_share is not null && DateTime.UtcNow - _share.LastActivity > Idle)
+        // The phone has been put down: what it sent is saved before the sharing stops.
+        if (_share is not null && !_saving && DateTime.UtcNow - _share.LastActivity > Idle && await SaveLeftAsync())
             Close();
     }
 

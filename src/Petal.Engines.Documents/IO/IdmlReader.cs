@@ -35,7 +35,8 @@ internal static partial class IdmlReader
         {
             if (!stories.TryGetValue(id, out var entry))
                 continue;
-            var story = XDocument.Parse(Read(entry)).Descendants().FirstOrDefault(e => e.Name.LocalName == "Story");
+            // Spaces InDesign keeps in a run of their own ("Hello", " ", "big") are words' spaces.
+            var story = XDocument.Parse(Read(entry), LoadOptions.PreserveWhitespace).Descendants().FirstOrDefault(e => e.Name.LocalName == "Story");
             if (story is null)
                 continue;
             AddBlocks(story, doc.Blocks);
@@ -65,6 +66,7 @@ internal static partial class IdmlReader
 
     private static string Read(ZipArchiveEntry entry)
     {
+        ZipParts.Check(entry.Length);
         using var stream = entry.Open();
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
@@ -73,6 +75,7 @@ internal static partial class IdmlReader
     /// <summary>Paragraphs of a story or table cell: text runs until each Br, under the style of their ParagraphStyleRange.</summary>
     private static void AddBlocks(XElement container, List<Block> blocks)
     {
+        Util.Nesting.Check();
         Block? current = null;
         List<Inline>? inlines = null;
         string? paragraphStyle = null;
@@ -104,6 +107,7 @@ internal static partial class IdmlReader
 
         void Walk(XElement element, TextStyle style)
         {
+            Util.Nesting.Check();
             foreach (var node in element.Elements())
             {
                 switch (node.Name.LocalName)
@@ -187,7 +191,7 @@ internal static partial class IdmlReader
             int col = int.TryParse(parts[0], out var c) ? c : 0, row = parts.Length > 1 && int.TryParse(parts[1], out var r) ? r : 0;
             var content = new TableCell
             {
-                ColSpan = int.TryParse(cell.Attribute("ColumnSpan")?.Value, out var cs) ? Math.Max(1, cs) : 1,
+                ColSpan = int.TryParse(cell.Attribute("ColumnSpan")?.Value, out var cs) ? Math.Clamp(cs, 1, 1000) : 1,
                 RowSpan = int.TryParse(cell.Attribute("RowSpan")?.Value, out var rs) ? Math.Max(1, rs) : 1,
             };
             AddBlocks(cell, content.Blocks);

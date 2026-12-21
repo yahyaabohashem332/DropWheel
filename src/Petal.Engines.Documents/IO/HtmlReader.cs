@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using Petal.Engines.Documents.Model;
+using Petal.Engines.Documents.Util;
 
 namespace Petal.Engines.Documents.IO;
 
@@ -24,7 +25,7 @@ internal sealed partial class HtmlReader
 
     public static DocModel Read(string path)
     {
-        var html = Text.TextFile.ReadAllText(path);
+        var html = Text.TextFile.DecodeMarkup(File.ReadAllBytes(path));
         var baseDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
         return Parse(html, src => ResolveFile(baseDir, src));
     }
@@ -74,7 +75,9 @@ internal sealed partial class HtmlReader
     {
         public List<Block> Target { get; } = target;
         public List<Inline> Pending { get; } = [];
-        public Alignment Alignment { get; set; }
+
+        /// <summary>"center", "right", "start"… as the page says it; which end of the line that is depends on the words.</summary>
+        public string Align { get; set; } = "";
 
         public void Flush()
         {
@@ -85,10 +88,21 @@ internal sealed partial class HtmlReader
             inlines.TrimInlines();
             if (inlines.Count == 0)
                 return;
-            var p = new Paragraph { Alignment = Alignment };
+            var p = new Paragraph
+            {
+                Alignment = Align switch
+                {
+                    "center" => Alignment.Center,
+                    "right" => Text.Bidi.AtEdge(true, inlines.PlainText()),
+                    "left" => Text.Bidi.AtEdge(false, inlines.PlainText()),
+                    "end" => Alignment.End,
+                    "justify" => Alignment.Justify,
+                    _ => Alignment.Start,
+                },
+            };
             p.Inlines.AddRange(inlines);
             Target.Add(p);
-            Alignment = Alignment.Start;
+            Align = "";
         }
     }
 
@@ -100,6 +114,7 @@ internal sealed partial class HtmlReader
 
     private void WalkNode(HtmlNode node, BlockContext ctx, TextStyle style, string? link, bool preformatted)
     {
+        Nesting.Check();
         if (node.NodeType == HtmlNodeType.Comment)
             return;
         if (node.NodeType == HtmlNodeType.Text)
@@ -114,6 +129,13 @@ internal sealed partial class HtmlReader
             return;
 
         var name = node.Name.ToLowerInvariant();
+        if (name == "svg" && !IsHidden(node))
+        {
+            // Most books draw their cover as a picture inside an SVG.
+            foreach (var picture in node.Descendants().Where(n => n.Name.Equals("image", StringComparison.OrdinalIgnoreCase)))
+                AddImage(picture, picture.GetAttributeValue("href", null) ?? picture.GetAttributeValue("xlink:href", ""), ctx, node.ParentNode);
+            return;
+        }
         if (Skipped.Contains(name) || IsHidden(node))
             return;
 
@@ -138,7 +160,7 @@ internal sealed partial class HtmlReader
             case "p":
             {
                 ctx.Flush();
-                ctx.Alignment = AlignmentOf(node);
+                ctx.Align = AlignmentOf(node);
                 foreach (var child in node.ChildNodes)
                     WalkNode(child, ctx, style, link, preformatted);
                 ctx.Flush();
@@ -157,6 +179,8 @@ internal sealed partial class HtmlReader
                 break;
             case "table":
                 ctx.Flush();
+                foreach (var caption in node.ChildNodes.Where(n => n.Name.Equals("caption", StringComparison.OrdinalIgnoreCase)))
+                    WalkNode(caption, ctx, style, link, preformatted);
                 if (ReadTable(node, style) is { } table)
                     ctx.Target.Add(table);
                 break;
@@ -175,22 +199,15 @@ internal sealed partial class HtmlReader
             case "pre":
             {
                 ctx.Flush();
-                var text = HtmlEntity.DeEntitize(node.InnerText).Replace("\r\n", "\n").Trim('\n');
+                var words = string.Concat(node.Descendants().Select(n =>
+                    n is HtmlTextNode t ? HtmlEntity.DeEntitize(t.Text) : n.Name.Equals("br", StringComparison.OrdinalIgnoreCase) ? "\n" : ""));
+                var text = words.Replace("\r\n", "\n").Trim('\n');
                 ctx.Target.Add(new CodeBlock(text));
                 break;
             }
             case "img":
-            {
-                if (ReadImage(node) is { } image)
-                {
-                    // Images directly in a block container become their own block.
-                    if (ctx.Pending.Count == 0 && node.ParentNode is { } parentNode && BlockContainers.Contains(parentNode.Name))
-                        ctx.Target.Add(new ImageBlock(image));
-                    else
-                        ctx.Pending.Add(new InlineImage(image));
-                }
+                AddImage(node, node.GetAttributeValue("src", ""), ctx, node.ParentNode);
                 break;
-            }
             case "dt" or "dd" or "li" or "figcaption" or "caption" or "legend":
                 ctx.Flush();
                 foreach (var child in node.ChildNodes)
@@ -224,6 +241,17 @@ internal sealed partial class HtmlReader
             ctx.Flush();
             ctx.Target.Add(new PageBreak());
         }
+    }
+
+    private void AddImage(HtmlNode node, string source, BlockContext ctx, HtmlNode? parent)
+    {
+        if (ReadImage(node, source) is not { } image)
+            return;
+        // Images directly in a block container become their own block.
+        if (ctx.Pending.Count == 0 && parent is not null && BlockContainers.Contains(parent.Name))
+            ctx.Target.Add(new ImageBlock(image));
+        else
+            ctx.Pending.Add(new InlineImage(image));
     }
 
     private List<Inline> CollectInlines(HtmlNode node, TextStyle style)
@@ -267,7 +295,8 @@ internal sealed partial class HtmlReader
 
     private Table? ReadTable(HtmlNode node, TextStyle style)
     {
-        var table = new Table();
+        var direction = node.AncestorsAndSelf().Select(DirectionOf).FirstOrDefault(d => d.Length > 0);
+        var table = new Table { RightToLeft = direction == "rtl" };
         var rows = node.Descendants("tr").Where(tr => tr.Ancestors("table").FirstOrDefault() == node);
         foreach (var tr in rows)
         {
@@ -305,9 +334,9 @@ internal sealed partial class HtmlReader
         return table.Rows.Count > 0 ? table : null;
     }
 
-    private ImageData? ReadImage(HtmlNode node)
+    private ImageData? ReadImage(HtmlNode node, string source)
     {
-        var src = HtmlEntity.DeEntitize(node.GetAttributeValue("src", ""));
+        var src = HtmlEntity.DeEntitize(source);
         if (src.Length == 0)
             return null;
         byte[]? bytes = null;
@@ -368,6 +397,11 @@ internal sealed partial class HtmlReader
             var clean = Uri.UnescapeDataString(src.Split('?', '#')[0]).Replace('/', Path.DirectorySeparatorChar);
             path = Path.IsPathRooted(clean) ? clean : Path.GetFullPath(Path.Combine(baseDir, clean));
         }
+        // Opening a file on another computer signs in to it with the user's name: only the share the page itself is
+        // on may be asked.
+        if ((path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith(@"\??\", StringComparison.Ordinal))
+            && !(baseDir is not null && string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(baseDir), StringComparison.OrdinalIgnoreCase)))
+            return null;
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 
@@ -395,19 +429,18 @@ internal sealed partial class HtmlReader
         return s;
     }
 
-    private static Alignment AlignmentOf(HtmlNode node)
+    private static string DirectionOf(HtmlNode node)
+    {
+        var m = DirectionCss().Match(node.GetAttributeValue("style", "").ToLowerInvariant());
+        return m.Success ? m.Groups[1].Value : node.GetAttributeValue("dir", "").Trim().ToLowerInvariant();
+    }
+
+    private static string AlignmentOf(HtmlNode node)
     {
         var align = node.GetAttributeValue("align", "").ToLowerInvariant();
         var css = node.GetAttributeValue("style", "").ToLowerInvariant();
         var m = TextAlignCss().Match(css);
-        if (m.Success) align = m.Groups[1].Value;
-        return align switch
-        {
-            "center" => Alignment.Center,
-            "right" or "end" => Alignment.End,
-            "justify" => Alignment.Justify,
-            _ => Alignment.Start,
-        };
+        return m.Success ? m.Groups[1].Value : align;
     }
 
     private static bool IsHidden(HtmlNode node)
@@ -431,6 +464,9 @@ internal sealed partial class HtmlReader
 
     [GeneratedRegex(@"font-weight\s*:\s*(bold|bolder|[6-9]00)")]
     private static partial Regex BoldCss();
+
+    [GeneratedRegex(@"(?<![\w-])direction\s*:\s*(rtl|ltr)")]
+    private static partial Regex DirectionCss();
 
     [GeneratedRegex(@"text-align\s*:\s*(\w+)")]
     private static partial Regex TextAlignCss();

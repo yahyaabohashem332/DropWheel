@@ -40,6 +40,25 @@ internal static class SearchService
 
     public static IReadOnlyList<string> Folders => SettingsStore.Current.SearchFolders is { Count: > 0 } chosen ? chosen : DefaultFolders();
 
+    /// <summary>
+    /// The index, made afresh when its file is damaged (after a crash or a disk error): it can always be read again
+    /// from the files, and until then search would neither open nor rebuild.
+    /// </summary>
+    private static SearchIndex OpenIndex()
+    {
+        try
+        {
+            return new SearchIndex();
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode is 11 or 26)
+        {
+            Log.Error(ex, "The search index is damaged; making it again");
+            foreach (var file in new[] { SearchIndex.DefaultPath, SearchIndex.DefaultPath + "-wal", SearchIndex.DefaultPath + "-shm" })
+                try { File.Delete(file); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            return new SearchIndex();
+        }
+    }
+
     public static IndexStatus Status()
     {
         lock (Gate)
@@ -49,7 +68,7 @@ internal static class SearchService
         }
         if (!File.Exists(SearchIndex.DefaultPath))
             return default;
-        using var index = new SearchIndex();
+        using var index = OpenIndex();
         return index.Status();
     }
 
@@ -59,7 +78,7 @@ internal static class SearchService
         {
             if (_thread is not null || !SettingsStore.Current.SearchEnabled)
                 return;
-            _index = new SearchIndex();
+            _index = OpenIndex();
             _indexer = new SearchIndexer(_index, converters, SettingsStore.Current.Conversion);
             _stop = new CancellationTokenSource();
             _lastScan = DateTime.MinValue;
@@ -142,7 +161,7 @@ internal static class SearchService
         }
         if (!File.Exists(SearchIndex.DefaultPath))
             return new SearchResults([], []);
-        using var index = new SearchIndex();
+        using var index = OpenIndex();
         return index.Search(query, meaning);
     }
 
@@ -156,7 +175,7 @@ internal static class SearchService
         }
         if (!File.Exists(SearchIndex.DefaultPath))
             return [];
-        using var index = new SearchIndex();
+        using var index = OpenIndex();
         return index.Mentions(terms, limit);
     }
 

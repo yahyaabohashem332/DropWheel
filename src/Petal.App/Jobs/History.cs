@@ -144,6 +144,8 @@ public static class History
         UndoOutcome outcome;
         if (entry.Renames is { Count: > 0 } renames)
         {
+            // A watched folder's sorting mustn't take them away again as they come back.
+            FolderWatcher.PuttingBack(renames.Select(r => r.From));
             var back = BatchRename.Undo(renames.Select(r => (r.From, r.To)).ToList()).Select(b => b.From).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var left = renames.Where(r => !back.Contains(r.To)).ToList();
             after = entry with { Undone = left.Count == 0, Renames = left.Count == 0 ? renames : left };

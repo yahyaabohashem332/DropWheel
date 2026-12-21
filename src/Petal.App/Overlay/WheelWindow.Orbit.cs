@@ -328,6 +328,7 @@ public sealed partial class WheelWindow
         {
             var item = o.Bubbles[k].Item;
             SetHub(HubTitle(item), Subtitle(item), animate: IsVisible, about: item);
+            Announce(HubTitle(item), Subtitle(item));
             Sound.Tick();
             if (data is not null)
                 DragDropHelper.SetDescription(data, item.IsGroup || item.Unavailable is not null && item.Blocked ? null : Description(item), null);

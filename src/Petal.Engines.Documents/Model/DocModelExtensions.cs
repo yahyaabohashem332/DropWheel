@@ -1,4 +1,5 @@
 using System.Text;
+using Petal.Engines.Documents.Util;
 
 namespace Petal.Engines.Documents.Model;
 
@@ -30,6 +31,7 @@ internal static class DocModelExtensions
 
     private static void AppendText(StringBuilder sb, IEnumerable<Block> blocks)
     {
+        Nesting.Check();
         foreach (var block in blocks)
         {
             switch (block)
@@ -53,6 +55,7 @@ internal static class DocModelExtensions
     /// <summary>Every block, depth first, including those nested in lists, tables and quotes.</summary>
     public static IEnumerable<Block> Descendants(this IEnumerable<Block> blocks)
     {
+        Nesting.Check();
         foreach (var block in blocks)
         {
             yield return block;

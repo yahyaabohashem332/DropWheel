@@ -201,7 +201,8 @@ public sealed class HudCard : Window
         }
         _screenX = x;
         _screenY = y;
-        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // Twice when needed: on a monitor of another scale Windows resizes the card once it gets there.
+        Interop.OnScreen.Place(_hwnd, x, y, w, h, HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         Open.Add(this);
     }
 
@@ -307,8 +308,13 @@ public sealed class HudCard : Window
         _dismissTimer.Start();
     }
 
+    private bool _dismissing;
+
     public void Dismiss()
     {
+        // Fading out, it takes no more clicks.
+        _dismissing = true;
+        IsHitTestVisible = false;
         _dismissTimer.Stop();
         CloseStandIn();
         var fade = Motion.To(0, 160, Motion.Standard);
@@ -360,6 +366,8 @@ public sealed class HudCard : Window
         {
             if (_finished && OnClick is { } a)
             {
+                // Once: a second click during the fade would do it again.
+                OnClick = null;
                 a();
                 Dismiss();
             }
@@ -403,6 +411,7 @@ public sealed class HudCard : Window
         _closeButton.HorizontalAlignment = HorizontalAlignment.Left;
         _closeButton.Cursor = Cursors.Hand;
         _closeButton.ToolTip = Localization.L.T("Cancel");
+        System.Windows.Automation.AutomationProperties.SetName(_closeButton, Localization.L.T("Cancel"));
         var x = Icons.Create("x", 12, Palette.Brush(p.TextSecondary), 2.4);
         x.HorizontalAlignment = HorizontalAlignment.Center;
         x.VerticalAlignment = VerticalAlignment.Center;
@@ -610,6 +619,8 @@ public sealed class HudCard : Window
         button.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
+            if (_dismissing)
+                return;
             try
             {
                 act();

@@ -26,7 +26,7 @@ public static partial class PrivateInfo
     public static IReadOnlyList<PrivateMatch> Find(string line)
     {
         // Same length, Western digits, so positions stay the same.
-        var text = new string(line.Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠')) : c is >= '۰' and <= '۹' ? (char)('0' + (c - '۰')) : c).ToArray());
+        var text = new string(line.Select(c => char.IsDigit(c) ? (char)('0' + (int)char.GetNumericValue(c)) : c).ToArray());
         var found = new List<PrivateMatch>();
         void Add(int start, int length, PrivateKind kind)
         {

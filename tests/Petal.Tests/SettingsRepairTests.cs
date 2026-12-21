@@ -76,6 +76,22 @@ public sealed class SettingsRepairTests : IDisposable
     }
 
     [Fact]
+    public void An_imported_favourites_folder_on_another_PC_is_taken_as_missing()
+    {
+        var file = Path.Combine(_dir, "shared.petal");
+        File.WriteAllText(file, $$"""
+            { "format": "petal-settings", "settings": { "Favourites": [
+              { "Format": "webp", "Folder": "\\\\nobody-here\\share\\out" },
+              { "Format": "png", "Folder": "//nobody-here/share" },
+              { "Format": "jpg", "Folder": {{System.Text.Json.JsonSerializer.Serialize(_dir)}} } ] } }
+            """);
+        var (read, _, _) = SettingsTransfer.Read(file);
+        Assert.Null(read.Favourites[0].Folder);
+        Assert.Null(read.Favourites[1].Folder);
+        Assert.Equal(_dir, read.Favourites[2].Folder);
+    }
+
+    [Fact]
     public void An_import_keeps_the_settings_it_replaces()
     {
         SettingsStore.Directory = Path.Combine(_dir, "settings");

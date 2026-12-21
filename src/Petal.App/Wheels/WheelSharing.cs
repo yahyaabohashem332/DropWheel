@@ -8,8 +8,8 @@ namespace Petal.App.Wheels;
 
 /// <summary>
 /// Wheels passed between people: saved as a small .petalwheel file, or copied as a line of text to paste
-/// in a chat. What comes in gets new ids, is checked for petals Petal doesn't know, and its scripts still
-/// ask before their first run.
+/// in a chat. What comes in gets new ids, is checked for petals Petal doesn't know, and its scripts, programs,
+/// keys and addresses other than web pages still ask before their first run (<see cref="EntryTrust"/>).
 /// </summary>
 public static class WheelSharing
 {
@@ -43,19 +43,24 @@ public static class WheelSharing
                 b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
                 using var gzip = new GZipStream(new MemoryStream(Convert.FromBase64String(b64)), CompressionMode.Decompress);
                 using var reader = new StreamReader(gzip, Encoding.UTF8);
-                var inner = reader.ReadToEnd();
-                if (inner.Length > 512 * 1024)
+                // Read no further than the largest wheel: a small code can unpack to gigabytes.
+                var buffer = new char[512 * 1024 + 1];
+                int read = 0, got;
+                while (read < buffer.Length && (got = reader.Read(buffer, read, buffer.Length - read)) > 0)
+                    read += got;
+                if (read > 512 * 1024)
                     return (null, "This wheel is too large.");
-                text = inner;
+                text = new string(buffer, 0, read);
             }
             if (text.Length > 512 * 1024)
                 return (null, "This wheel is too large.");
             var envelope = JsonSerializer.Deserialize<Envelope>(text, SettingsStore.Options);
+            // Empty places in the lists ("Items": [null]) are left out by Fresh.
             if (envelope is not { PetalWheel: 1, Wheel: { } wheel } || string.IsNullOrWhiteSpace(wheel.Name) || wheel.Items is null)
                 return (null, "This isn't a DropWheel wheel.");
             return (Fresh(wheel), null);
         }
-        catch (Exception ex) when (ex is JsonException or FormatException or InvalidDataException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidDataException or NotSupportedException or IOException or ArgumentException)
         {
             return (null, "This isn't a DropWheel wheel.");
         }
@@ -70,14 +75,17 @@ public static class WheelSharing
         Items = wheel.Items.Select(e => e.Clone()).ToList(),
     };
 
-    /// <summary>A wheel that came in: new ids, at most twelve petals and eight in a group, nothing Petal can't show.</summary>
+    /// <summary>
+    /// A wheel that came in: new ids, at most twelve petals and eight in a group, nothing Petal can't show, and
+    /// every petal marked as from elsewhere, so what could do harm is shown before it first runs.
+    /// </summary>
     internal static UserWheel Fresh(UserWheel wheel) => new()
     {
-        Kind = wheel.Kind is WheelKind.App && wheel.Apps.Count > 0 ? WheelKind.App : WheelKind.Custom,
+        Kind = wheel.Kind is WheelKind.App && wheel.Apps is { Count: > 0 } ? WheelKind.App : WheelKind.Custom,
         Name = wheel.Name.Length > 40 ? wheel.Name[..40] : wheel.Name,
-        Apps = wheel.Apps.Where(a => a.Length is > 0 and < 64).Take(12).ToList(),
+        Apps = (wheel.Apps ?? []).Where(a => a is { Length: > 0 and < 64 }).Take(12).ToList(),
         Enabled = true,
-        Items = wheel.Items.Take(Settings.WheelEditorWindow.MostPetals).Select(Clean).ToList(),
+        Items = wheel.Items.Where(e => e is not null).Take(Settings.WheelEditorWindow.MostPetals).Select(Clean).ToList(),
     };
 
     private static WheelEntry Clean(WheelEntry e)
@@ -85,15 +93,28 @@ public static class WheelSharing
         var copy = e.Clone();
         if (copy.Icon is { } icon && !Visuals.Icons.Keys.Contains(icon))
             copy.Icon = null;
-        copy.Children = copy.Children?.Take(8).Select(Clean).ToList();
+        copy.Children = copy.Children?.Where(c => c is not null).Take(8).Select(Clean).ToList();
+        copy.FromElsewhere = true;
         return copy;
     }
 
-    /// <summary>What a wheel holds, for the window that asks before adding it: petals, keys, scripts.</summary>
-    public static (int Petals, int Scripts, int Unknown) Summary(UserWheel wheel)
+    /// <summary>What a wheel holds, groups and all, for the window that asks before adding it.</summary>
+    public sealed record Contents(int Petals, int Scripts, int Unknown, int Programs, int Links, int Keys);
+
+    /// <summary>
+    /// What a wheel holds, groups and all: its petals, and those shown before they first run: scripts, programs,
+    /// addresses that aren't web pages (and folders on other PCs), and keys.
+    /// </summary>
+    public static Contents Summary(UserWheel wheel)
     {
-        var all = wheel.Items.SelectMany(e => e.Children is { } c ? c.Prepend(e) : [e]).ToList();
-        return (all.Count(e => e.Kind != EntryKind.Group), all.Count(e => e.Kind == EntryKind.Script), all.Count(e => e.Kind == EntryKind.Action && WheelActions.Get(e.Action) is null));
+        var all = EntryTrust.All(wheel.Items).ToList();
+        return new Contents(
+            all.Count(e => e.Kind != EntryKind.Group),
+            all.Count(e => e.Kind == EntryKind.Script),
+            all.Count(e => e.Kind == EntryKind.Action && WheelActions.Get(e.Action) is null),
+            all.Count(e => e.Kind == EntryKind.App && EntryTrust.Risky(e)),
+            all.Count(e => e.Kind is EntryKind.Link or EntryKind.Folder && EntryTrust.Risky(e)),
+            all.Count(e => e.Kind == EntryKind.Keystroke && EntryTrust.Risky(e)));
     }
 }
 

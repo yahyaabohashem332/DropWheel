@@ -25,6 +25,20 @@ public class ArchiveTests : IDisposable
         return path;
     }
 
+    [Fact]
+    public async Task A_zip_never_writes_over_a_file_that_appeared_while_it_was_made()
+    {
+        var photo = Path.Combine(_dir, "photo.txt");
+        File.WriteAllText(photo, "words");
+        var output = Path.Combine(_dir, "Photos.zip");
+        File.WriteAllText(output, "someone else's file");
+        var made = await ZipCreator.CreateAsync([photo], output);
+        Assert.Equal(Path.Combine(_dir, "Photos 2.zip"), made);
+        Assert.Equal("someone else's file", File.ReadAllText(output));
+        using var zip = ZipFile.OpenRead(made);
+        Assert.Equal("photo.txt", Assert.Single(zip.Entries).FullName);
+    }
+
     [Theory]
     [InlineData("tar")]
     [InlineData("tgz")]

@@ -108,15 +108,14 @@ public static partial class Finder
         return kept.OrderBy(f => f.Start).ThenBy(f => f.Kind).ToList();
     }
 
-    /// <summary>The text with Western digits in place of Arabic-Indic ones, and the Arabic decimal and thousands marks as . and ,; same length.</summary>
+    /// <summary>The text with Western digits in place of every other script's, and the Arabic decimal and thousands marks as . and ,; same length.</summary>
     internal static string Western(string text)
     {
         var chars = text.ToCharArray();
         for (int i = 0; i < chars.Length; i++)
             chars[i] = chars[i] switch
             {
-                >= '٠' and <= '٩' => (char)('0' + (chars[i] - '٠')),
-                >= '۰' and <= '۹' => (char)('0' + (chars[i] - '۰')),
+                var c when char.IsDigit(c) => (char)('0' + (int)char.GetNumericValue(c)),
                 '٫' => '.',
                 '٬' => ',',
                 '−' => '-',
@@ -137,7 +136,7 @@ public static partial class Finder
                 value = value[..^1];
             if (value.Length < 4)
                 continue;
-            var address = value.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? value : "https://" + value;
+            var address = value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? value : "https://" + value;
             if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Host.Length < 3 || !uri.Host.Contains('.'))
                 continue;
             yield return new Found(FoundKind.Link, m.Index, value.Length, text.Substring(m.Index, value.Length)) { Value = address };
@@ -302,10 +301,16 @@ public static partial class Finder
         ["تونس"] = (1, null), ["الجزائر"] = (1, null),
     };
 
+    /// <summary>
+    /// The offset after UTC or GMT ("GMT+3", "UTC +05:30"). In "10:00 GMT - 11:00 GMT" and "2:00 GMT-3:00 PM" the dash leads
+    /// to when it ends, so a space on both sides, or a time after it, makes it no offset.
+    /// </summary>
+    private const string Offset = @"(?:[+-]\s?|\s[+-])\d{1,2}(?::?\d{2})?(?!\d|:\d|\s?(?:[AaPp]\.?[Mm]\b|UTC|GMT))";
+
     private static readonly Regex ZoneAfter = new(
-        @"\G\s?(?:\(\s?)?(?:(?<tz>UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|AKST|AKDT|HST|ET|CT|MT|PT|BST|WEST|WET|CEST|CET|EEST|EET|MSK|TRT|GST|PKT|IST|SGT|HKT|JST|KST|AWST|AEST|AEDT|NZST|NZDT)(?<off>\s?[+-]\s?\d{1,2}(?::?\d{2})?)?|(?:بتوقيت|بتوقيت مدينة|حسب توقيت)\s+(?<city>"
+        @"\G\s?(?:\(\s?)?(?:(?<tz>UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|AKST|AKDT|HST|ET|CT|MT|PT|BST|WEST|WET|CEST|CET|EEST|EET|MSK|TRT|GST|PKT|IST|SGT|HKT|JST|KST|AWST|AEST|AEDT|NZST|NZDT)(?:(?<=UTC|GMT)(?<off>" + Offset + @"))?|(?:بتوقيت|بتوقيت مدينة|حسب توقيت)\s+(?<city>"
         + "مكة المكرمة|مكة|السعودية|الرياض|جدة|الكويت|قطر|الدوحة|البحرين|المنامة|بغداد|العراق|الأردن|عمّان|دمشق|سوريا|إسطنبول|اسطنبول|تركيا|دبي|الإمارات|الامارات|أبوظبي|ابوظبي|مسقط|سلطنة عمان|عُمان|غرينتش|جرينتش|القاهرة|مصر|بيروت|لبنان|المغرب|الرباط|الدار البيضاء|تونس|الجزائر"
-        + @")(?:\s?(?<off2>[+-]\s?\d{1,2}))?)(?:\s?\))?(?![\w])",
+        + @")(?:(?<=غرينتش|جرينتش)(?<off2>" + Offset + @"))?)(?:\s?\))?(?![\w])",
         // Zone names count in capitals only: "et" and "pt" are words in French and Portuguese.
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
@@ -316,9 +321,20 @@ public static partial class Finder
         var dates = new List<Piece>();
         void Date(Match m, int year, int month, int day, bool yearGiven)
         {
-            if (month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(Math.Clamp(year, 1, 9999), month))
+            // "0000-01-01", "0001-01-01" and "9999-12-31" stand for no date at all.
+            if (month is < 1 or > 12 || day < 1 || year is < 1000 or > 9998)
                 return;
-            var date = new DateTime(year, month, day);
+            DateTime date;
+            if (yearGiven && !m.Groups["mon"].Success && CalendarOf(text.Substring(m.Index, m.Length), year, now, culture) is { } calendar)
+            {
+                if (year < calendar.GetYear(calendar.MinSupportedDateTime) || year > calendar.GetYear(calendar.MaxSupportedDateTime) || day > calendar.GetDaysInMonth(year, month))
+                    return;
+                date = calendar.ToDateTime(year, month, day, 0, 0, 0, 0);
+            }
+            else if (day > DateTime.DaysInMonth(year, month))
+                return;
+            else
+                date = new DateTime(year, month, day);
             // Without a year: the next time the day comes (a week back still counts as this one).
             if (!yearGiven && date < now.Date.AddDays(-7))
                 date = date.AddYears(1);
@@ -337,6 +353,8 @@ public static partial class Finder
             if (m.Groups["y"].Value.Length == 2)
                 year += year < 70 ? 2000 : 1900;
             bool monthFirst = culture.DateTimeFormat.ShortDatePattern.TrimStart().StartsWith('M');
+            // A Persian or Hijri year is written with the day first.
+            if (year is >= 1300 and <= 1500) monthFirst = false;
             if (a > 12) monthFirst = false;
             else if (b > 12) monthFirst = true;
             Date(m, year, monthFirst ? a : b, monthFirst ? b : a, true);
@@ -386,6 +404,26 @@ public static partial class Finder
             var when = now.Date.AddHours(time.Time!.Value.Hour).AddMinutes(time.Time.Value.Minute);
             yield return new Found(FoundKind.When, time.Start, time.End - time.Start, text[time.Start..time.End]) { When = when, HasTime = true, Offset = time.Offset, Zone = time.Zone };
         }
+    }
+
+    /// <summary>
+    /// The calendar a date in digits with a year from 1300 to 1500 was written by: the Persian one in Persian, the Hijri
+    /// one in Arabic and Urdu, and elsewhere the one that puts it nearer to today. Null for a Gregorian date.
+    /// </summary>
+    private static Calendar? CalendarOf(string written, int year, DateTime now, CultureInfo culture)
+    {
+        if (year is < 1300 or > 1500)
+            return null;
+        var language = culture.TwoLetterISOLanguageName;
+        if (language == "fa" || (language is not ("ur" or "ar") && written.Any(c => c is >= '۰' and <= '۹')))
+            return new PersianCalendar();
+        if (language is "ar" or "ur" || written.Any(c => c is >= '٠' and <= '٩'))
+            return new UmAlQuraCalendar();
+        // "1453-05-29" is how history's dates are written in databases.
+        if (written.Contains('-'))
+            return null;
+        // Persian years are 621 behind, Hijri ones about 579.
+        return Math.Abs(year + 621 - now.Year) <= Math.Abs(year + 579 - now.Year) ? new PersianCalendar() : new UmAlQuraCalendar();
     }
 
     /// <summary>A time, and the zone written right after it when there is one.</summary>
