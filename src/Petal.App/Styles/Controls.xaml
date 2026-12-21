@@ -28,6 +28,7 @@
     <SolidColorBrush x:Key="Petal.Popup" Color="White" />
     <SolidColorBrush x:Key="Petal.Hover" Color="#0C000000" />
     <SolidColorBrush x:Key="Petal.Selection" Color="#387B5CFF" />
+    <SolidColorBrush x:Key="Petal.SelectionText" Color="#1C1C1E" />
     <Color x:Key="Petal.AccentColor">#7B5CFF</Color>
     <Color x:Key="Petal.ShadowColor">#202040</Color>
     <sys:Double x:Key="Petal.ShadowOpacity">0.16</sys:Double>
@@ -861,6 +862,7 @@
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Petal.Selection}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Petal.SelectionText}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
