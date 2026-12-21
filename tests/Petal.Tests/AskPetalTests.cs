@@ -52,6 +52,17 @@ public sealed class AskPetalTests(ITestOutputHelper output)
         Assert.Equal(expected, Steps(recipe));
     }
 
+    [Theory]
+    [InlineData("make them 1500 kb", false)]
+    [InlineData("resize to 1500", true)]
+    [InlineData("اجعلها ۱۵۰۰ بكسل", true)]
+    public void A_size_in_kilobytes_isnt_a_size_in_pixels(string request, bool resizes)
+    {
+        var clues = typeof(AskPetal).GetMethod("Clues", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [request, Many(F.Jpg, 2)]) as System.Collections.IEnumerable;
+        Assert.Equal(resizes, clues!.Cast<AskPetal.Found>().Any(c => c.Step is { Kind: RecipeStepKind.Resize, LongestSide: 1500 }));
+    }
+
     [Fact]
     public void Steps_the_request_doesnt_mention_are_dropped()
     {

@@ -34,11 +34,36 @@ public static partial class AskPetal
 
     internal sealed record Found(RecipeStep Step, int At);
 
+    /// <summary>
+    /// The text without what isn't a character (half of one of two halves, U+FFFE): a PDF with a broken font or a name cut
+    /// in the middle of an emoji holds them, and nothing that compares letters accepts them.
+    /// </summary>
+    internal static string Sound(string text)
+    {
+        char[]? mended = null;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                // Each plane's last two aren't characters either.
+                if ((char.ConvertToUtf32(text[i], text[i + 1]) & 0xFFFE) != 0xFFFE)
+                {
+                    i++;
+                    continue;
+                }
+            }
+            else if (!char.IsSurrogate(text[i]) && text[i] is not (>= '\uFDD0' and <= '\uFDEF') && text[i] < '\uFFFE')
+                continue;
+            (mended ??= text.ToCharArray())[i] = '\uFFFD';
+        }
+        return mended is null ? text : new string(mended);
+    }
+
     /// <summary>Letters folded so spelling variants match: Arabic hamzas, ta marbuta, alef maqsura, diacritics; lower case.</summary>
     internal static string Fold(string text)
     {
         var sb = new StringBuilder(text.Length);
-        foreach (var c in text.Normalize(NormalizationForm.FormC))
+        foreach (var c in Sound(text).Normalize(NormalizationForm.FormC))
         {
             switch (c)
             {
@@ -56,6 +81,9 @@ public static partial class AskPetal
                 case '٠' or '١' or '٢' or '٣' or '٤' or '٥' or '٦' or '٧' or '٨' or '٩':
                     sb.Append((char)('0' + (c - '٠')));
                     break;
+                case >= '۰' and <= '۹':
+                    sb.Append((char)('0' + (c - '۰')));
+                    break;
                 default:
                     sb.Append(char.ToLowerInvariant(c));
                     break;
@@ -72,7 +100,7 @@ public static partial class AskPetal
     [GeneratedRegex(@"(?<n>\d{2,5})\s*(?:px|pixels?|pixel|بكسل|بيكسل|نقطه)")]
     private static partial Regex Pixels();
 
-    [GeneratedRegex(@"(?:resize|shrink|scale|smaller|width|wide|long|size|صغر|تصغير|كبر|تكبير|مقاس|ابعاد|عرض|طول)\D{0,24}?(?<n>\d{3,5})(?!\s*(?:kb|mb|%|ك|م))")]
+    [GeneratedRegex(@"(?:resize|shrink|scale|smaller|width|wide|long|size|صغر|تصغير|كبر|تكبير|مقاس|ابعاد|عرض|طول)\D{0,24}?(?<n>\d{3,5})(?!\d|\s*(?:kb|mb|%|ك|م))")]
     private static partial Regex SizeNumber();
 
     // Short Arabic words only count as whole words: an optional "و", "ف", "ب", "ل" or "ال" in
@@ -411,18 +439,16 @@ public static partial class AskPetal
         Directory.CreateDirectory(work);
         try
         {
-            var prompt = Path.Combine(work, "prompt.txt");
-            var schema = Path.Combine(work, "schema.json");
             var clean = request.Replace("<|", "< |").Trim();
             if (clean.Length > 400)
                 clean = clean[..400];
-            await File.WriteAllTextAsync(prompt,
+            await File.WriteAllTextAsync(Path.Combine(work, PromptFile),
                 $"<|im_start|>system\n{SystemPrompt}<|im_end|>\n<|im_start|>user\nSelected: {Describe(formats)}.\nRequest: {clean}<|im_end|>\n<|im_start|>assistant\n",
                 new UTF8Encoding(false), ct).ConfigureAwait(false);
-            await File.WriteAllTextAsync(schema, Schema, new UTF8Encoding(false), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(work, SchemaFile), Schema, new UTF8Encoding(false), ct).ConfigureAwait(false);
             var start = new ProcessStartInfo(Path.Combine(folder, "llama-completion.exe"))
             {
-                WorkingDirectory = folder,
+                WorkingDirectory = work,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -431,12 +457,14 @@ public static partial class AskPetal
             };
             int threads = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
             // The shared start of every prompt (instructions and examples) is cached beside the
-            // model, so later questions only read their own few words.
-            var cache = Path.Combine(Path.GetDirectoryName(model)!, ModelStore.AskPetalCache);
-            foreach (var arg in new[] { "-m", model, "-f", prompt, "-jf", schema, "-n", "300", "--temp", "0", "-no-cnv", "--no-display-prompt",
+            // model, so later questions only read their own few words. Its path is told from here, which leaves
+            // the user's name out of it as a rule: see PromptFile.
+            var cache = Path.GetRelativePath(work, Path.Combine(Path.GetDirectoryName(model)!, ModelStore.AskPetalCache));
+            foreach (var arg in new[] { "-m", model, "-f", PromptFile, "-jf", SchemaFile, "-n", "300", "--temp", "0", "-no-cnv", "--no-display-prompt",
                          "-c", "4096", "-t", threads.ToString(CultureInfo.InvariantCulture), "--prompt-cache", cache })
                 start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The AI model didn't start.");
+            using var ended = new Ended(process);
             using var kill = ct.Register(() => { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
             var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var output = await process.StandardOutput.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
