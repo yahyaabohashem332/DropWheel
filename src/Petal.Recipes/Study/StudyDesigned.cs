@@ -76,6 +76,13 @@ public static partial class StudyDesigner
     [GeneratedRegex(@"https?:|(?:src|href|action|data|poster|srcset)\s*=\s*[""']?\s*//|<\s*(?:iframe|frame|object|embed|form|link|meta|base|portal|applet)\b|@import|url\(\s*['""]?\s*(?:https?:|//)|\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|new\s+Worker|SharedWorker|serviceWorker|window\.open|document\.cookie|localStorage|sessionStorage|indexedDB|document\.domain|\bimport\s*\(|\beval\s*\(|new\s+Function|<[a-z][^>""'{}();]*\son[a-z]+\s*=|javascript:|<\s*script[^>]*\bsrc\s*=", RegexOptions.IgnoreCase)]
     private static partial Regex Forbidden();
 
+    /// <summary>
+    /// The names by which a browser knows SVG and its kin, which look like addresses and are never fetched: a script that
+    /// draws in SVG can't make an element without them.
+    /// </summary>
+    [GeneratedRegex(@"(?<=[""'`])http://www\.w3\.org/(?:2000/svg|2000/xmlns/|1999/xlink|1999/xhtml|1998/Math/MathML)(?=[""'`])")]
+    private static partial Regex Namespace();
+
     [GeneratedRegex(@"<script\b[^>]*>(?<s>.*?)</script\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex ScriptElement();
 
@@ -114,7 +121,7 @@ public static partial class StudyDesigner
         int closed = Regex.Matches(html, @"</script\s*>", RegexOptions.IgnoreCase).Count;
         if (opened == 0 || opened != closed || opened > 3)
             return null;
-        if (Forbidden().IsMatch(html))
+        if (Forbidden().IsMatch(Namespace().Replace(html, "")))
             return null;
         // A script's type, if any, goes: the page's policy lets in a plain script by its hash.
         html = Regex.Replace(html, @"<script\b[^>]*>", "<script>", RegexOptions.IgnoreCase);

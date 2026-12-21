@@ -205,15 +205,16 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 
 /* ── cards ── */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .8rem; }
-.card { position: relative; display: block; width: 100%; min-height: 9rem; padding: 0; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; perspective: 900px; text-align: center; }
-.card .face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; padding: 1rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .45s cubic-bezier(.2, .7, .2, 1); line-height: 1.5; overflow-y: auto; }
+.card { position: relative; display: grid; width: 100%; min-height: 9rem; padding: 0; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; perspective: 900px; text-align: center; }
+/* Both faces in one cell, so the card is as tall as the longer of them. */
+.card .face { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; padding: 1rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .45s cubic-bezier(.2, .7, .2, 1); line-height: 1.5; }
 .card .front { font-weight: 650; }
 .card .back { transform: rotateY(180deg); background: var(--raised); border-color: var(--accent); }
 .card.flipped .front { transform: rotateY(-180deg); }
 .card.flipped .back { transform: rotateY(0); }
 .card .src { font-size: .78rem; }
-.nojs .card { min-height: 0; cursor: default; }
-.nojs .card .face { position: static; transform: none; backface-visibility: visible; }
+.nojs .card { display: block; min-height: 0; cursor: default; }
+.nojs .card .face { transform: none; backface-visibility: visible; }
 .nojs .card .back { margin-top: .4rem; }
 
 /* ── diagrams ── */
@@ -285,9 +286,9 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 .board { position: relative; }
 .place { border-radius: 11px; outline-offset: 2px; transition: background .12s ease, border-color .12s ease; }
 .place .well { display: flex; flex-wrap: wrap; gap: .45rem; min-height: 2.6rem; align-items: center; }
-.slot { flex: 1; min-width: 0; border: 2px dashed var(--line); padding: .25rem; background: var(--raised); }
-.slot .well { min-height: 2.5rem; }
-.slot .piece { width: 100%; }
+.place.slot { flex: 1; min-width: 0; border: 2px dashed var(--line); padding: .25rem; background: var(--raised); }
+.place.slot .well { min-height: 2.5rem; }
+.place.slot .piece { width: 100%; }
 .bin, .bank { border: 2px dashed var(--line); padding: .5rem; background: var(--raised); }
 .bank { margin-top: .3rem; }
 .bin .well, .bank .well { min-height: 3rem; align-content: flex-start; }
@@ -296,8 +297,8 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 .slots { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .slots li { margin: 0; display: flex; align-items: center; gap: .6rem; }
 .rows2 { display: grid; gap: .5rem; }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .6rem; align-items: center; }
-.pair .left { font-weight: 650; padding: .45rem .2rem; }
+.rows2 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .6rem; align-items: center; }
+.rows2 .pair .left { font-weight: 650; padding: .45rem .2rem; }
 .bins { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; margin-bottom: .4rem; }
 .group > strong { display: block; margin: 0 0 .3rem; }
 .sentences { padding-inline-start: 1.4rem; line-height: 2.6; }
@@ -467,7 +468,7 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 .lab .found .link { text-align: start; }
 .lab.cheer .flask { animation: cheer .8s ease 2; }
 @keyframes cheer { 50% { transform: translateY(-8px) rotate(3deg); } }
-.ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -120%); padding: .3rem .7rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .85rem; box-shadow: var(--shadow); }
+.ghost:not(.piece) { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -120%); padding: .3rem .7rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .85rem; box-shadow: var(--shadow); }
 .link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
 .link:hover { text-decoration: underline; }
 
@@ -599,9 +600,9 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 /* ── the file's own words beside the explanation ── */
 .beside-switch { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; }
 .beside-switch .i { width: 15px; height: 15px; }
-.pair .orig { display: none; }
-.js.beside .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
-.js.beside .pair .orig { display: block; padding-inline-start: 1rem; border-inline-start: 2px solid var(--line); color: var(--muted); font-size: .95rem; }
+.explain .pair .orig { display: none; }
+.js.beside .explain .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.js.beside .explain .pair .orig { display: block; padding-inline-start: 1rem; border-inline-start: 2px solid var(--line); color: var(--muted); font-size: .95rem; }
 .js.beside .view.part { max-width: 72rem; }
 
 /* ── a scene the model designed ── */
@@ -616,12 +617,13 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 .wrongs:empty { display: none; }
 
 @media (max-width: 860px) {
-  .js.beside .pair { grid-template-columns: 1fr; }
-  .js.beside .pair .orig { padding-inline-start: 0; border-inline-start: 0; border-top: 1px dashed var(--line); padding-top: .6rem; }
+  .js.beside .explain .pair { grid-template-columns: 1fr; }
+  .js.beside .explain .pair .orig { padding-inline-start: 0; border-inline-start: 0; border-top: 1px dashed var(--line); padding-top: .6rem; }
 }
 @media print {
   .designed-frame, .beside-switch { display: none !important; }
-  .pair .orig { display: none !important; }
+  .js.beside .explain .pair { display: block; }
+  .explain .pair .orig { display: none !important; }
   .view.mistakes { display: none !important; }
   .examprep { break-inside: avoid; }
 }
@@ -629,7 +631,13 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
 /* ── printed ── */
 @media print {
   @page { margin: 16mm 14mm; }
-  :root { --bg: #fff; --surface: #fff; --raised: #fff; --text: #000; --muted: #444; --line: #bbb; --shadow: none; --idea: #fff; --ex: #fff; font-size: 11.5pt; }
+  /* On paper always light, whichever look was chosen by hand or by the system. */
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    --bg: #fff; --surface: #fff; --raised: #fff; --text: #000; --muted: #444; --line: #bbb; --shadow: none; --idea: #fff; --ex: #fff;
+    --accent: #2459d6; --accent-ink: #fff; --soft: #e9effd; --idea-line: #f0c869; --ex-line: #9cc0f2;
+    --good: #16803c; --good-soft: #e5f6eb; --bad: #c62828; --bad-soft: #fdecec;
+    color-scheme: light; font-size: 11.5pt;
+  }
   html { font-size: 11.5pt; }
   body { background: #fff; color: #000; }
   .bar, #toc, .skip, .needs-js, .finish, .pop, .sr, .filter, .redo, noscript { display: none !important; }
@@ -656,8 +664,8 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; outline: none; }
   .key summary { display: none !important; }
   .noanswers .key, .noanswers .card .back { display: none !important; }
   .verdict { display: none; }
-  .card { min-height: 0; perspective: none; }
-  .card .face { position: static; transform: none !important; backface-visibility: visible; box-shadow: none; border-radius: 6px; padding: .5rem .7rem; display: block; text-align: start; }
+  .card { display: block; min-height: 0; perspective: none; }
+  .card .face { transform: none !important; backface-visibility: visible; box-shadow: none; border-radius: 6px; padding: .5rem .7rem; display: block; text-align: start; }
   .card .back { margin-top: .25rem; border-style: dashed; }
   .cards { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .tile { box-shadow: none; }

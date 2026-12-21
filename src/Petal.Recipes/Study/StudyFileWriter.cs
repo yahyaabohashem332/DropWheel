@@ -771,7 +771,7 @@ public static partial class StudyFileWriter
 
     private static void AppendCard(StringBuilder sb, StudyCard card, StudyFileWords words)
     {
-        sb.Append("<button type=\"button\" class=\"card\" data-c=\"").Append(ItemId("c", card.Front)).Append("\" aria-label=\"").Append(A(card.Front + " · " + words["turn"])).Append("\"><span class=\"face front\"><span class=\"t\">").Append(E(card.Front)).Append("</span></span>");
+        sb.Append("<button type=\"button\" class=\"card\" data-c=\"").Append(ItemId("c", card.Front)).Append("\" aria-description=\"").Append(A(words["turn"])).Append("\"><span class=\"face front\"><span class=\"t\">").Append(E(card.Front)).Append("</span></span>");
         sb.Append("<span class=\"face back\"><span class=\"t\">").Append(E(card.Back)).Append("</span><span class=\"src\">").Append(E(card.Where)).Append("</span></span></button>");
     }
 
@@ -930,13 +930,17 @@ public static partial class StudyFileWriter
     /// <summary>
     /// What a model wrote, as the page shows it: paragraphs (a blank line between), lists (lines begun with "-" or a
     /// number), simple tables (lines between "|"), headings ("### "), bold ("**…**") and code ("`…`"); everything else
-    /// is text, never markup. Terms of the glossary are marked where they first come in the part.
+    /// is text, never markup. Terms of the glossary are marked where they first come in the part. Every turn takes at
+    /// least one line, whatever the line is: one that is almost a table row ("|x| = 5") is a paragraph.
     /// </summary>
     internal static string Rich(string text, TermLinker? linker, HashSet<int>? marked = null)
     {
         var sb = new StringBuilder();
         var lines = text.Replace("\r\n", "\n").Split('\n');
         int i = 0;
+        // Two rows make a table: a line alone between bars is a formula ("|x|") or a table lost, and reads as it is.
+        static bool Row(string l) => l.Length > 2 && l.StartsWith('|') && l.EndsWith('|');
+        bool TableAt(int at) => at + 1 < lines.Length && Row(lines[at].Trim()) && Row(lines[at + 1].Trim());
         while (i < lines.Length)
         {
             var line = lines[i].Trim();
@@ -954,19 +958,25 @@ public static partial class StudyFileWriter
             {
                 bool numbered = NumberLine().IsMatch(line);
                 var item = numbered ? NumberLine() : BulletLine();
-                sb.Append(numbered ? "<ol>" : "<ul>");
+                // Steps parted by a blank line or a line of working go on counting: each list begins at its own number.
+                int next = numbered ? Number(line) : 0;
+                sb.Append(!numbered ? "<ul>" : next == 1 ? "<ol>" : $"<ol start=\"{next}\">");
                 while (i < lines.Length && lines[i].Trim() is { Length: > 0 } l && item.IsMatch(l))
                 {
-                    sb.Append("<li>").Append(Inline(item.Replace(l, "", 1), linker, marked)).Append("</li>");
+                    // A number passed over is kept; "1." on every line, as Markdown allows, counts on.
+                    int own = numbered ? Number(l) : 0;
+                    bool jumps = own > next;
+                    sb.Append(jumps ? $"<li value=\"{own}\">" : "<li>").Append(Inline(item.Replace(l, "", 1), linker, marked)).Append("</li>");
+                    next = (jumps ? own : next) + 1;
                     i++;
                 }
                 sb.Append(numbered ? "</ol>" : "</ul>");
             }
-            else if (line.StartsWith('|') && line.EndsWith('|') && line.Length > 2)
+            else if (TableAt(i))
             {
                 sb.Append("<div class=\"table\"><table>");
                 bool head = true;
-                while (i < lines.Length && lines[i].Trim() is { Length: > 2 } l && l.StartsWith('|') && l.EndsWith('|'))
+                while (i < lines.Length && lines[i].Trim() is var l && Row(l))
                 {
                     var cells = l[1..^1].Split('|').Select(c => c.Trim()).ToList();
                     i++;
@@ -980,12 +990,14 @@ public static partial class StudyFileWriter
             }
             else
             {
+                // The first line is taken whatever it is.
                 var paragraph = new List<string>();
-                while (i < lines.Length && lines[i].Trim() is { Length: > 0 } l && !BulletLine().IsMatch(l) && !NumberLine().IsMatch(l) && !l.StartsWith('|') && !Regex.IsMatch(l, @"^#{1,6}\s"))
+                do
                 {
-                    paragraph.Add(Inline(l, linker, marked));
+                    paragraph.Add(Inline(lines[i].Trim(), linker, marked));
                     i++;
                 }
+                while (i < lines.Length && lines[i].Trim() is { Length: > 0 } l && !BulletLine().IsMatch(l) && !NumberLine().IsMatch(l) && !TableAt(i) && !Regex.IsMatch(l, @"^#{1,6}\s"));
                 sb.Append("<p>").Append(string.Join("<br>", paragraph)).Append("</p>");
             }
         }
@@ -997,6 +1009,15 @@ public static partial class StudyFileWriter
 
     [GeneratedRegex(@"^\(?[0-9٠-٩۰-۹]{1,2}[.)]\s+")]
     private static partial Regex NumberLine();
+
+    /// <summary>The number a numbered line begins with, in Latin, Arabic or Persian digits.</summary>
+    private static int Number(string line)
+    {
+        int n = 0;
+        foreach (var c in line.TrimStart('(').TakeWhile(char.IsDigit))
+            n = n * 10 + (int)char.GetNumericValue(c);
+        return n;
+    }
 
     /// <summary>A line's bold, its emphasis and its code, and its terms; the rest as text.</summary>
     internal static string Inline(string text, TermLinker? linker, HashSet<int>? marked)
@@ -1020,9 +1041,10 @@ public static partial class StudyFileWriter
 
     /// <summary>
     /// Bold ("**…**"), emphasis ("*…*", or "_…_" between words) and code ("`…`"). A star with a space after it, as in
-    /// "2 * 3", is no emphasis, and neither is a word joined by underscores.
+    /// "2 * 3", is no emphasis, and neither is one between letters or numbers, as in "2*3*4" and "l*w*h" (an Arabic word
+    /// may have a letter such as "و" joined before it), nor a word joined by underscores.
     /// </summary>
-    [GeneratedRegex(@"(\*\*[^*\n]+\*\*|\*(?=\S)[^*\n]*?\S\*|(?<![\p{L}\p{N}])_(?=\S)[^_\n]*?\S_(?![\p{L}\p{N}])|`[^`\n]+`)")]
+    [GeneratedRegex(@"(\*\*[^*\n]+\*\*|(?<![\p{L}\p{N})*-[\u0600-\u06FF]])\*(?=\S)[^*\n]*?\S\*(?![\p{L}\p{N}(*])|(?<![\p{L}\p{N}])_(?=\S)[^_\n]*?\S_(?![\p{L}\p{N}])|`[^`\n]+`)")]
     private static partial Regex Marked();
 
     private static string Linked(string text, TermLinker? linker, HashSet<int>? marked) =>
