@@ -270,7 +270,7 @@ internal sealed class MediaView : FloatView
         var said = CueAt(_cues, at);
         if (!_converted || _caption.Visibility == Visibility.Collapsed || said is not null)
         {
-            _line.Text = said ?? "";
+            _line.Text = SubtitleFile.Plain(said ?? "");
             _caption.Visibility = said is null ? Visibility.Collapsed : Visibility.Visible;
         }
     }
