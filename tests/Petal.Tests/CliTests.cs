@@ -234,6 +234,72 @@ public class CliTests : IDisposable
         Assert.Equal(2, report.GetProperty("results").GetArrayLength());
     }
 
+    [Fact]
+    public async Task A_qr_code_never_writes_over_a_file()
+    {
+        var picture = Picture("logo.png");
+        var before = File.ReadAllBytes(picture);
+        Assert.Equal(2, await Run("qr", "https://example.com", "-o", picture));
+        Assert.Contains("already exists", _err.ToString());
+        Assert.Equal(before, File.ReadAllBytes(picture));
+    }
+
+    [Fact]
+    public async Task A_failure_nobody_expected_gives_exit_code_1_and_json_all_the_same()
+    {
+        var nowhere = Path.Combine(_dir, "no such folder", "code.png");
+        Assert.Equal(1, await Run("qr", "hi", "-o", nowhere, "--json"));
+        using var json = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        Assert.Equal(1, json.RootElement.GetProperty("exitCode").GetInt32());
+        Assert.NotEmpty(json.RootElement.GetProperty("messages").EnumerateArray());
+
+        // What a command made is in the results, not only in the lines.
+        _out.GetStringBuilder().Clear();
+        var made = Path.Combine(_dir, "made.svg");
+        Assert.Equal(0, await Run("qr", "hi", "-o", made, "--json"));
+        using var ok = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        Assert.Equal(made, ok.RootElement.GetProperty("results")[0].GetProperty("outputs")[0].GetString());
+    }
+
+    [Fact]
+    public async Task The_ai_commands_look_in_the_models_folder_the_user_chose()
+    {
+        var chosen = Directory.CreateDirectory(Path.Combine(_dir, "models")).FullName;
+        var settings = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(settings, System.Text.Json.JsonSerializer.Serialize(new { ModelsFolder = chosen }));
+        var saved = Petal.Core.Models.ModelStore.Folder;
+        Petal.Cli.Cli.SettingsFileForTests = settings;
+        try
+        {
+            Petal.Core.Models.ModelStore.Folder = Petal.Core.Models.ModelStore.DefaultFolder;
+            await Run("version");
+            Assert.Equal(chosen, Petal.Core.Models.ModelStore.Folder);
+        }
+        finally
+        {
+            Petal.Cli.Cli.SettingsFileForTests = null;
+            Petal.Core.Models.ModelStore.Folder = saved;
+        }
+    }
+
+    [Fact]
+    public async Task An_empty_file_doesnt_hold_up_the_files_after_it()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "watched")).FullName;
+        using var stop = new CancellationTokenSource();
+        var watching = new Petal.Cli.Cli(_out, _err, showProgress: false).RunAsync(["watch", folder, "--to", "jpg"], stop.Token);
+        await Task.Delay(500);
+        File.WriteAllBytes(Path.Combine(folder, "New Text Document.png"), []);
+        await Task.Delay(300);
+        File.Move(Picture("photo.png"), Path.Combine(folder, "photo.png"));
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline && !File.Exists(Path.Combine(folder, "photo.jpg")))
+            await Task.Delay(200);
+        stop.Cancel();
+        await watching;
+        Assert.True(File.Exists(Path.Combine(folder, "photo.jpg")));
+    }
+
     [Theory]
     [InlineData(@"C:\in\a.png.crdownload", true)]
     [InlineData(@"C:\in\~$report.docx", true)]

@@ -112,6 +112,9 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             return Ok;
         }
         var rest = args.Skip(1).ToList();
+        // The AI commands look for the models where the user keeps them (Settings › AI › Change Folder…).
+        if (Petal.Core.Models.ModelStore.Folder == Petal.Core.Models.ModelStore.DefaultFolder)
+            Petal.Core.Models.ModelStore.Folder = Petal.Core.Models.ModelStore.FolderFor(UserModelsFolder());
         try
         {
             return args[0].ToLowerInvariant() switch
@@ -171,6 +174,14 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             ClearProgress();
             error.WriteLine("Cancelled.");
             return Cancelled;
+        }
+        catch (Exception ex)
+        {
+            // A folder that isn't there, a file another program holds, a read-only place: said in a line, with
+            // the documented exit code and, with --json, the JSON object all the same.
+            ClearProgress();
+            error.WriteLine(ex.Message);
+            return Failed;
         }
     }
 
@@ -533,13 +544,27 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         }
         Note($"Watching {folder}: new files become {FavouriteLabel(favourite)}. Ctrl+C stops.");
         var done = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        var waited = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int failures = 0;
         try
         {
             await foreach (var file in queue.Reader.ReadAllAsync(ct))
             {
-                if (Ignored(file, made) || !File.Exists(file) || !await SettledAsync(file, ct))
+                if (Ignored(file, made) || !File.Exists(file))
                     continue;
+                // A file still being written, empty, or held open by a program is looked at again later, at the
+                // back of the queue, so the files after it aren't kept waiting.
+                if (!await SettledAsync(file, ct, tries: 4))
+                {
+                    int times = waited.GetValueOrDefault(file) + 1;
+                    waited[file] = times;
+                    if (times < 200 && File.Exists(file))
+                        _ = Task.Delay(3000, ct).ContinueWith(_ => queue.Writer.TryWrite(file), TaskContinuationOptions.OnlyOnRanToCompletion);
+                    else if (File.Exists(file))
+                        Skip(file, "It stayed empty or in use by another program.");
+                    continue;
+                }
+                waited.Remove(file);
                 var written = File.GetLastWriteTimeUtc(file);
                 if (done.TryGetValue(file, out var last) && last == written)
                     continue;
@@ -572,10 +597,10 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
     /// Waits until a file has stopped growing and nothing is writing it, as a copy or a download finishes.
     /// False when it goes away meanwhile.
     /// </summary>
-    internal static async Task<bool> SettledAsync(string file, CancellationToken ct, int pauseMs = 600)
+    internal static async Task<bool> SettledAsync(string file, CancellationToken ct, int pauseMs = 600, int tries = 2000)
     {
         long size = -1;
-        for (int i = 0; i < 2000; i++)
+        for (int i = 0; i < tries; i++)
         {
             try
             {
@@ -587,7 +612,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
                 }
                 size = now;
             }
-            catch (FileNotFoundException)
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return false;
             }
@@ -760,13 +785,17 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             return Ok;
         }
         var path = Path.GetFullPath(file);
+        // Nothing is ever written over, as the help says.
+        if (File.Exists(path))
+            throw new UsageException($"{path} already exists.");
         if (path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             await File.WriteAllTextAsync(path, QrGenerator.ToSvg(modules, "#000000", "#FFFFFF"));
         else if (path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             await File.WriteAllBytesAsync(path, QrGenerator.ToPng(modules, 16, MagickColors.Black, MagickColors.White));
         else
             throw new UsageException("Save the code as .png or .svg.");
-        return Print(path);
+        Saved(text, [path]);
+        return Ok;
     }
 
     /// <summary>The code drawn with half blocks, two rows per line, light modules lit (for dark terminals).</summary>
@@ -840,8 +869,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         var runner = new Petal.Recipes.RecipeRunner(Converters, UserDefaults());
         var saved = await runner.RunAsync(recipe, files, a.OutputFolder(), new Progress<double>(f => ShowProgress(recipe.Name, f)), ct);
         ClearProgress();
-        foreach (var path in saved)
-            output.WriteLine(path);
+        Saved(request, saved);
         return Ok;
     }
 
@@ -916,12 +944,11 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             {
                 await VoiceCleaner.CleanAsync(file, path, new CleanVoiceOptions(db) { Settings = UserDefaults() }, new Progress<double>(f => ShowProgress(Path.GetFileName(file), f)), ct);
                 ClearProgress();
-                output.WriteLine(path);
+                Saved(file, [path]);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                ClearProgress();
-                error.WriteLine($"{Path.GetFileName(file)}: {ex.Message}");
+                Fail(file, ex.Message);
                 failed++;
             }
         }
@@ -946,13 +973,11 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             {
                 var stems = await StemSplitter.SplitAsync(file, folder, extension, options, new Progress<double>(f => ShowProgress(Path.GetFileName(file), f)), ct);
                 ClearProgress();
-                foreach (var stem in stems)
-                    output.WriteLine(stem);
+                Saved(file, stems);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                ClearProgress();
-                error.WriteLine($"{Path.GetFileName(file)}: {ex.Message}");
+                Fail(file, ex.Message);
                 failed++;
             }
         }
@@ -980,7 +1005,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             ClearProgress();
             var path = OutputNaming.Unique(outDir ?? Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + "." + into, OutputNaming.ExtensionOf(file));
             await File.WriteAllTextAsync(path, translated, new System.Text.UTF8Encoding(true), ct);
-            output.WriteLine(path);
+            Saved(file, [path]);
         }
         return Ok;
     }
@@ -1038,7 +1063,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         var path = OutputNaming.ForTool(file, ToolRegistry.Get(ToolId.ReadAloud), outputDirectory: a.OutputFolder());
         await Speech.SpeakToFileAsync(content, voice, speed, path, Path.GetFileNameWithoutExtension(file), new Progress<double>(f => ShowProgress(voice.Name, f)), ct);
         ClearProgress();
-        output.WriteLine(path);
+        Saved(file, [path]);
         return Ok;
     }
 
@@ -1059,7 +1084,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         var tool = ToolRegistry.Get(ToolId.MakeSearchable);
         int failed = 0;
 
-        async Task MakeAsync(string input, string label, string path)
+        async Task MakeAsync(string input, string source, string label, string path)
         {
             try
             {
@@ -1068,20 +1093,20 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
                 if (!result.Written)
                 {
                     error.WriteLine($"{label}: every page already has text.");
+                    Skip(source, "Every page already has text.");
                     return;
                 }
-                output.WriteLine(path);
+                Saved(source, [path]);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                ClearProgress();
-                error.WriteLine($"{label}: {ex.Message}");
+                Fail(source, ex.Message);
                 failed++;
             }
         }
 
         foreach (var pdf in pdfs)
-            await MakeAsync(pdf, Path.GetFileName(pdf), OutputNaming.ForTool(pdf, tool, outputDirectory: outDir));
+            await MakeAsync(pdf, pdf, Path.GetFileName(pdf), OutputNaming.ForTool(pdf, tool, outputDirectory: outDir));
         if (pictures.Count > 0)
         {
             var pages = Path.Combine(Path.GetTempPath(), "Petal", $"pages-{Guid.NewGuid():N}.pdf");
@@ -1089,7 +1114,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             try
             {
                 await PdfCreator.CreateAsync(pictures, pages, new PdfCreateOptions(), null, ct);
-                await MakeAsync(pages, Path.GetFileName(pictures[0]), OutputNaming.ForTool(pictures[0], tool, outputDirectory: outDir));
+                await MakeAsync(pages, pictures[0], Path.GetFileName(pictures[0]), OutputNaming.ForTool(pictures[0], tool, outputDirectory: outDir));
             }
             finally
             {
@@ -1300,7 +1325,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         var folder = OutputNaming.ForTool(file, ToolRegistry.Get(ToolId.CollectFiles), outputDirectory: a.OutputFolder());
         var result = await ProjectCollector.CollectAsync(plan, folder, new CollectOptions(!a.Has("no-fonts")), new Progress<double>(f => ShowProgress(Path.GetFileName(file), f)), ct);
         ClearProgress();
-        output.WriteLine(result.Folder);
+        Saved(file, [result.Folder]);
         error.WriteLine($"{result.Copied} files collected, {result.Missing} missing, {result.Fonts} fonts{(result.Relinked ? "; the copied project points at them" : "")}.");
         return result.Missing == 0 ? Ok : Failed;
     }
@@ -1344,7 +1369,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             case "gpl": File.WriteAllText(path, Swatches.ToGpl(swatches, stem)); break;
             default: Swatches.WriteSheet(swatches, path); break;
         }
-        output.WriteLine(path);
+        Saved(file, [path]);
         return Ok;
     }
 
@@ -1384,6 +1409,14 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
             ct.ThrowIfCancellationRequested();
             return Fail(file, ex.Message);
         }
+    }
+
+    /// <summary>Prints what a command made, and puts it in the --json report's results.</summary>
+    private void Saved(string input, IReadOnlyList<string> outputs)
+    {
+        foreach (var path in outputs)
+            output.WriteLine(path);
+        _report?.Results.Add(new(input, outputs));
     }
 
     private int Fail(string file, string message)
@@ -1474,8 +1507,28 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         return new ConversionSettings();
     }
 
+    /// <summary>The folder chosen for AI models in DropWheel's Settings; null for the usual one.</summary>
+    internal static string? UserModelsFolder(string? settingsFile = null)
+    {
+        settingsFile ??= SettingsFile;
+        try
+        {
+            if (File.Exists(settingsFile))
+            {
+                var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+                return JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsFile), options)?.ModelsFolder;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+        }
+        return null;
+    }
+
     private sealed class SavedSettings
     {
+        public string? ModelsFolder { get; set; }
+
         public ConversionSettings? Conversion { get; set; }
 
         public List<Petal.Recipes.Recipe>? Recipes { get; set; }
@@ -1561,8 +1614,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         {
             var saved = await runner.RunAsync(matches[0], files, a.OutputFolder(), progress, ct);
             ClearProgress();
-            foreach (var path in saved)
-                output.WriteLine(path);
+            Saved(matches[0].Name, saved);
             return Ok;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not UsageException)

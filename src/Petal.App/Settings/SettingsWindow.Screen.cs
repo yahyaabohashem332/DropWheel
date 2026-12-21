@@ -245,7 +245,11 @@ public sealed partial class SettingsWindow
                 _ = Task.Run(() => Shell.ExplorerThumbnails.Apply(v));
             }));
         panel.Children.Add(Text("Other programs", "Petal.Label").WithMargin(0, 18, 0, 0));
-        panel.Children.Add(Switch("Let other programs run petals", "Stream Deck, AutoHotkey, Power Automate, scripts and the petal command can run DropWheel's own petals and open its wheels, for this Windows user only. Your own scripts on the wheels can't be run this way.", _s.LocalApi, v => _s.LocalApi = v));
+        panel.Children.Add(Switch("Let other programs run petals", "Stream Deck, AutoHotkey, Power Automate, scripts and the petal command can run DropWheel's own petals and open its wheels, for this Windows user only. Your own scripts on the wheels can't be run this way.", _s.LocalApi, v =>
+            {
+                _s.LocalApi = v;
+                App.Current.ApplyLocalApi(v);
+            }));
         var deck = System.IO.Path.Combine(AppContext.BaseDirectory, "integrations", "Petal.streamDeckPlugin");
         if (System.IO.File.Exists(deck))
         {

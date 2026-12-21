@@ -80,6 +80,9 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? Clicked;
 
+    /// <summary>Just before the menu opens: a chance to make it say what is true now.</summary>
+    public event Action? Opening;
+
     /// <summary>Windows has the icon in the notification area.</summary>
     public bool Shown { get; private set; }
 
@@ -224,6 +227,7 @@ public sealed class TrayIcon : IDisposable
 
     private void ShowMenu()
     {
+        Opening?.Invoke();
         if (Menu is null)
             return;
         // The menu must belong to a foreground window or it will not close when clicking away.

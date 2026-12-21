@@ -28,7 +28,9 @@ public static class Log
                 var info = new FileInfo(FilePath);
                 if (info.Exists && info.Length > 2_000_000)
                     File.Move(FilePath, FilePath + ".old", overwrite: true);
-                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
+                // The Gregorian calendar whatever the region (a Hijri or Buddhist year can't be matched to a report).
+                var when = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+                File.AppendAllText(FilePath, $"{when} {level} {message}{Environment.NewLine}");
             }
         }
         catch

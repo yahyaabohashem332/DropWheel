@@ -80,6 +80,11 @@ spanish.TaskStartup=Iniciar DropWheel al iniciar sesión en Windows
 spanish.TaskMenu=Añadir «Convertir con DropWheel» al menú contextual del Explorador de archivos
 spanish.TaskPath=Añadir el comando «petal» a la línea de comandos (PATH)
 spanish.StartNow=Iniciar DropWheel ahora
+english.DeleteOwn=Also delete your Recording Studio projects that were never saved as videos, and the Time Tracker's log?%n%nChoose No to keep them, for when DropWheel is installed again.
+arabic.DeleteOwn=هل تحذف أيضاً مشاريع استوديو التسجيل التي لم تُحفظ فيديو بعد، وسجلّ متتبّع الوقت؟%n%nاختر «لا» للاحتفاظ بها إلى أن تثبّت DropWheel من جديد.
+turkish.DeleteOwn=Henüz video olarak kaydedilmemiş Kayıt Stüdyosu projeleriniz ve Zaman Takibi kayıtları da silinsin mi?%n%nDropWheel'i yeniden kurduğunuzda kullanmak üzere saklamak için Hayır'ı seçin.
+french.DeleteOwn=Supprimer aussi vos projets du Studio d'enregistrement jamais enregistrés en vidéo, et le journal du Suivi du temps ?%n%nChoisissez Non pour les garder, au cas où DropWheel serait réinstallé.
+spanish.DeleteOwn=¿Eliminar también los proyectos del Estudio de grabación que nunca se guardaron como vídeo y el registro del Registro de tiempo?%n%nElige No para conservarlos por si vuelves a instalar DropWheel.
 
 [Tasks]
 Name: "startup"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:Options}"
@@ -107,6 +112,12 @@ Root: HKCU; Subkey: "Software\Classes\Directory\shell\Petal"; ValueType: string;
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\Petal"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Petal.exe"",0"; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\Petal\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Petal.exe"" --wheel ""%1"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: path; Check: NeedsAddPath(ExpandConstant('{app}'))
+; The choices above, for DropWheel's first start: its own settings would otherwise turn both on again.
+Root: HKCU; Subkey: "Software\Petal"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Petal\Setup"; ValueType: dword; ValueName: "Startup"; ValueData: 1; Tasks: startup; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Petal\Setup"; ValueType: dword; ValueName: "Startup"; ValueData: 0; Tasks: not startup; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Petal\Setup"; ValueType: dword; ValueName: "ContextMenu"; ValueData: 1; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Petal\Setup"; ValueType: dword; ValueName: "ContextMenu"; ValueData: 0; Tasks: not contextmenu; Flags: uninsdeletekey
 
 [Run]
 ; "--installed": Petal shows its window, so it is plain that it is installed and running.
@@ -120,7 +131,16 @@ Filename: "{cmd}"; Parameters: "/c taskkill /im Petal.exe /f"; Flags: runhidden;
 Filename: "{app}\Petal.exe"; Parameters: "--unregister-shell"; Flags: runhidden waituntilterminated; RunOnceId: "PetalShell"
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{localappdata}\Petal"
+; Only what DropWheel can download or make again. The Recording Studio's projects and the Time Tracker's log
+; are the user's own: the uninstaller asks about them (see CurUninstallStepChanged).
+Type: filesandordirs; Name: "{localappdata}\Petal\models"
+Type: filesandordirs; Name: "{localappdata}\Petal\cache"
+Type: filesandordirs; Name: "{localappdata}\Petal\updates"
+Type: filesandordirs; Name: "{localappdata}\Petal\Samples"
+Type: files; Name: "{localappdata}\Petal\search.db*"
+Type: files; Name: "{localappdata}\Petal\rates.json"
+Type: files; Name: "{localappdata}\Petal\petal.log*"
+Type: dirifempty; Name: "{localappdata}\Petal"
 ; Put there by DropWheel itself when its right-click switch was turned on later.
 Type: files; Name: "{usersendto}\DropWheel.lnk"
 
@@ -135,6 +155,25 @@ begin
     Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Current) + ';') = 0;
 end;
 
+function IsOurs(Command: string): Boolean;
+begin
+  Result := Pos(Uppercase(ExpandConstant('{app}\Petal.exe')), Uppercase(Command)) > 0;
+end;
+
+{ DropWheel writes these itself when its switches are turned on in Settings, so the setup's own entries }
+{ aren't all of them: take out every one that starts this copy. }
+procedure RemoveOwnEntries();
+var
+  Command: string;
+begin
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\*\shell\Petal\command', '', Command) and IsOurs(Command) then
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\*\shell\Petal');
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\Directory\shell\Petal\command', '', Command) and IsOurs(Command) then
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Directory\shell\Petal');
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Petal', Command) and IsOurs(Command) then
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Petal');
+end;
+
 { Take Petal's folder back out of the user's PATH. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
@@ -143,6 +182,15 @@ var
 begin
   if CurUninstallStep <> usPostUninstall then
     exit;
+  RemoveOwnEntries();
+  Dir := ExpandConstant('{localappdata}\Petal');
+  if (DirExists(Dir + '\studio') or DirExists(Dir + '\time')) and not UninstallSilent then
+    if MsgBox(CustomMessage('DeleteOwn'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      DelTree(Dir + '\studio', True, True, True);
+      DelTree(Dir + '\time', True, True, True);
+      RemoveDir(Dir);
+    end;
   if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Current) then
     exit;
   Dir := ExpandConstant('{app}');
