@@ -20,24 +20,28 @@ public static class StudioLibrary
     }
 
     /// <summary>Every project that can be read, newest first.</summary>
-    public static List<StudioProject> All()
+    public static List<StudioProject> All(string? folder = null)
     {
-        if (!Directory.Exists(Folder))
+        folder ??= Folder;
+        if (!Directory.Exists(folder))
             return [];
-        return Directory.EnumerateDirectories(Folder)
+        return Directory.EnumerateDirectories(folder)
             .Select(StudioProject.Load)
             .OfType<StudioProject>()
             .OrderByDescending(p => p.Made)
             .ToList();
     }
 
-    /// <summary>The project a video was saved from (or that was made from it), if it is still here.</summary>
-    public static StudioProject? ForVideo(string path)
+    /// <summary>
+    /// The project a video was saved from, that was made from it, or whose own recording it is (a screen.mp4 opened
+    /// from the project's folder, after DropWheel closed before the video was saved), if it is still here.
+    /// </summary>
+    public static StudioProject? ForVideo(string path, string? folder = null)
     {
         var full = Path.GetFullPath(path);
-        return All().FirstOrDefault(p =>
+        return All(folder).FirstOrDefault(p =>
             p.Exported is { } exported && string.Equals(Path.GetFullPath(exported), full, StringComparison.OrdinalIgnoreCase)
-            || Path.IsPathRooted(p.Video) && string.Equals(Path.GetFullPath(p.Video), full, StringComparison.OrdinalIgnoreCase));
+            || string.Equals(Path.GetFullPath(p.PathOf(p.Video)), full, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Removes the oldest projects beyond <see cref="Kept"/>, and folders left without a project, but never <paramref name="keep"/>.</summary>

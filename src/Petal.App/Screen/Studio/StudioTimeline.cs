@@ -393,12 +393,14 @@ internal sealed class StudioTimeline : FrameworkElement
                 _viewStart = centre - span / 2;
                 _viewEnd = centre + span / 2;
                 break;
+            // Bounds as Math.Max and Math.Min rather than Math.Clamp, which throws when a recording or a stretch is
+            // shorter than the least length, or rounding puts the upper bound a hair under the lower.
             case Mode.TrimStart:
-                TrimStart = Math.Clamp(t, 0, TrimEnd - MinLength);
+                TrimStart = Math.Max(0, Math.Min(t, TrimEnd - MinLength));
                 Scrub(TrimStart, edited: true);
                 break;
             case Mode.TrimEnd:
-                TrimEnd = Math.Clamp(t, TrimStart + MinLength, _duration);
+                TrimEnd = Math.Min(_duration, Math.Max(t, TrimStart + MinLength));
                 Scrub(TrimEnd, edited: true);
                 break;
             case Mode.CreateZoom or Mode.CreateEdit:
@@ -492,22 +494,24 @@ internal sealed class StudioTimeline : FrameworkElement
         {
             var z = Zooms[_index];
             var (low, high) = Room(Zooms, _index, s => s.Start, s => s.End, _duration);
+            double start = Math.Max(low, Math.Min(t - _grab, high - z.Length));
             Zooms[_index] = _mode switch
             {
-                Mode.MoveZoom => z with { Start = Math.Clamp(t - _grab, low, high - z.Length), End = Math.Clamp(t - _grab, low, high - z.Length) + z.Length },
-                Mode.ZoomStart => z with { Start = Math.Clamp(t, low, z.End - MinLength) },
-                _ => z with { End = Math.Clamp(t, z.Start + MinLength, high) },
+                Mode.MoveZoom => z with { Start = start, End = start + z.Length },
+                Mode.ZoomStart => z with { Start = Math.Max(low, Math.Min(t, z.End - MinLength)) },
+                _ => z with { End = Math.Min(high, Math.Max(t, z.Start + MinLength)) },
             };
         }
         else
         {
             var z = Edits[_index];
             var (low, high) = Room(Edits, _index, s => s.Start, s => s.End, _duration);
+            double start = Math.Max(low, Math.Min(t - _grab, high - z.Length));
             Edits[_index] = _mode switch
             {
-                Mode.MoveEdit => z with { Start = Math.Clamp(t - _grab, low, high - z.Length), End = Math.Clamp(t - _grab, low, high - z.Length) + z.Length },
-                Mode.EditStart => z with { Start = Math.Clamp(t, low, z.End - MinLength) },
-                _ => z with { End = Math.Clamp(t, z.Start + MinLength, high) },
+                Mode.MoveEdit => z with { Start = start, End = start + z.Length },
+                Mode.EditStart => z with { Start = Math.Max(low, Math.Min(t, z.End - MinLength)) },
+                _ => z with { End = Math.Min(high, Math.Max(t, z.Start + MinLength)) },
             };
         }
     }
@@ -539,10 +543,28 @@ internal sealed class StudioTimeline : FrameworkElement
                 }
             }
         }
+        // A stretch dragged out shorter than the least length grows to it, as far as the next one lets it; in a gap
+        // too small it goes, so two never overlap.
         else if (mode is Mode.CreateZoom && _index >= 0 && Zooms[_index].Length < MinLength)
-            Zooms[_index] = Zooms[_index] with { End = Math.Min(_duration, Zooms[_index].Start + MinLength) };
+        {
+            var (_, high) = Room(Zooms, _index, z => z.Start, z => z.End, _duration);
+            Zooms[_index] = Zooms[_index] with { End = Math.Min(high, Zooms[_index].Start + MinLength) };
+            if (Zooms[_index].Length < MinLength - 1e-6)
+            {
+                Zooms.RemoveAt(_index);
+                Select(0, -1);
+            }
+        }
         else if (mode is Mode.CreateEdit && _index >= 0 && Edits[_index].Length < MinLength)
-            Edits[_index] = Edits[_index] with { End = Math.Min(_duration, Edits[_index].Start + MinLength) };
+        {
+            var (_, high) = Room(Edits, _index, z => z.Start, z => z.End, _duration);
+            Edits[_index] = Edits[_index] with { End = Math.Min(high, Edits[_index].Start + MinLength) };
+            if (Edits[_index].Length < MinLength - 1e-6)
+            {
+                Edits.RemoveAt(_index);
+                Select(0, -1);
+            }
+        }
         _mode = Mode.None;
         if (IsMouseCaptured)
             ReleaseMouseCapture();

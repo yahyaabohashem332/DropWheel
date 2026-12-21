@@ -104,7 +104,20 @@ internal static class ScrollCapture
         var bitmap = BitmapSource.Create(stitcher.Width, stitcher.Height, 96, 96, PixelFormats.Bgra32, null, stitcher.Result(), stitcher.Width * 4);
         bitmap.Freeze();
         // Saved, copied, and a card with where it is (and what stopped the scrolling, if anything did).
-        var path = Wheels.Screenshots.Keep(bitmap, "Scrolling screenshot saved and copied", problem);
+        string path;
+        try
+        {
+            path = Wheels.Screenshots.Keep(bitmap, "Scrolling screenshot saved and copied", problem);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // The folder can't be written or the disk is full: the picture still goes on the clipboard, and that is said.
+            Log.Info($"The scrolling screenshot couldn't be saved: {ex.Message}");
+            bool copied = Wheels.Screenshots.Copy(bitmap);
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("The screenshot couldn't be saved"),
+                copied ? L.T("It is on the clipboard, ready to paste.") : L.T("Check that the folder for screenshots can be written and has room."));
+            return;
+        }
         var at = new ScreenPoint(middle.X, middle.Y);
         openFiles?.Invoke(path, at);
     }

@@ -72,7 +72,7 @@ internal static class Workspaces
         foreach (var place in workspace.Windows)
         {
             var window = Find(place, used);
-            if (window == IntPtr.Zero && place.ExePath is { } exe && File.Exists(exe))
+            if (window == IntPtr.Zero && !IsFrameHost(place) && place.ExePath is { } saved && Installed(saved) is { } exe)
             {
                 try
                 {
@@ -103,11 +103,54 @@ internal static class Workspaces
             Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.F("{0} is ready", workspace.Name), L.P(missing, "{0} app couldn't be opened", "{0} apps couldn't be opened"), null);
     }
 
+    /// <summary>
+    /// A window of Windows' frame for Store apps (Calculator, Settings…): every such app shows as this one program, so
+    /// its window is found by its title only, and the frame itself isn't started (it shows nothing on its own).
+    /// </summary>
+    internal static bool IsFrameHost(WorkspaceWindow place) => string.Equals(place.Program, "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetFileName(place.ExePath ?? ""), "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The program as it is installed now: where it was saved, or, for a program that puts its version in its
+    /// folder's name ("app-1.0.9", "Name_1.2.3_x64__…") and has been updated since, the same file in a sibling
+    /// folder of the same kind (the newest). Null when there is none.
+    /// </summary>
+    internal static string? Installed(string exe)
+    {
+        if (File.Exists(exe))
+            return exe;
+        try
+        {
+            var folder = Path.GetDirectoryName(exe);
+            var parent = folder is null ? null : Path.GetDirectoryName(folder);
+            if (folder is null || parent is null || !Directory.Exists(parent))
+                return null;
+            var name = Path.GetFileName(folder);
+            // What comes before the first digit is the kind of folder: "app-", "Name_".
+            int digit = name.IndexOfAny("0123456789".ToCharArray());
+            if (digit <= 0)
+                return null;
+            var kind = name[..digit];
+            return Directory.EnumerateDirectories(parent, kind + "*")
+                .Select(d => Path.Combine(d, Path.GetFileName(exe)))
+                .Where(File.Exists)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A window of the same program not used yet: the one with the same title first.</summary>
     private static IntPtr Find(WorkspaceWindow place, HashSet<IntPtr> used)
     {
         var candidates = RunningApps.List().Where(w => !used.Contains(w.Handle) &&
             (place.ExePath is not null && string.Equals(w.ExePath, place.ExePath, StringComparison.OrdinalIgnoreCase) || string.Equals(w.Program, place.Program, StringComparison.OrdinalIgnoreCase))).ToList();
+        // Store apps all share the frame's name: another one's window would be taken.
+        if (IsFrameHost(place))
+            return candidates.FirstOrDefault(w => w.Title == place.Title)?.Handle ?? IntPtr.Zero;
         return (candidates.FirstOrDefault(w => w.Title == place.Title) ?? candidates.FirstOrDefault())?.Handle ?? IntPtr.Zero;
     }
 

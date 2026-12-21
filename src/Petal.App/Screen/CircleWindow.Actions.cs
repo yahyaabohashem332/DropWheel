@@ -68,19 +68,23 @@ internal sealed partial class CircleWindow
             Log.Error(ex, $"Circle Anything: {id}");
             if (_card is { } card && card.IsLoaded)
             {
-                card.Done(L.T("It didn't work. The activity log has the details."));
+                card.Done(Failure(ex));
             }
             else if (IsLoaded)
             {
-                ShowCard("alert", "Something went wrong").Done(L.T("It didn't work. The activity log has the details."));
+                ShowCard("alert", "Something went wrong").Done(Failure(ex));
             }
             else
             {
                 // The still was already put away (Save, Tools, Cut Out close it first): a card of its own says so.
-                Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Something went wrong"), L.T("It didn't work. The activity log has the details."));
+                Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Something went wrong"), Failure(ex));
             }
         }
     }
+
+    /// <summary>What a failure is told as: a cloud model's own reason (a refused key, no connection) or a text too long, else that it didn't work.</summary>
+    private static string Failure(Exception ex) =>
+        ex is Petal.Recipes.Cloud.CloudException or TextTooLongException ? L.T(ex.Message) : L.T("It didn't work. The activity log has the details.");
 
     // ---------- words ----------
 
@@ -227,7 +231,7 @@ internal sealed partial class CircleWindow
             catch (Exception ex) when (ex is InvalidOperationException or IOException)
             {
                 Log.Error(ex, "Circle Anything: asking");
-                card.Done(L.T("It didn't work. The activity log has the details."));
+                card.Done(Failure(ex));
             }
         };
     }
@@ -260,7 +264,8 @@ internal sealed partial class CircleWindow
         }
         card.Busy(Petal.App.Settings.AiSetup.Writing("Summarizing on this PC…"));
         var text = c.Prose;
-        var answer = await AskPetal.WriteAsync(AskPetal.Instructions.Summary(true, KeyboardLayout.LooksArabicLanguage(text)), text, s => Dispatcher.BeginInvoke(() => { if (!ct.IsCancellationRequested) card.Text = s; }), 500, ct);
+        // The whole text summarised, however long: a long one is read a part at a time first.
+        var answer = await AskPetal.SummarizeAsync(text, true, KeyboardLayout.LooksArabicLanguage(text), s => Dispatcher.BeginInvoke(() => { if (!ct.IsCancellationRequested) card.Text = s; }), ct);
         card.Text = answer;
         WaysChip(card, AskPetal.Models, () => _ = RunAsync("summary"));
         card.Done(answer.Length == 0 ? L.T("Nothing came back. Try again.") : "");
