@@ -270,7 +270,7 @@ internal sealed class MediaView : FloatView
         var said = CueAt(_cues, at);
         if (!_converted || _caption.Visibility == Visibility.Collapsed || said is not null)
         {
-            _line.Text = said ?? "";
+            _line.Text = SubtitleFile.Plain(said ?? "");
             // A subtitle reads in its own direction ("Where did we park the car?" keeps its question mark at the end).
             _line.FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(_line.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             _caption.Visibility = said is null ? Visibility.Collapsed : Visibility.Visible;

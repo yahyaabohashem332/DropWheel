@@ -77,9 +77,10 @@ public static class ImageTransformer
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(0.85);
                 var target = ToolSupport.OutputFormat(outputPath, format);
-                await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(source, format, target), cancellationToken);
+                using var more = ToolSupport.MorePages(inputPath, format, target, page => Apply(page, transform, null, cancellationToken));
+                progress?.Report(0.85);
+                await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(source, format, target) with { MorePages = more.Pages }, cancellationToken);
             }
             finally
             {

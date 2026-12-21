@@ -17,12 +17,12 @@ public sealed class ModelConverter : IConverter
     public bool CanConvert(FileFormat from, FileFormat to) =>
         from.Family == FormatFamily.Model && (to.Family == FormatFamily.Model || to == F.Png) && ConversionMatrix.CanConvert(from, to);
 
-    internal static Model3D Read(string path, FileFormat format) => format.Id switch
+    internal static Model3D Read(string path, FileFormat format, CancellationToken cancellationToken = default) => format.Id switch
     {
         "stl" => Stl.Read(path),
         "obj" => Obj.Read(path),
         "ply" => Ply.Read(path),
-        "3mf" => ThreeMf.Read(path),
+        "3mf" => ThreeMf.Read(path, cancellationToken),
         "glb" or "gltf" => Gltf.Read(path),
         _ => throw new NotSupportedException($"DropWheel can't read {format.Label} models."),
     };
@@ -33,7 +33,7 @@ public sealed class ModelConverter : IConverter
             if (string.Equals(Path.GetFullPath(job.InputPath), Path.GetFullPath(job.OutputPath), StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The output path must differ from the input path.");
             progress?.Report(0.05);
-            var model = Read(job.InputPath, job.From);
+            var model = Read(job.InputPath, job.From, cancellationToken);
             model.Name ??= F.BaseName(job.InputPath);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.5);
@@ -44,14 +44,20 @@ public sealed class ModelConverter : IConverter
             {
                 // The OBJ, its .mtl and its pictures, written together and put in place together.
                 var stem = Path.GetFileNameWithoutExtension(job.OutputPath);
-                while (File.Exists(Path.Combine(folder, stem + ".mtl")) || File.Exists(Path.Combine(folder, stem + ".obj")))
-                    stem += " 2";
                 var scratch = Path.Combine(Path.GetTempPath(), "petal-obj-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(scratch);
+                var placed = new List<string>();
                 try
                 {
+                    // A name none of whose files are there yet, pictures included: an earlier conversion may have left one.
                     var written = Obj.Write(model, scratch, stem);
-                    var placed = new List<string>();
+                    while (written.Any(file => File.Exists(Path.Combine(folder, Path.GetFileName(file)))))
+                    {
+                        foreach (var file in written)
+                            File.Delete(file);
+                        stem += " 2";
+                        written = Obj.Write(model, scratch, stem);
+                    }
                     foreach (var file in written)
                     {
                         var target = Path.Combine(folder, Path.GetFileName(file));
@@ -60,6 +66,13 @@ public sealed class ModelConverter : IConverter
                     }
                     progress?.Report(1);
                     return new JobResult(placed);
+                }
+                catch
+                {
+                    // Half a set would point at pictures that aren't its own.
+                    foreach (var file in placed)
+                        try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    throw;
                 }
                 finally
                 {

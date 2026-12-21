@@ -4,7 +4,7 @@ using System.Text;
 namespace Petal.Engines.Imaging.Tests;
 
 /// <summary>A layer for <see cref="PsdWriter"/>: a solid colour rectangle, or a group marker.</summary>
-internal sealed record TestLayer(string Name, int Left, int Top, int Width, int Height, (byte R, byte G, byte B) Colour, byte Opacity = 255, bool Hidden = false, int Section = 0);
+internal sealed record TestLayer(string Name, int Left, int Top, int Width, int Height, (byte R, byte G, byte B) Colour, byte Opacity = 255, bool Hidden = false, int Section = 0, string Blend = "norm");
 
 /// <summary>
 /// Writes small uncompressed Photoshop files the way Photoshop structures them (Adobe's PSD
@@ -73,7 +73,8 @@ internal static class PsdWriter
                 U16(info, (ushort)id);
                 Size(info, 2 + (long)w * h, large);
             }
-            info.Write("8BIMnorm"u8);
+            info.Write("8BIM"u8);
+            info.Write(Encoding.ASCII.GetBytes(layer.Blend));
             info.WriteByte(layer.Opacity);
             info.WriteByte(0);
             info.WriteByte(layer.Hidden ? (byte)2 : (byte)0);

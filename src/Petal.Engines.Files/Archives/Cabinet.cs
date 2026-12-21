@@ -39,9 +39,13 @@ internal static class Cabinet
     /// <summary>A file the cabinet held: where it was put, its path inside, and when it was last changed.</summary>
     public sealed record Extracted(string FullPath, string Path, DateTime? Modified);
 
-    /// <summary>Extracts every file of the cabinet into <paramref name="folder"/>, keeping its folders.</summary>
-    public static List<Extracted> Extract(string cabinet, string folder)
+    /// <summary>
+    /// Extracts every file of the cabinet into <paramref name="folder"/>, under numbers: two names that differ only in
+    /// their capitals would otherwise be one file. <see cref="Extracted.Path"/> has each one's own.
+    /// </summary>
+    public static List<Extracted> Extract(string cabinet, string folder, CancellationToken cancellationToken = default)
     {
+        Directory.CreateDirectory(folder);
         var handles = new Dictionary<IntPtr, Stream>();
         var next = 1L;
         var extracted = new List<Extracted>();
@@ -56,7 +60,19 @@ internal static class Cabinet
             return handle;
         }
 
-        AllocFn alloc = cb => Marshal.AllocHGlobal((int)cb);
+        // Nothing thrown may pass through cabinet.dll: it is kept, and the call answers that it failed.
+        AllocFn alloc = cb =>
+        {
+            try
+            {
+                return Marshal.AllocHGlobal(checked((int)cb));
+            }
+            catch (Exception e) when (e is OutOfMemoryException or OverflowException)
+            {
+                failure = e;
+                return IntPtr.Zero;
+            }
+        };
         FreeFn free = Marshal.FreeHGlobal;
         // FDI asks only for the cabinet itself, by the token passed to FDICopy; the real path may hold any letters.
         OpenFn open = (_, _, _) =>
@@ -73,27 +89,69 @@ internal static class Cabinet
         };
         ReadFn read = (hf, pv, cb) =>
         {
-            if (!handles.TryGetValue(hf, out var s)) return unchecked((uint)-1);
-            var buffer = new byte[cb];
-            var n = s.Read(buffer, 0, (int)cb);
-            Marshal.Copy(buffer, 0, pv, n);
-            return (uint)n;
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!handles.TryGetValue(hf, out var s)) return unchecked((uint)-1);
+                var buffer = new byte[cb];
+                var n = s.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+                Marshal.Copy(buffer, 0, pv, n);
+                return (uint)n;
+            }
+            catch (Exception e)
+            {
+                failure = e;
+                return unchecked((uint)-1);
+            }
         };
         WriteFn write = (hf, pv, cb) =>
         {
-            if (!handles.TryGetValue(hf, out var s)) return unchecked((uint)-1);
-            var buffer = new byte[cb];
-            Marshal.Copy(pv, buffer, 0, (int)cb);
-            s.Write(buffer, 0, (int)cb);
-            return cb;
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!handles.TryGetValue(hf, out var s)) return unchecked((uint)-1);
+                var buffer = new byte[cb];
+                Marshal.Copy(pv, buffer, 0, (int)cb);
+                s.Write(buffer, 0, (int)cb);
+                return cb;
+            }
+            catch (Exception e)
+            {
+                failure = e;
+                return unchecked((uint)-1);
+            }
         };
         CloseFn close = hf =>
         {
-            if (handles.Remove(hf, out var s))
-                s.Dispose();
-            return 0;
+            try
+            {
+                if (handles.Remove(hf, out var s))
+                    s.Dispose();
+                return 0;
+            }
+            catch (Exception e)
+            {
+                failure = e;
+                return -1;
+            }
         };
-        SeekFn seek = (hf, dist, origin) => handles.TryGetValue(hf, out var s) ? (int)s.Seek(dist, (SeekOrigin)origin) : -1;
+        SeekFn seek = (hf, dist, origin) =>
+        {
+            try
+            {
+                return handles.TryGetValue(hf, out var s) ? (int)s.Seek(dist, (SeekOrigin)origin) : -1;
+            }
+            catch (Exception e) when (e is IOException or ArgumentException)
+            {
+                // A place before the file's start: the cabinet is damaged, which FDI says itself.
+                return -1;
+            }
+            catch (Exception e)
+            {
+                failure = e;
+                return -1;
+            }
+        };
         NotifyFn notify = (type, info) =>
         {
             try
@@ -106,11 +164,10 @@ internal static class Cabinet
                     if (string.IsNullOrEmpty(name))
                         return 0;
                     var relative = ArchiveIO.Normalize(name);
-                    var full = Path.GetFullPath(Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar)));
                     // A name that would land outside the folder is skipped.
-                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    if (!Path.GetFullPath(Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar))).StartsWith(root, StringComparison.OrdinalIgnoreCase))
                         return 0;
-                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    var full = root + (extracted.Count + pending.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
                     var handle = Register(new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None));
                     pending[handle] = (full, relative);
                     return handle;
@@ -142,10 +199,10 @@ internal static class Cabinet
                 throw new InvalidOperationException("Windows' Cabinet API could not start.");
             try
             {
-                if (!FDICopy(fdi, "cabinet", "", 0, notify, IntPtr.Zero, IntPtr.Zero))
+                if (!FDICopy(fdi, "cabinet", "", 0, notify, IntPtr.Zero, IntPtr.Zero) || failure is not null)
                 {
                     if (failure is not null)
-                        throw failure;
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
                     throw new InvalidDataException(Marshal.ReadInt32(erf) switch
                     {
                         2 or 3 => "This is not a Windows cabinet, or it is damaged.",
@@ -196,7 +253,8 @@ internal static class Cabinet
 
     /// <summary>
     /// Writes a cabinet of the entries' files (a cabinet keeps no empty folders): MSZIP, each 32 KB block deflated on
-    /// its own, with its checksum; a new folder every 60,000 blocks, as the format counts them in 16 bits.
+    /// its own, with its checksum; a new folder every 60,000 blocks, or sooner when the next file wouldn't fit, as the
+    /// format counts them in 16 bits.
     /// </summary>
     public static void Write(Stream output, IEnumerable<ArchiveEntry> entries, CancellationToken ct)
     {
@@ -236,7 +294,7 @@ internal static class Cabinet
             ct.ThrowIfCancellationRequested();
             if (entry.IsDirectory)
                 continue;
-            if (blocks >= MostBlocksInFolder)
+            if (blocks > 0 && (blocks >= MostBlocksInFolder || blocks + (entry.Size ?? 0) / BlockSize + 2 > ushort.MaxValue))
             {
                 Flush();
                 folders.Add((data.Position, 0));

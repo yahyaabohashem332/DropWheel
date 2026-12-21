@@ -203,11 +203,24 @@ public sealed class XmpPacket
         try
         {
             stream.Position = start;
-            // Packets are small; a few megabytes covers thumbnails and long manifests.
-            var buffer = new byte[(int)Math.Min(16 << 20, stream.Length - start)];
-            int n = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            int end = buffer.AsSpan(0, n).IndexOf(close);
-            return end < 0 ? null : buffer[..(end + close.Length)];
+            // Packets are small, a few kilobytes, so they are read in small steps; up to 16 MB covers thumbnails and long
+            // manifests. Reading 16 MB for each of hundreds of placed pictures took minutes.
+            int most = (int)Math.Min(16 << 20, stream.Length - start);
+            var buffer = new byte[Math.Min(64 << 10, most)];
+            int n = 0;
+            while (true)
+            {
+                int read = stream.ReadAtLeast(buffer.AsSpan(n), buffer.Length - n, throwOnEndOfStream: false);
+                // The closing marker may straddle the step before.
+                int from = Math.Max(0, n - close.Length + 1);
+                n += read;
+                int end = buffer.AsSpan(from, n - from).IndexOf(close);
+                if (end >= 0)
+                    return buffer[..(from + end + close.Length)];
+                if (read == 0 || n >= most)
+                    return null;
+                Array.Resize(ref buffer, Math.Min(buffer.Length * 2, most));
+            }
         }
         finally
         {

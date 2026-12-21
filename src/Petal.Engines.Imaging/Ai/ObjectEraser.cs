@@ -153,6 +153,8 @@ public static class ObjectEraser
         using var blended = new MagickImage();
         blended.ReadPixels(rgba, new PixelReadSettings((uint)cropW, (uint)cropH, StorageType.Char, PixelMapping.RGBA));
         result.Composite(blended, left, top, CompositeOperator.Over);
+        // The embedded thumbnail would still show what was erased.
+        MetadataHygiene.AfterGeometryChange(result);
         return result;
     }
 
@@ -220,6 +222,9 @@ public static class ObjectEraser
     }
 
     /// <summary>Saves an erased picture in the output's format (PNG when that can't be written).</summary>
-    public static Task SaveAsync(MagickImage image, string output, CancellationToken cancellationToken = default) =>
-        ImageWriter.WriteAsync(image, output, Petal.Core.Formats.Formats.FromPath(output) is { CanWrite: true } format ? format : Petal.Core.Formats.Formats.Png, null, cancellationToken);
+    public static Task SaveAsync(MagickImage image, string output, CancellationToken cancellationToken = default)
+    {
+        MetadataHygiene.AfterGeometryChange(image);
+        return ImageWriter.WriteAsync(image, output, Petal.Core.Formats.Formats.FromPath(output) is { CanWrite: true } format ? format : Petal.Core.Formats.Formats.Png, null, cancellationToken);
+    }
 }

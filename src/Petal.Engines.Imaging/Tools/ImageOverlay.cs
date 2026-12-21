@@ -16,14 +16,25 @@ public static class ImageOverlay
             var format = ImageFormats.Detect(inputPath);
             using var image = ImageLoader.Load(inputPath, format);
             progress?.Report(0.35);
-            using var layer = new MagickImage(overlay((int)image.Width, (int)image.Height));
-            cancellationToken.ThrowIfCancellationRequested();
-            if (layer.Width != image.Width || layer.Height != image.Height)
-                layer.Resize(new MagickGeometry(image.Width, image.Height) { IgnoreAspectRatio = true });
-            image.Composite(layer, CompositeOperator.Over, Channels.All);
-            progress?.Report(0.6);
+            void Stamp(MagickImage picture)
+            {
+                using var layer = new MagickImage(overlay((int)picture.Width, (int)picture.Height));
+                cancellationToken.ThrowIfCancellationRequested();
+                if (layer.Width != picture.Width || layer.Height != picture.Height)
+                    layer.Resize(new MagickGeometry(picture.Width, picture.Height) { IgnoreAspectRatio = true });
+                picture.Composite(layer, CompositeOperator.Over, Channels.All);
+                // The embedded thumbnail would show the picture without its watermark.
+                MetadataHygiene.AfterGeometryChange(picture);
+            }
+            Stamp(image);
             var target = ToolSupport.OutputFormat(outputPath, format);
-            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target), cancellationToken);
+            using var more = ToolSupport.MorePages(inputPath, format, target, page =>
+            {
+                Stamp(page);
+                return page;
+            });
+            progress?.Report(0.6);
+            await ImageWriter.WriteAsync(image, outputPath, target, ToolSupport.WriteOptions(image, format, target) with { MorePages = more.Pages }, cancellationToken);
             progress?.Report(1);
         }, cancellationToken);
 }

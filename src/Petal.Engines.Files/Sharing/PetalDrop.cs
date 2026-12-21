@@ -114,13 +114,16 @@ public static class PetalDrop
             }
             else if (Directory.Exists(path))
             {
-                var root = Path.GetDirectoryName(Path.GetFullPath(path).TrimEnd('\\', '/')) ?? "";
-                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                // A drive has no name of its own: its letter is the folder the other PC gets.
+                var top = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+                if (top.Length == 0)
+                    top = Path.GetFullPath(path)[..1];
+                foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
                 {
                     var info = new FileInfo(file);
                     if (info.Attributes.HasFlag(FileAttributes.Hidden) || info.Attributes.HasFlag(FileAttributes.System))
                         continue;
-                    list.Add((file, new DropFile(Path.GetRelativePath(root, file).Replace('\\', '/'), info.Length)));
+                    list.Add((file, new DropFile(top + "/" + Path.GetRelativePath(path, file).Replace('\\', '/'), info.Length)));
                 }
             }
         }
@@ -216,7 +219,7 @@ public static class PetalDrop
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³"];
 
     /// <summary>"nul", "CON.txt", "com1.tar.gz": names Windows keeps for devices in every folder.</summary>
-    private static bool IsDeviceName(string part)
+    internal static bool IsDeviceName(string part)
     {
         var stem = part.Split('.')[0].TrimEnd(' ');
         return DeviceNames.Contains(stem, StringComparer.OrdinalIgnoreCase);
@@ -258,8 +261,18 @@ public sealed class DropReceiver : IAsyncDisposable
         _udp = new UdpClient(AddressFamily.InterNetwork);
         if (discoverable)
         {
-            _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, PetalDrop.DiscoveryPort));
+            try
+            {
+                _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _udp.Client.Bind(new IPEndPoint(IPAddress.Any, PetalDrop.DiscoveryPort));
+            }
+            catch (SocketException)
+            {
+                // Another program holds the port: nothing is left listening that no PC can find.
+                _listener.Stop();
+                _udp.Dispose();
+                throw;
+            }
             _ = AnswerAsync();
         }
         _ = AcceptAsync();
@@ -302,6 +315,12 @@ public sealed class DropReceiver : IAsyncDisposable
             try
             {
                 client = await _listener.AcceptTcpClientAsync(_stop.Token);
+            }
+            catch (SocketException) when (!_stop.IsCancellationRequested)
+            {
+                // A PC that went away while it waited to be let in; the others still can be.
+                await Task.Delay(100);
+                continue;
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
             {

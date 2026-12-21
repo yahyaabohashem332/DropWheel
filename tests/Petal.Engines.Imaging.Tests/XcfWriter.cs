@@ -4,7 +4,7 @@ using System.Text;
 namespace Petal.Engines.Imaging.Tests;
 
 /// <summary>A layer for <see cref="XcfWriter"/>: its place on the canvas, its pixels (RGBA), and how it shows.</summary>
-public sealed record XcfLayer(string Name, int X, int Y, int Width, int Height, Func<int, int, (byte R, byte G, byte B, byte A)> Pixel, bool Visible = true, int Opacity = 255);
+public sealed record XcfLayer(string Name, int X, int Y, int Width, int Height, Func<int, int, (byte R, byte G, byte B, byte A)> Pixel, bool Visible = true, int Opacity = 255, int Mode = 28);
 
 /// <summary>
 /// Writes GIMP's XCF as GIMP 2 does (version 0, RGB, RLE-compressed tiles of 64×64), from the specification
@@ -12,7 +12,7 @@ public sealed record XcfLayer(string Name, int X, int Y, int Width, int Height, 
 /// </summary>
 public static class XcfWriter
 {
-    private const int PropEnd = 0, PropOpacity = 6, PropVisible = 8, PropOffsets = 15, PropCompression = 17;
+    private const int PropEnd = 0, PropOpacity = 6, PropMode = 7, PropVisible = 8, PropOffsets = 15, PropCompression = 17;
 
     public static byte[] Write(int width, int height, IReadOnlyList<XcfLayer> layers)
     {
@@ -46,6 +46,7 @@ public static class XcfWriter
             U32(1); // RGBA
             Text(layer.Name);
             Prop(PropOpacity, layer.Opacity);
+            Prop(PropMode, layer.Mode);
             Prop(PropVisible, layer.Visible ? 1 : 0);
             Prop(PropOffsets, layer.X, layer.Y);
             U32(PropEnd);

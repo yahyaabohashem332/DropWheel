@@ -27,8 +27,16 @@ public sealed partial class SubtitleConverter : IConverter
         progress?.Report(0.5);
         var output = SubtitleFile.Write(cues, job.To);
         var temp = job.OutputPath + ".petal-tmp";
-        await File.WriteAllTextAsync(temp, output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
-        File.Move(temp, job.OutputPath);
+        try
+        {
+            await File.WriteAllTextAsync(temp, output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+            File.Move(temp, job.OutputPath);
+        }
+        finally
+        {
+            // Moved away by now, unless something went wrong.
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
         progress?.Report(1);
         return JobResult.Single(job.OutputPath);
     }
@@ -76,7 +84,7 @@ public sealed partial class SubtitleConverter : IConverter
             sb.Append(Format(cue.Start, '.')).Append(" --> ").Append(Format(cue.End, '.'));
             if (cue.Settings is not null)
                 sb.Append(' ').Append(cue.Settings);
-            sb.Append('\n').Append(cue.Text).Append("\n\n");
+            sb.Append('\n').Append(SubtitleFile.Encoded(cue.Text)).Append("\n\n");
         }
         return sb.ToString();
     }
@@ -87,7 +95,7 @@ public sealed partial class SubtitleConverter : IConverter
         var sb = new StringBuilder();
         foreach (var cue in cues)
         {
-            var plain = Tags().Replace(cue.Text, "").Replace("\n", " ").Trim();
+            var plain = SubtitleFile.WithoutTags(cue.Text).Replace("\n", " ").Trim();
             plain = System.Net.WebUtility.HtmlDecode(plain);
             if (plain.Length > 0)
                 sb.AppendLine(plain);
@@ -114,8 +122,6 @@ public sealed partial class SubtitleConverter : IConverter
     [GeneratedRegex(@"^\s*(?<start>(\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*(?<end>(\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})(?<settings>.*)$")]
     private static partial Regex TimingLine();
 
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex Tags();
 
     // SRT players don't understand WebVTT voice and class spans.
     [GeneratedRegex(@"</?(v|c|lang|ruby|rt)(\.[^ >]*)?( [^>]*)?>")]

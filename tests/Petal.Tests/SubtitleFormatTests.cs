@@ -215,6 +215,54 @@ public sealed class SubtitleFormatTests : IDisposable
         Assert.Equal("Whispered", SubtitleFile.Plain(back[2].Text));
     }
 
+    private const string YouTubeVtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000 align:start\n<v Bob>Tom &amp; Jerry&nbsp;<00:00:01.200><c.yellow>say</c> 1 &lt; 2</v>\n\n00:00:04.000 --> 00:00:05.000\n<i.loud>first\nsecond</i>\n";
+
+    private const string FancySrt = "1\n00:00:01,000 --> 00:00:03,000\n{\\an8}<font color=\"#fff\">Q & A</font> <I>now</I>\n\n2\n00:00:04,000 --> 00:00:05,000\n<sighs> <b>1 < 2</b>\n";
+
+    /// <summary>What one format says with tags and entities is words in every other, not signs on the screen.</summary>
+    [Theory]
+    [InlineData("srt")]
+    [InlineData("vtt")]
+    [InlineData("ass")]
+    [InlineData("ssa")]
+    [InlineData("smi")]
+    [InlineData("ttml")]
+    [InlineData("sub")]
+    [InlineData("lrc")]
+    [InlineData("txt")]
+    public void Markup_of_one_format_never_shows_in_another(string id)
+    {
+        var to = F.FromId(id)!;
+        foreach (var (text, from) in new[] { (YouTubeVtt, F.Vtt), (FancySrt, F.Srt) })
+        {
+            var written = SubtitleFile.Write(Read(text, from), to);
+            foreach (var sign in new[] { "Jerry&nbsp;", "amp;amp", "amp;lt", "<v", "<c", "font color", "<I>", "(\\an8)", "00:00:01.200>" })
+                Assert.DoesNotContain(sign, written);
+            if (to == F.Txt)
+            {
+                Assert.Contains(from == F.Vtt ? "Tom & Jerry say 1 < 2" : "Q & A now", written);
+                continue;
+            }
+            var back = Read(written, to);
+            Assert.Equal(from == F.Vtt ? "Tom & Jerry say 1 < 2" : "Q & A now", SubtitleFile.Plain(back[0].Text));
+            if (from == F.Srt)
+                Assert.Equal("<sighs> 1 < 2", SubtitleFile.Plain(back[1].Text));
+            else if (to != F.Lrc)
+                Assert.Equal("first\nsecond", SubtitleFile.Plain(back[1].Text));
+        }
+    }
+
+    [Fact]
+    public void A_line_put_at_the_top_stays_there_and_italics_run_over_two_lines()
+    {
+        var srt = Read(FancySrt, F.Srt);
+        Assert.Contains(",,{\\an8}Q & A {\\i1}now{\\i0}", SubtitleFile.Write(srt, F.Ass));
+        Assert.Contains("--> 00:00:03.000 line:0\nQ &amp; A <i>now</i>", SubtitleFile.Write(srt, F.Vtt));
+        var ttml = SubtitleFile.Write(Read(YouTubeVtt, F.Vtt), F.Ttml);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(ttml, "fontStyle=\"italic\""));
+        Assert.Equal("<i>first</i>\n<i>second</i>", Read(ttml, F.Ttml)[1].Text);
+    }
+
     [Fact]
     public void Translating_an_ass_file_changes_only_its_words()
     {

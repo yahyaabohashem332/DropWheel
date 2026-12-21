@@ -100,6 +100,84 @@ public class LanShareTests : IAsyncLifetime
         Assert.Equal(_photoBytes, read.ToArray());
     }
 
+    /// <summary>A folder nobody may list, as Documents holds "My Music"; opened again when disposed.</summary>
+    internal sealed class ClosedFolder : IDisposable
+    {
+        private readonly DirectoryInfo _folder;
+        private readonly System.Security.AccessControl.FileSystemAccessRule _rule = new(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+
+        public ClosedFolder(string path)
+        {
+            _folder = Directory.CreateDirectory(path);
+            File.WriteAllText(Path.Combine(path, "hidden.txt"), "x");
+            var security = _folder.GetAccessControl();
+            security.AddAccessRule(_rule);
+            _folder.SetAccessControl(security);
+        }
+
+        public void Dispose()
+        {
+            var security = _folder.GetAccessControl();
+            security.RemoveAccessRule(_rule);
+            _folder.SetAccessControl(security);
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_with_a_closed_folder_and_an_old_file_comes_whole()
+    {
+        File.WriteAllText(Path.Combine(_folder, "zold.txt"), "old");
+        File.SetLastWriteTimeUtc(Path.Combine(_folder, "zold.txt"), new DateTime(1970, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        using var closed = new ClosedFolder(Path.Combine(_folder, "Closed"));
+        await using var share = LanShare.Start([_folder], IPAddress.Loopback);
+        Assert.True(share.Items[0].Size >= 12);
+        using var response = await _http.GetAsync(share.Url + "files/0/Trip.zip");
+        Assert.True(response.Headers.TransferEncodingChunked);
+        using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
+        Assert.Equal(["Trip/Day 1/plan.txt", "Trip/notes.txt", "Trip/zold.txt"], zip.Entries.Select(e => e.FullName).Order());
+
+        // The same folder packed, and offered to another PC.
+        var packed = await Petal.Engines.Files.Archives.ZipCreator.CreateAsync([_folder], Path.Combine(_dir, "packed.zip"));
+        using (var made = ZipFile.OpenRead(packed))
+            Assert.Contains(made.Entries, e => e.FullName == "Trip/Day 1/plan.txt");
+        Assert.Equal(["Trip/Day 1/plan.txt", "Trip/notes.txt", "Trip/zold.txt"], PetalDrop.Collect([_folder]).Select(f => f.File.Name).Order());
+    }
+
+    [Fact]
+    public async Task A_zip_cut_short_is_a_failed_download()
+    {
+        // Sharing stops while it is on its way.
+        var noise = new byte[40 << 20];
+        new Random(3).NextBytes(noise);
+        File.WriteAllBytes(Path.Combine(_folder, "big.jpg"), noise);
+        var share = LanShare.Start([_folder], IPAddress.Loopback);
+        using var response = await _http.GetAsync(share.Url + "files/0/Trip.zip", HttpCompletionOption.ResponseHeadersRead);
+        await using var body = await response.Content.ReadAsStreamAsync();
+        await body.ReadExactlyAsync(new byte[1000]);
+        await share.DisposeAsync();
+        await Assert.ThrowsAnyAsync<Exception>(() => body.CopyToAsync(Stream.Null));
+    }
+
+    [Fact]
+    public async Task A_phone_that_leaves_while_sending_leaves_nothing_behind()
+    {
+        _share.UploadFolder = _inbox;
+        _share.SendingPause = TimeSpan.FromMilliseconds(300);
+        var url = new Uri(_share.Url);
+        using var phone = new System.Net.Sockets.TcpClient();
+        await phone.ConnectAsync(IPAddress.Loopback, url.Port);
+        var stream = phone.GetStream();
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST {url.AbsolutePath}upload?name=film.mp4 HTTP/1.1\r\nHost: {url.Authority}\r\nContent-Length: 1000\r\n\r\nhalf"));
+        // The connection stays open, but nothing more comes: the PC closes it and deletes the part.
+        Assert.Equal(0, await stream.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Empty(Directory.GetFiles(_inbox));
+    }
+
+    [Fact]
+    public void A_shared_drive_has_a_name() =>
+        Assert.NotEqual("", LanShare.FolderName(Path.GetPathRoot(Environment.SystemDirectory)!));
+
     [Fact]
     public async Task The_phone_can_send_files_only_when_allowed()
     {

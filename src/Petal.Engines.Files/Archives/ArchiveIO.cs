@@ -22,16 +22,24 @@ public sealed class EncryptedArchiveException() : Exception("Password-protected 
 /// </summary>
 public static class ArchiveIO
 {
-    /// <summary>Reads entries one by one; <paramref name="onBytesRead"/> reports how far through the archive file we are.</summary>
-    public static IEnumerable<ArchiveEntry> Read(string path, FileFormat format, Action<double>? onProgress = null)
+    /// <summary>
+    /// Reads entries one by one; <paramref name="onProgress"/> reports how far through the archive file we are. Once
+    /// cancelled, the next read throws, in the middle of a file too.
+    /// </summary>
+    public static IEnumerable<ArchiveEntry> Read(string path, FileFormat format, Action<double>? onProgress = null, CancellationToken cancellationToken = default)
     {
-        using var file = new ProgressStream(File.OpenRead(path), onProgress);
+        using var file = new ProgressStream(File.OpenRead(path), format == F.Zip ? null : onProgress, cancellationToken);
         switch (format.Id)
         {
             case "zip":
             {
-                using var zip = new ZipArchive(file, ZipArchiveMode.Read);
-                foreach (var e in zip.Entries)
+                using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true, ZipNames.ForThisPc());
+                var entries = zip.Entries;
+                if (entries.Any(e => e.IsEncrypted))
+                    throw new EncryptedArchiveException();
+                // The list of names is at the file's end: how far along we are counts from here.
+                file.Report(onProgress);
+                foreach (var e in entries)
                 {
                     bool dir = e.FullName.EndsWith('/') || e.FullName.EndsWith('\\');
                     yield return new ArchiveEntry(Normalize(e.FullName), dir, e.LastWriteTime, dir ? null : e.Length, e.Open);
@@ -72,11 +80,11 @@ public static class ArchiveIO
                 var folder = Path.Combine(Path.GetTempPath(), "petal-cab-" + Guid.NewGuid().ToString("N"));
                 try
                 {
-                    var files = Cabinet.Extract(path, folder);
+                    var files = Cabinet.Extract(path, folder, cancellationToken);
                     for (var i = 0; i < files.Count; i++)
                     {
                         var f = files[i];
-                        yield return new ArchiveEntry(f.Path, false, f.Modified, new FileInfo(f.FullPath).Length, () => File.OpenRead(f.FullPath));
+                        yield return new ArchiveEntry(f.Path, false, f.Modified, new FileInfo(f.FullPath).Length, () => Cancellable(File.OpenRead(f.FullPath)));
                         onProgress?.Invoke((i + 1.0) / files.Count);
                     }
                 }
@@ -106,9 +114,10 @@ public static class ArchiveIO
                     using var reader = archive.ExtractAllEntries();
                     while (reader.MoveToNextEntry())
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var e = reader.Entry;
                         var r = reader;
-                        yield return new ArchiveEntry(Normalize(e.Key ?? ""), e.IsDirectory, e.LastModifiedTime, e.IsDirectory ? null : e.Size, () => r.OpenEntryStream());
+                        yield return new ArchiveEntry(Normalize(e.Key ?? ""), e.IsDirectory, e.LastModifiedTime, e.IsDirectory ? null : e.Size, () => Cancellable(r.OpenEntryStream()));
                         done += e.Size;
                         onProgress?.Invoke(Math.Min(1, (double)done / total));
                     }
@@ -118,7 +127,7 @@ public static class ArchiveIO
                     foreach (var e in archive.Entries)
                     {
                         var entry = e;
-                        yield return new ArchiveEntry(Normalize(e.Key ?? ""), e.IsDirectory, e.LastModifiedTime, e.IsDirectory ? null : e.Size, () => entry.OpenEntryStream());
+                        yield return new ArchiveEntry(Normalize(e.Key ?? ""), e.IsDirectory, e.LastModifiedTime, e.IsDirectory ? null : e.Size, () => Cancellable(entry.OpenEntryStream()));
                         done += e.Size;
                         onProgress?.Invoke(Math.Min(1, (double)done / total));
                     }
@@ -126,6 +135,8 @@ public static class ArchiveIO
                 break;
             }
         }
+
+        Stream Cancellable(Stream stream) => new ProgressStream(stream, null, cancellationToken);
     }
 
     /// <summary>Writes entries to a new ZIP, TAR or TAR.GZ file.</summary>
@@ -147,7 +158,7 @@ public static class ArchiveIO
                         continue;
                     }
                     var entry = zip.CreateEntry(name, AlreadyCompressed(name) ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
-                    if (e.Modified is { } m && m.Year >= 1980)
+                    if (e.Modified is { Year: >= 1980 and <= 2107 } m)
                         entry.LastWriteTime = m;
                     using var source = e.Open();
                     using var target = entry.Open();
@@ -237,10 +248,14 @@ public static class ArchiveIO
         return temp;
     }
 
-    private sealed class ProgressStream(Stream inner, Action<double>? onProgress) : Stream
+    private sealed class ProgressStream(Stream inner, Action<double>? onProgress, CancellationToken cancellationToken) : Stream
     {
         private readonly long _length = inner.CanSeek ? Math.Max(1, inner.Length) : 1;
+        private Action<double>? _onProgress = onProgress;
         private long _lastReport;
+
+        /// <summary>Reports to <paramref name="progress"/> from now on.</summary>
+        public void Report(Action<double>? progress) => _onProgress = progress;
 
         public override bool CanRead => true;
         public override bool CanSeek => inner.CanSeek;
@@ -255,6 +270,7 @@ public static class ArchiveIO
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int n = inner.Read(buffer, offset, count);
             Report();
             return n;
@@ -262,6 +278,7 @@ public static class ArchiveIO
 
         public override int Read(Span<byte> buffer)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int n = inner.Read(buffer);
             Report();
             return n;
@@ -269,11 +286,11 @@ public static class ArchiveIO
 
         private void Report()
         {
-            if (onProgress is null || !inner.CanSeek) return;
+            if (_onProgress is null || !inner.CanSeek) return;
             var pos = inner.Position;
             if (pos - _lastReport < 256 * 1024 && pos < _length) return;
             _lastReport = pos;
-            onProgress(Math.Min(1, (double)pos / _length));
+            _onProgress(Math.Min(1, (double)pos / _length));
         }
 
         public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);

@@ -34,8 +34,16 @@ public sealed class FontConverter : IConverter
             var output = Convert(bytes, job.To);
             cancellationToken.ThrowIfCancellationRequested();
             var temporary = job.OutputPath + ".petal-tmp";
-            await File.WriteAllBytesAsync(temporary, output, cancellationToken).ConfigureAwait(false);
-            File.Move(temporary, job.OutputPath, true);
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, output, cancellationToken).ConfigureAwait(false);
+                File.Move(temporary, job.OutputPath, true);
+            }
+            finally
+            {
+                // Moved away by now, unless something went wrong.
+                try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             progress?.Report(1);
             return JobResult.Single(job.OutputPath);
         }, cancellationToken);

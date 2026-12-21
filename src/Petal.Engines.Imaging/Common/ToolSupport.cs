@@ -37,6 +37,43 @@ internal static class ToolSupport
         Tiff = TiffMode.Lzw,
     };
 
+    /// <summary>
+    /// A TIFF's pages after the first, loaded and changed as the first was, to be written with it; none for other
+    /// pictures. A tool that keeps one picture of several refuses rather than drop the rest unseen.
+    /// </summary>
+    public static PageSet MorePages(string inputPath, FileFormat? source, FileFormat target, Func<MagickImage, MagickImage>? change = null)
+    {
+        if (source == F.Webp && ImageFormats.IsAnimatedWebp(inputPath))
+            throw new InvalidOperationException(AnimatedMessage);
+        var pages = ImageLoader.Pages(inputPath, source);
+        if (pages.Count <= 1)
+            return new PageSet([]);
+        if (target != F.Tiff)
+            throw new InvalidOperationException(PagesMessage);
+        var loaded = new List<MagickImage>();
+        try
+        {
+            foreach (var page in pages.Skip(1))
+            {
+                var image = ImageLoader.Load(inputPath, source, new LoadOptions { Page = page });
+                var changed = change?.Invoke(image) ?? image;
+                if (!ReferenceEquals(changed, image))
+                    image.Dispose();
+                loaded.Add(changed);
+            }
+            return new PageSet(loaded);
+        }
+        catch
+        {
+            loaded.ForEach(p => p.Dispose());
+            throw;
+        }
+    }
+
+    public const string PagesMessage = "This file has several pages, and only a TIFF can keep them all. Save the result as a TIFF.";
+
+    public const string AnimatedMessage = "This picture moves, and only its first frame would be kept.";
+
     /// <summary>Runs <paramref name="work"/> for each item in turn; one failure doesn't stop the batch.</summary>
     public static async Task<IReadOnlyList<ImageBatchResult>> RunBatchAsync<T>(
         IReadOnlyList<T> items,
@@ -69,6 +106,14 @@ internal static class ToolSupport
         }
         return results;
     }
+}
+
+/// <summary>The pages of a TIFF after the first, owned until disposed.</summary>
+internal sealed class PageSet(List<MagickImage> pages) : IDisposable
+{
+    public IReadOnlyList<MagickImage> Pages => pages;
+
+    public void Dispose() => pages.ForEach(p => p.Dispose());
 }
 
 /// <summary>Forwards progress synchronously (unlike <see cref="Progress{T}"/>, which posts and can reorder).</summary>

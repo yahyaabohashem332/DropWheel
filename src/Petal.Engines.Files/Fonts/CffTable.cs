@@ -153,11 +153,22 @@ internal static class CffTable
         else
             perFont.Add(Locals(top));
 
+        List<(int Offset, int Length)> LocalsOf(int g) => perFont[select is null ? 0 : Math.Min(select[g], (byte)(perFont.Count - 1))];
+
+        // An accented letter of an older font is two other glyphs drawn together, named by their Standard Encoding codes.
+        int[]? charset = null;
+        List<PathStep>? Letter(int code)
+        {
+            charset ??= Charset(cff, top.TryGetValue(15, out var charsetAt) && charsetAt.Count > 0 ? (int)charsetAt[0] : 0, glyphs.Count);
+            int name = StandardName(code);
+            int g = name == 0 ? -1 : Array.IndexOf(charset, name);
+            return g < 0 ? null : new CharString(cff, globals, LocalsOf(g), null).Run(glyphs[g]);
+        }
+
         var result = new List<List<PathStep>>(glyphs.Count);
         for (int g = 0; g < glyphs.Count; g++)
         {
-            var locals = perFont[select is null ? 0 : Math.Min(select[g], (byte)(perFont.Count - 1))];
-            var path = new CharString(cff, globals, locals).Run(glyphs[g]);
+            var path = new CharString(cff, globals, LocalsOf(g), top.ContainsKey(1236) ? null : Letter).Run(glyphs[g]);
             if (Math.Abs(scale - 1) > 1e-9)
                 path = path.Select(s => s with { C1X = s.C1X * scale, C1Y = s.C1Y * scale, C2X = s.C2X * scale, C2Y = s.C2Y * scale, X = s.X * scale, Y = s.Y * scale }).ToList();
             result.Add(path);
@@ -165,8 +176,60 @@ internal static class CffTable
         return result;
     }
 
-    /// <summary>A Type 2 charstring run through: hints are passed over, and what it draws is noted.</summary>
-    private sealed class CharString(byte[] d, List<(int Offset, int Length)> globals, List<(int Offset, int Length)> locals)
+    /// <summary>Each glyph's name, as its number among CFF's strings.</summary>
+    private static int[] Charset(byte[] d, int at, int glyphs)
+    {
+        var names = new int[glyphs];
+        if (at <= 2)
+        {
+            // Adobe's own sets: the first one's names count up from the first glyph; the expert ones have no letters.
+            for (int g = 0; at == 0 && g < glyphs && g <= 228; g++)
+                names[g] = g;
+            return names;
+        }
+        int format = d[at++];
+        for (int g = 1; g < glyphs;)
+        {
+            int first = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(at)), more = 0;
+            at += 2;
+            if (format == 1)
+                more = d[at++];
+            else if (format == 2)
+            {
+                more = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(at));
+                at += 2;
+            }
+            for (int i = 0; i <= more && g < glyphs; i++)
+                names[g++] = first + i;
+        }
+        return names;
+    }
+
+    /// <summary>The number among CFF's standard strings of the name a Standard Encoding code stands for; 0 for none.</summary>
+    internal static int StandardName(int code) => code switch
+    {
+        >= 32 and <= 126 => code - 31,
+        >= 161 and <= 175 => code - 65,
+        >= 177 and <= 180 => code - 66,
+        >= 182 and <= 189 => code - 67,
+        191 => 123,
+        >= 193 and <= 200 => code - 69,
+        202 or 203 => code - 70,
+        >= 205 and <= 208 => code - 71,
+        225 => 138,
+        227 => 139,
+        >= 232 and <= 235 => code - 92,
+        241 => 144,
+        245 => 145,
+        >= 248 and <= 251 => code - 102,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// A Type 2 charstring run through: hints are passed over, and what it draws is noted. <paramref name="letter"/>
+    /// draws the glyph of a Standard Encoding code, for one made of two others.
+    /// </summary>
+    private sealed class CharString(byte[] d, List<(int Offset, int Length)> globals, List<(int Offset, int Length)> locals, Func<int, List<PathStep>?>? letter)
     {
         private readonly List<double> _stack = [];
         private readonly List<PathStep> _path = [];
@@ -372,6 +435,14 @@ internal static class CffTable
                         return;
                     case 14:
                         _ended = true;
+                        if (s.Count >= 4 && letter is not null)
+                        {
+                            // The base letter, then the accent moved to its place.
+                            double ax = s[^4], ay = s[^3];
+                            _path.AddRange(letter((int)s[^2]) ?? []);
+                            foreach (var p in letter((int)s[^1]) ?? [])
+                                _path.Add(p with { C1X = p.C1X + ax, C1Y = p.C1Y + ay, C2X = p.C2X + ax, C2Y = p.C2Y + ay, X = p.X + ax, Y = p.Y + ay });
+                        }
                         return;
                     case 12:
                         Flex(d[at++]);

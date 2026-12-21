@@ -4174,5 +4174,7 @@ internal static class Arabic
         ["\"{0}\" is a batch file, and a file's name could make it run something else. Name the program it runs instead."] = "«{0}» ملف دفعي، وقد يجعله اسمُ ملفٍ يشغّل شيئًا آخر. اكتب بدلًا منه اسم البرنامج الذي يشغّله.",
         ["These passages of your files went to {0}, on your own key. Check the source before you rely on the answer."] = "أُرسلت هذه المقاطع من ملفاتك إلى {0}، بمفتاحك الخاص. تحقّق من المصدر قبل أن تعتمد على الإجابة.",
         ["{0} parts of the file gave nothing"] = "لم يخرج شيء من جزء واحد من الملف|لم يخرج شيء من جزأين من الملف|لم يخرج شيء من {0} أجزاء من الملف|لم يخرج شيء من {0} جزءًا من الملف|لم يخرج شيء من {0} جزء من الملف",
+        ["This file has several pages, and only a TIFF can keep them all. Save the result as a TIFF."] = "في هذا الملف عدة صفحات، ولا يحفظها كلها إلا TIFF. احفظ النتيجة بصيغة TIFF.",
+        ["This picture moves, and only its first frame would be kept."] = "هذه الصورة متحركة، ولن يبقى منها إلا إطارها الأول.",
     };
 }

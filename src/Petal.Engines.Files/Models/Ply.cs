@@ -32,7 +32,11 @@ internal static class Ply
             switch (p[0])
             {
                 case "format": format = p[1]; break;
-                case "element": elements.Add(new Element(p[1], int.Parse(p[2], CultureInfo.InvariantCulture), [])); break;
+                case "element":
+                    if (p.Length < 3 || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+                        throw new InvalidDataException("This PLY file's header is damaged.");
+                    elements.Add(new Element(p[1], count, []));
+                    break;
                 case "property" when elements.Count > 0:
                     elements[^1].Properties.Add(p[1] == "list" ? new Property(p[4], p[3], p[2]) : new Property(p[2], p[1], null));
                     break;
@@ -53,13 +57,18 @@ internal static class Ply
         var material = model.DefaultMaterial();
         foreach (var element in elements)
         {
+            // An element with nothing in it takes no bytes, so its count could be anything: it is passed over.
+            if (element.Properties.Count == 0)
+                continue;
             var names = element.Properties.Select(p => p.Name).ToList();
             bool Has(params string[] any) => any.Any(names.Contains);
+            // Each entry takes a byte at least, so a count beyond what is left of the file is damage, not a reason to reserve memory.
+            var room = (int)Math.Min(element.Count, Math.Max(0, stream.Length - stream.Position));
             if (element.Name == "vertex")
             {
-                if (Has("nx")) model.Normals = new(element.Count);
-                if (Has("red", "r", "diffuse_red")) model.Colors = new(element.Count);
-                if (Has("s", "u", "texture_u", "texture_s")) model.Uvs = new(element.Count);
+                if (Has("nx")) model.Normals = new(room);
+                if (Has("red", "r", "diffuse_red")) model.Colors = new(room);
+                if (Has("s", "u", "texture_u", "texture_s")) model.Uvs = new(room);
             }
             for (var i = 0; i < element.Count; i++)
             {
@@ -69,8 +78,10 @@ internal static class Ply
                 {
                     if (property.CountType is { } countType)
                     {
-                        var n = (int)reader.Read(countType);
-                        var list = new List<int>(n);
+                        var n = reader.Read(countType);
+                        if (n < 0 || n > stream.Length - stream.Position + 1)
+                            throw new InvalidDataException("This PLY file is damaged: a list is longer than the file.");
+                        var list = new List<int>((int)n);
                         for (var k = 0; k < n; k++)
                             list.Add((int)reader.Read(property.Type));
                         if (property.Name is "vertex_indices" or "vertex_index")

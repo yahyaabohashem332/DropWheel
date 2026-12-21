@@ -258,10 +258,17 @@ internal sealed class SfntFont
     private static void Format12(byte[] cmap, int at, Dictionary<int, int> result)
     {
         int groups = (int)BinaryPrimitives.ReadUInt32BigEndian(cmap.AsSpan(at + 12));
+        int reached = -1;
         for (int g = 0; g < groups && at + 16 + (g + 1) * 12 <= cmap.Length; g++)
         {
             int start = (int)BinaryPrimitives.ReadUInt32BigEndian(cmap.AsSpan(at + 16 + g * 12)), end = (int)BinaryPrimitives.ReadUInt32BigEndian(cmap.AsSpan(at + 20 + g * 12));
             int glyph = (int)BinaryPrimitives.ReadUInt32BigEndian(cmap.AsSpan(at + 24 + g * 12));
+            // The groups go up through Unicode, and a font has at most 65,535 glyphs: a damaged one stops here.
+            end = end < 0 ? 0x10FFFF : Math.Min(end, 0x10FFFF);
+            if (start <= reached || end < start || glyph is < 0 or > 0xFFFF)
+                continue;
+            reached = end;
+            end = Math.Min(end, start + (0xFFFF - glyph));
             for (int c = start; c <= end; c++)
                 result.TryAdd(glyph + c - start, c);
         }
