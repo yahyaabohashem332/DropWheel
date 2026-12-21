@@ -304,6 +304,8 @@ public sealed class PdfEditorWindow : ToolWindow
 
     internal PdfPageView PageView(int index) => _pages[index];
 
+    internal int PageCount => _pages.Count;
+
     internal bool NeedsPassword => _message.Visibility == Visibility.Visible && _message.Child is FrameworkElement { Tag: "password" };
 
     internal IReadOnlyList<FrameworkElement> ControlsOf(string field)
@@ -493,7 +495,9 @@ public sealed class PdfEditorWindow : ToolWindow
         finally
         {
             _opening = false;
-            _opened.TrySetResult();
+            // A window closed while its file opened has no file: what waits to set it up has nothing to do.
+            if (!_closed)
+                _opened.TrySetResult();
         }
     }
 
@@ -570,7 +574,9 @@ public sealed class PdfEditorWindow : ToolWindow
             PdfEditRights.None => "Its author has locked this PDF against changes.",
             PdfEditRights.Fill => "Its author allows filling in this form and nothing else.",
             PdfEditRights.Comment => "Its author allows filling in and comments, and nothing else.",
-            _ => session.IsXfaOnly ? "This form is built with XFA, which can't be filled in here. You can still write on its pages."
+            // Opened with the author's own password: the copy can only be locked with that one, so readers' won't open it.
+            _ => session.OpenedByOwnerPassword ? "The copy opens with the password you typed, not the one readers use."
+                : session.IsXfaOnly ? "This form is built with XFA, which can't be filled in here. You can still write on its pages."
                 : session.IsSigned ? "This PDF is signed: an edited copy no longer carries a valid signature."
                 : null,
         };

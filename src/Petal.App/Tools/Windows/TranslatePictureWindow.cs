@@ -47,7 +47,7 @@ public sealed class TranslatePictureWindow : ToolWindow
     private string _readHint = "";
     private bool _translated;
     private bool _busy;
-    private bool _saved;
+    private bool _saved, _madeHere;
 
     public TranslatePictureWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : this(tool, files, jobs, at, null, null)
     {
@@ -138,7 +138,7 @@ public sealed class TranslatePictureWindow : ToolWindow
     private string From => _from.Value == "auto" ? _guessed : _from.Value;
 
     /// <summary>A translated picture, perhaps corrected by hand, that closing would lose.</summary>
-    internal override bool HasUnsavedWork => _translated && !_saved && _files.Count == 1;
+    internal override bool HasUnsavedWork => _translated && _madeHere && !_saved && _files.Count == 1;
 
     private bool RightToLeft => _into.Value is "ar" or "fa" or "ur";
 
@@ -250,6 +250,7 @@ public sealed class TranslatePictureWindow : ToolWindow
             _erased.Clear();
             _erased.UnionWith(work.Blocks.Where(b => !b.Keep));
             _translated = true;
+            _madeHere = true;
             Finish();
         }
         catch (OperationCanceledException)

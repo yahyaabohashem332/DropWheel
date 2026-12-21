@@ -488,4 +488,116 @@ public sealed class PdfEditorWindowTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void Keys_written_with_AltGr_and_a_box_of_the_window_s_own_keep_their_typing()
+    {
+        OnSta(async () =>
+        {
+            var window = await Open(SampleForm());
+            var name = (TextBox)window.ControlsOf("name")[0];
+            // AltGr+S is "ś" on a Polish keyboard, AltGr+Z "ż": letters, not Save and Undo.
+            Assert.False(window.HandleKey(Key.S, ModifierKeys.Control | ModifierKeys.Alt, name));
+            Assert.False(window.HandleKey(Key.Z, ModifierKeys.Control | ModifierKeys.Alt, name));
+
+            window.SelectTool(PdfTool.Check);
+            Click(window, 0, 400, 500);
+            Assert.Single(window.Items);
+            // Find's own box undoes its own typing.
+            Assert.False(window.HandleKey(Key.Z, ModifierKeys.Control, new TextBox()));
+            Assert.Single(window.Items);
+            Assert.True(window.HandleKey(Key.Z, ModifierKeys.Control, null));
+            Assert.Empty(window.Items);
+            // Ctrl+Shift+Z puts it back.
+            Assert.True(window.HandleKey(Key.Z, ModifierKeys.Control | ModifierKeys.Shift, null));
+            Assert.Single(window.Items);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Text_looked_at_and_left_keeps_redo_and_a_double_click_opens_one_box()
+    {
+        OnSta(async () =>
+        {
+            var window = await Open(SampleForm());
+            window.SelectTool(PdfTool.Text);
+            Click(window, 0, 340, 200);
+            Type(window, "Hello there");
+            var item = Assert.IsType<PdfTextItem>(window.Items.Single());
+            window.SelectTool(PdfTool.Check);
+            Click(window, 0, 400, 500);
+            window.Undo();
+            Assert.Single(window.Items);
+
+            // A double click: the press opens the box, the release doesn't open a second one over it.
+            window.SelectTool(PdfTool.Select);
+            window.Press(0, new Point(item.Area.Left + 20, item.Area.Top + 7));
+            window.Release(new Point(item.Area.Left + 20, item.Area.Top + 7));
+            window.Press(0, new Point(item.Area.Left + 20, item.Area.Top + 7), 2);
+            window.Release(new Point(item.Area.Left + 20, item.Area.Top + 7));
+            var editor = window.Editor!;
+            var page = (Canvas)editor.Parent;
+            Assert.Single(page.Children.OfType<TextBox>());
+            // Left unchanged: no undo step, and the mark undone can still come back.
+            window.CommitEditor();
+            window.Redo();
+            Assert.Equal(2, window.Items.Count);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Arabic_words_typed_at_a_click_end_there_on_the_right()
+    {
+        OnSta(async () =>
+        {
+            var window = await Open(SampleForm());
+            window.SelectTool(PdfTool.Text);
+            Click(window, 0, 500, 200);
+            Type(window, "مرحبا بكم في هذا النموذج");
+            var arabic = Assert.IsType<PdfTextItem>(window.Items.Single());
+            Assert.Equal(500, arabic.Area.Right, 1);
+            Assert.True(arabic.Area.Width > 200);
+            Click(window, 0, 100, 300);
+            Type(window, "Hello");
+            Assert.Equal(100, Assert.IsType<PdfTextItem>(window.Items[1]).Area.Left, 1);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Marks_of_a_search_taken_back_take_their_words_out_of_what_is_hidden()
+    {
+        OnSta(async () =>
+        {
+            var window = await Open(SampleForm());
+            window.SelectTool(PdfTool.Redact);
+            await window.FindAsync("capital");
+            Assert.Contains("capital", window.BuildRequest().Secrets);
+            window.Undo();
+            Assert.Empty(window.BuildRequest().Secrets);
+            window.Redo();
+            Assert.Contains("capital", window.BuildRequest().Secrets);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Open_pressed_twice_opens_the_file_once()
+    {
+        OnSta(async () =>
+        {
+            var plain = SampleForm();
+            var locked = Output();
+            await PdfSecurityTools.ProtectAsync(plain, locked, new PdfProtectOptions("sesame", AllowEditing: true));
+            var window = await Open(locked);
+            await Task.WhenAll(window.OpenWithPasswordAsync("sesame"), window.OpenWithPasswordAsync("sesame"));
+            await Until(() => window.PageView(0).IsBuilt);
+            // Its pages once, and each field once.
+            Assert.Equal(window.Session!.Pages.Count, window.PageCount);
+            Assert.Single(window.ControlsOf("name"));
+            window.Close();
+        });
+    }
 }
