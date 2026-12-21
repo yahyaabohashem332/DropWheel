@@ -65,7 +65,7 @@ internal sealed class MediaView : FloatView
         {
             _speedAt = (_speedAt + 1) % Speeds.Length;
             _media.SpeedRatio = Speeds[_speedAt];
-            _speed.Content = Speeds[_speedAt].ToString(System.Globalization.CultureInfo.CurrentCulture) + "×";
+            _speed.Content = L.Ltr(Speeds[_speedAt].ToString(System.Globalization.CultureInfo.CurrentCulture) + "×");
         };
         Loop(!video);
         _loop.Click += (_, _) => Loop(!_looping);

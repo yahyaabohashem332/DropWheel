@@ -1405,7 +1405,7 @@ public sealed partial class WheelWindow : Window
 
     private static string Description(WheelItem item) => item.Payload switch
     {
-        Petal.Core.Formats.FileFormat f => L.F("Convert to {0}", f.Label),
+        Petal.Core.Formats.FileFormat f => L.F("Convert to {0}", L.Format(f)),
         _ => L.T(item.Name),
     };
 

@@ -195,6 +195,12 @@ public static class L
     /// the Edit Photo section, which Arabic words differently from the "Light" theme. The table
     /// key is "photo:Light"; without one, the plain translation is used.
     /// </summary>
+    /// <summary>
+    /// A format's name as shown: "PNG (first page)" has words to translate; a plain name such as "AI" (Illustrator)
+    /// or "NUMBERS" (Apple's) is a name and is never translated as a word.
+    /// </summary>
+    public static string Format(Petal.Core.Formats.FileFormat format) => format.Label.Contains('(') ? T(format.Label) : format.Label;
+
     public static string T(string english, string context) =>
         _state.Table is { } table && table.TryGetValue(context + ":" + english, out var translated) ? translated : T(english);
 

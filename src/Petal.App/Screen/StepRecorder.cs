@@ -49,7 +49,7 @@ public static class StepWords
         switch (kind)
         {
             case StepKind.Type:
-                return L.F("Type «{0}»", typed ?? "");
+                return L.F("Type “{0}”", typed ?? "");
             case StepKind.Secret:
                 return L.T("Type the password");
             case StepKind.Keys:
@@ -68,20 +68,20 @@ public static class StepWords
             };
         }
         if (kind == StepKind.RightClick)
-            return L.F("Right-click «{0}»", name);
+            return L.F("Right-click “{0}”", name);
         if (kind == StepKind.DoubleClick)
-            return L.F("Double-click «{0}»", name);
+            return L.F("Double-click “{0}”", name);
         return control switch
         {
-            "menu item" => L.F("Choose «{0}»", name),
-            "tab item" => L.F("Open the «{0}» tab", name),
-            "check box" => L.F("Tick «{0}»", name),
-            "radio button" => L.F("Choose «{0}»", name),
-            "hyperlink" => L.F("Click the «{0}» link", name),
-            "edit" or "document" or "combo box" => L.F("Click in «{0}»", name),
-            "list item" or "tree item" or "data item" => L.F("Select «{0}»", name),
-            _ when window is not null && !string.Equals(window, name, StringComparison.CurrentCultureIgnoreCase) => L.F("Click «{0}» in {1}", name, window),
-            _ => L.F("Click «{0}»", name),
+            "menu item" => L.F("Choose “{0}”", name),
+            "tab item" => L.F("Open the “{0}” tab", name),
+            "check box" => L.F("Tick “{0}”", name),
+            "radio button" => L.F("Choose “{0}”", name),
+            "hyperlink" => L.F("Click the “{0}” link", name),
+            "edit" or "document" or "combo box" => L.F("Click in “{0}”", name),
+            "list item" or "tree item" or "data item" => L.F("Select “{0}”", name),
+            _ when window is not null && !string.Equals(window, name, StringComparison.CurrentCultureIgnoreCase) => L.F("Click “{0}” in {1}", name, window),
+            _ => L.F("Click “{0}”", name),
         };
     }
 
@@ -441,7 +441,7 @@ internal static class StepRecorder
             var name = last.Text;
             int open = name.IndexOf('«'), close = name.IndexOf('»');
             last.Text = open >= 0 && close > open
-                ? L.F("Double-click «{0}»", name[(open + 1)..close])
+                ? L.F("Double-click “{0}”", name[(open + 1)..close])
                 : L.T("Double-click here");
         }
     }

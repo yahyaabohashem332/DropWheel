@@ -56,7 +56,7 @@ public sealed class ReadAloudWindow : ToolWindow
         _voice.SelectionChanged += (_, _) => Sync();
         Body.Children.Add(Row("Voice", _voice, 110, 14));
 
-        _rate = Segments(Rates.Select(r => (r, r.ToString("0.##", CultureInfo.InvariantCulture) + "×")), 1.0);
+        _rate = Segments(Rates.Select(r => (r, L.Ltr(r.ToString("0.##", CultureInfo.InvariantCulture) + "×"))), 1.0);
         Body.Children.Add(Row("Speed", _rate, 110, 12));
 
         _download = new ModelPanel(Speech.Linda.Models);

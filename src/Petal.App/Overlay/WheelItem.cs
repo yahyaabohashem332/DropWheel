@@ -69,7 +69,7 @@ public sealed record WheelItem(string Label, string Name, string? Icon, object P
         _ => "other:" + payload,
     };
 
-    public static WheelItem From(FileFormat format) => new(format.Label, L.F("Convert to {0}", format.Label), null, format)
+    public static WheelItem From(FileFormat format) => new(L.Format(format), L.F("Convert to {0}", L.Format(format)), null, format)
     {
         Note = FormatNotes.For(format),
     };

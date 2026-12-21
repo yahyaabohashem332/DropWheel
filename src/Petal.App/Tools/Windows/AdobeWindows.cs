@@ -326,9 +326,9 @@ public sealed class FileDetailsWindow : ToolWindow
         var bits = L.F("{0}-bit", psd.Depth);
         var facts = new List<(string, string)>
         {
-            ("Size", $"{psd.Width} × {psd.Height} px"),
+            ("Size", L.F("{0} px", L.Ltr($"{psd.Width} × {psd.Height}"))),
             ("Resolution", L.F("{0} ppi", Math.Round(psd.DpiX).ToString(CultureInfo.InvariantCulture))),
-            ("Colour", $"{mode}, {bits}"),
+            ("Colour", L.F("{0}, {1}", mode, bits)),
         };
         int pixels = psd.Layers.Count(l => l.Kind == PsdLayerKind.Pixels), text = psd.Layers.Count(l => l.Kind == PsdLayerKind.Text);
         int smart = psd.Layers.Count(l => l.Kind == PsdLayerKind.SmartObject), groups = psd.Layers.Count(l => l.Kind == PsdLayerKind.Group);

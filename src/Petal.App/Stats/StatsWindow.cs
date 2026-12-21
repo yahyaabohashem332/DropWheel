@@ -115,7 +115,7 @@ public sealed class StatsWindow : ToolWindow
         switch (kind)
         {
             case "format" when Petal.Core.Formats.Formats.FromId(id) is { } format:
-                return L.F("Convert to {0}", format.Label);
+                return L.F("Convert to {0}", L.Format(format));
             case "tool" when Enum.TryParse<Petal.Core.Tools.ToolId>(id, out var tool):
                 return L.T(Petal.Core.Tools.ToolRegistry.Get(tool).Name);
             case "action" when Enum.TryParse<Petal.Core.Actions.FileActionId>(id, out var action):

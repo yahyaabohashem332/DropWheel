@@ -301,7 +301,7 @@ public sealed class ChangeSpeedWindow : VideoToolWindow
         Body.Children.Add(_speed);
         var labels = new StopLabels { Margin = new Thickness(0, 2, 0, 0) };
         foreach (var stop in Stops)
-            labels.Children.Add(Text($"{stop.ToString(CultureInfo.CurrentCulture)}×", "Petal.Caption"));
+            labels.Children.Add(Text(L.Ltr($"{stop.ToString(CultureInfo.CurrentCulture)}×"), "Petal.Caption"));
         Body.Children.Add(labels);
         Body.Children.Add(_pitch);
         Body.Children.Add(Transport);
@@ -315,7 +315,7 @@ public sealed class ChangeSpeedWindow : VideoToolWindow
 
     private void Sync()
     {
-        _value.Text = $"{Factor.ToString(CultureInfo.CurrentCulture)}×";
+        _value.Text = L.Ltr($"{Factor.ToString(CultureInfo.CurrentCulture)}×");
         PlaybackSpeed = Factor;
         PrimaryButton.IsEnabled = Math.Abs(Factor - 1) > 0.001;
         FooterNote = Path.GetFileName(OutputNaming.ForTool(File, Tool, VideoTools.SpeedSuffix(Factor)));

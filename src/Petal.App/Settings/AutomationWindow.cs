@@ -157,7 +157,7 @@ public sealed class AutomationWindow : ToolWindow
             options.Add((OrganizeKey, L.T("Sort into folders")));
         options.AddRange(FavouriteText.Targets
             .Where(t => sources.Any(s => ConversionMatrix.CanConvert(s, t)))
-            .Select(t => (t.Id, L.F("Convert to {0}", t.Label))));
+            .Select(t => (t.Id, L.F("Convert to {0}", L.Format(t)))));
         foreach (var favourite in SettingsStore.Current.Favourites)
         {
             if (favourite.Target is { } t && sources.Any(s => s == t ? favourite.ChangesMoreThanFormat : ConversionMatrix.CanConvert(s, t)))

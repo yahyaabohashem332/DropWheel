@@ -21,20 +21,20 @@ public sealed class StepGuideTests : IDisposable
     [Fact]
     public void Steps_are_said_by_what_was_clicked()
     {
-        Assert.Equal("Click «Save» in Notepad", StepWords.For(StepKind.Click, "Save", "button", "Notepad"));
-        Assert.Equal("Click «Save»", StepWords.For(StepKind.Click, "Save", "button", null));
+        Assert.Equal("Click “Save” in Notepad", StepWords.For(StepKind.Click, "Save", "button", "Notepad"));
+        Assert.Equal("Click “Save”", StepWords.For(StepKind.Click, "Save", "button", null));
         // The window's own name is not said twice.
-        Assert.Equal("Click «Notepad»", StepWords.For(StepKind.Click, "Notepad", "button", "Notepad"));
-        Assert.Equal("Choose «Export…»", StepWords.For(StepKind.Click, "Export…", "menu item", "Photos"));
-        Assert.Equal("Open the «Layout» tab", StepWords.For(StepKind.Click, "Layout", "tab item", "Word"));
-        Assert.Equal("Tick «Remember me»", StepWords.For(StepKind.Click, "Remember me", "check box", null));
-        Assert.Equal("Click in «File name»", StepWords.For(StepKind.Click, "File name", "edit", null));
-        Assert.Equal("Select «Report.pdf»", StepWords.For(StepKind.Click, "Report.pdf", "list item", null));
-        Assert.Equal("Right-click «Desktop»", StepWords.For(StepKind.RightClick, "Desktop", "list item", null));
-        Assert.Equal("Double-click «Report.pdf»", StepWords.For(StepKind.DoubleClick, "Report.pdf", null, null));
+        Assert.Equal("Click “Notepad”", StepWords.For(StepKind.Click, "Notepad", "button", "Notepad"));
+        Assert.Equal("Choose “Export…”", StepWords.For(StepKind.Click, "Export…", "menu item", "Photos"));
+        Assert.Equal("Open the “Layout” tab", StepWords.For(StepKind.Click, "Layout", "tab item", "Word"));
+        Assert.Equal("Tick “Remember me”", StepWords.For(StepKind.Click, "Remember me", "check box", null));
+        Assert.Equal("Click in “File name”", StepWords.For(StepKind.Click, "File name", "edit", null));
+        Assert.Equal("Select “Report.pdf”", StepWords.For(StepKind.Click, "Report.pdf", "list item", null));
+        Assert.Equal("Right-click “Desktop”", StepWords.For(StepKind.RightClick, "Desktop", "list item", null));
+        Assert.Equal("Double-click “Report.pdf”", StepWords.For(StepKind.DoubleClick, "Report.pdf", null, null));
         Assert.Equal("Click here in Paint", StepWords.For(StepKind.Click, "  ", null, "Paint"));
         Assert.Equal("Click here", StepWords.For(StepKind.Click, null, null, null));
-        Assert.Equal("Type «hello world»", StepWords.For(StepKind.Type, null, null, null, "hello world"));
+        Assert.Equal("Type “hello world”", StepWords.For(StepKind.Type, null, null, null, "hello world"));
         Assert.Equal("Type the password", StepWords.For(StepKind.Secret, null, null, null, "••••"));
         Assert.Equal("Press Ctrl+S", StepWords.For(StepKind.Keys, null, null, null, "Ctrl+S"));
         // Names that run on are cut, and lines become one.
@@ -96,8 +96,8 @@ public sealed class StepGuideTests : IDisposable
     {
         var steps = OnSta(() => new List<GuideStep>
         {
-            new() { Kind = StepKind.Click, Text = "Click «File» in Notepad", Picture = Picture("one.png") },
-            new() { Kind = StepKind.Click, Text = "Choose «Save as…» *now*", Picture = Picture("two.png") },
+            new() { Kind = StepKind.Click, Text = "Click “File” in Notepad", Picture = Picture("one.png") },
+            new() { Kind = StepKind.Click, Text = "Choose “Save as…” *now*", Picture = Picture("two.png") },
             new() { Kind = StepKind.Keys, Text = "Press Ctrl+S" },
         });
         var converters = Petal.App.EngineSetup.CreateConverters();
@@ -106,7 +106,7 @@ public sealed class StepGuideTests : IDisposable
         var md = await StepGuideWindow.Save("Save a note", steps, output, "md", converters, new ConversionSettings());
         var text = await File.ReadAllTextAsync(md);
         Assert.Contains("# Save a note", text);
-        Assert.Contains("## 2. Choose «Save as…» \\*now\\*", text);
+        Assert.Contains("## 2. Choose “Save as…” \\*now\\*", text);
         Assert.Equal(2, Directory.GetFiles(Path.Combine(output, "Save a note pictures")).Length);
         Assert.Contains("](Save%20a%20note%20pictures/step-001.png)", text);
 
@@ -121,7 +121,7 @@ public sealed class StepGuideTests : IDisposable
         var html = await StepGuideWindow.Save("Save a note", steps, output, "html", converters, new ConversionSettings());
         var page = await File.ReadAllTextAsync(html);
         Assert.Equal(2, page.Split("data:image/png;base64,").Length - 1);
-        Assert.Contains("Click «File» in Notepad", page);
+        Assert.Contains("Click “File” in Notepad", page);
 
         var pdf = await StepGuideWindow.Save("Save a note", steps, output, "pdf", converters, new ConversionSettings());
         Assert.True(new FileInfo(pdf).Length > 5000);
@@ -132,15 +132,15 @@ public sealed class StepGuideTests : IDisposable
     {
         var steps = new List<GuideStep>
         {
-            new() { Kind = StepKind.Click, Text = "Click «<Untitled>»" },
-            new() { Kind = StepKind.Type, Text = "Type «a ~~b~~ &lt; `c` x=1 | y»" },
+            new() { Kind = StepKind.Click, Text = "Click “<Untitled>”" },
+            new() { Kind = StepKind.Type, Text = "Type “a ~~b~~ &lt; `c` x=1 | y”" },
         };
         var converters = Petal.App.EngineSetup.CreateConverters();
         var output = Path.Combine(_dir, "escaped");
         var html = await StepGuideWindow.Save("<Title> ~~kept~~", steps, output, "html", converters, new ConversionSettings());
         var page = System.Net.WebUtility.HtmlDecode(await File.ReadAllTextAsync(html));
-        Assert.Contains("Click «<Untitled>»", page);
-        Assert.Contains("Type «a ~~b~~ &lt; `c` x=1 | y»", page);
+        Assert.Contains("Click “<Untitled>”", page);
+        Assert.Contains("Type “a ~~b~~ &lt; `c` x=1 | y”", page);
         Assert.Contains("<Title> ~~kept~~", page);
 
         // A guide saved as Markdown whose file was moved away: the next one of that name gets its own pictures folder.

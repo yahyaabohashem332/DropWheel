@@ -741,7 +741,7 @@ internal sealed class StudioWindow : ToolWindow
         if (p.HasPointer)
         {
             Add(Text("Size", "Petal.Caption"));
-            var size = Slider(1, 3, look.PointerSize, v => L.F("{0}×", Math.Round(v, 1)), 0.1);
+            var size = Slider(1, 3, look.PointerSize, v => L.Ltr(L.F("{0}×", Math.Round(v, 1))), 0.1);
             size.Changed += v => Slide(p.Edit.Look with { PointerSize = v });
             Add(size);
             Add(Switch("Smooth movement", look.SmoothPointer, v => Set(p.Edit.Look with { SmoothPointer = v })));
@@ -824,7 +824,7 @@ internal sealed class StudioWindow : ToolWindow
         Heading("Zoom", first: true);
         Add(Text(L.F("{0} to {1}", StudioTimeline.Clock(zoom.Start, true), StudioTimeline.Clock(zoom.End, true)), "Petal.Caption"));
         Add(Text("How far in", "Petal.Caption").WithMargin(0, 10, 0, 0));
-        var level = Slider(1.2, 4, zoom.Level, v => L.F("{0}×", Math.Round(v, 1)), 0.1);
+        var level = Slider(1.2, 4, zoom.Level, v => L.Ltr(L.F("{0}×", Math.Round(v, 1))), 0.1);
         level.Changed += v =>
         {
             var zooms = p.Edit.Zooms.ToList();
@@ -895,7 +895,7 @@ internal sealed class StudioWindow : ToolWindow
         if (edit.Kind == EditKind.Speed)
         {
             Add(Text("How fast", "Petal.Caption").WithMargin(0, 10, 0, 4));
-            var speed = Segments([(2.0, "2×"), (4.0, "4×"), (8.0, "8×"), (16.0, "16×")], edit.Speed);
+            var speed = Segments([(2.0, L.Ltr("2×")), (4.0, L.Ltr("4×")), (8.0, L.Ltr("8×")), (16.0, L.Ltr("16×"))], edit.Speed);
             speed.Stretch = true;
             speed.Changed += v =>
             {

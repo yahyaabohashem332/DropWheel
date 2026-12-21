@@ -64,7 +64,7 @@ public sealed class IdPhotoWindow : ToolWindow
             ?? _country.Items.OfType<ComboBoxItem>().First(i => ((IdPhotoSpec)i.Tag).Id == IdPhotoCatalog.Default.Id);
 
         _background = Segments<uint>([(AsAsked, "As required"), (0xFFFFFF, "White"), (0xEDEDED, "Light grey"), (0xBFD8F2, "Light blue")], AsAsked);
-        _paper = Segments(IdPhotoPaper.All.Select(p => (p.Id, p.Name)), SettingsStore.Current.IdPhotoPaper is { Length: > 0 } paper ? paper : IdPhotoPaper.Print4By6.Id);
+        _paper = Segments(IdPhotoPaper.All.Select(p => (p.Id, p.Name.Contains('×') ? L.Ltr(p.Name) : p.Name)), SettingsStore.Current.IdPhotoPaper is { Length: > 0 } paper ? paper : IdPhotoPaper.Print4By6.Id);
         _zoom = Slider(80, 120, 100, v => L.F("{0}%", (int)v));
         _across = Slider(-15, 15, 0, v => L.F("{0}%", (int)v));
         _down = Slider(-15, 15, 0, v => L.F("{0}%", (int)v));
