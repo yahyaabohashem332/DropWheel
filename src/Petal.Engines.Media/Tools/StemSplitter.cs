@@ -41,20 +41,65 @@ public static class StemSplitter
         IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options ??= new SplitStemsOptions();
+        // Asked before minutes of work: a kind of file DropWheel only reads (WMA) can't hold the parts.
+        var target = Containers.ForOutput(Path.Combine(folder, "Vocals." + extension), input);
         var model = ModelStore.Find(ModelCatalog.Demucs) ?? throw new MediaException("The separation model isn't downloaded yet.");
         var info = await MediaProbe.ProbeAsync(input, cancellationToken).ConfigureAwait(false);
         if (!info.HasAudio)
             throw new MediaException("This file has no sound to separate.");
         if (info.DurationSeconds > MaxMinutes * 60)
             throw new MediaException($"DropWheel separates up to {MaxMinutes:0} minutes at a time. Trim the file first.");
+        // The sound and every part of it are held whole: more than the PC has would bring all of it to a crawl.
+        bool four = options.Stems == StemSet.FourStems;
+        if (BytesPerSecond(four) * info.DurationSeconds > GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2.0)
+            throw new MediaException(MediaPreview.TooLongText);
         var safe = new SafeProgress(progress);
+        var (mix, length, mean, std) = await MixAsync(input, cancellationToken).ConfigureAwait(false);
+        safe.Report(0.05);
+
+        var stems = await Task.Run(() => Separate(model, mix, length, four, safe.Slice(0.05, 0.85), cancellationToken), cancellationToken).ConfigureAwait(false);
+
+        // Back to the mix's level, then the requested files.
+        foreach (var stem in stems)
+            for (int c = 0; c < 2; c++)
+                for (int i = 0; i < length; i++)
+                    stem[c][i] = stem[c][i] * std + (four ? mean : 0);
+        var outputs = four
+            ? Sources.Select((name, s) => (name, stems[s])).ToList()
+            : [("Vocals", stems[1]), ("Music", stems[0])];
+
+        bool madeFolder = !Directory.Exists(folder);
+        Directory.CreateDirectory(folder);
+        var written = new List<string>();
+        try
+        {
+            for (int k = 0; k < outputs.Count; k++)
+            {
+                var (name, audio) = outputs[k];
+                var path = OutputPath(folder, name, extension);
+                await EncodeAsync(audio, length, path, target, options, safe.Slice(0.9 + 0.1 * k / outputs.Count, 0.1 / outputs.Count), cancellationToken).ConfigureAwait(false);
+                written.Add(path);
+            }
+        }
+        catch
+        {
+            TempOutput.DiscardAll(written, madeFolder ? folder : null);
+            throw;
+        }
+        safe.Report(1);
+        return written;
+    }
+
+    /// <summary>What a second of sound needs in memory while it is separated: the mix, its parts (stereo) and the weights.</summary>
+    internal static double BytesPerSecond(bool four) => (2 + (four ? 8 : 4) + 1) * sizeof(float) * (double)Rate;
+
+    /// <summary>Channels apart, normalized by the mix's mean and spread (as Demucs does).</summary>
+    private static async Task<(float[][] Mix, int Length, float Mean, float Std)> MixAsync(string input, CancellationToken cancellationToken)
+    {
         var pcm = await MediaPreview.DecodePcmAsync(input, new PcmDecodeOptions(Rate, 2), cancellationToken).ConfigureAwait(false);
         int length = pcm.FrameCount;
         if (length < Rate / 4)
             throw new MediaException("The sound is too short to separate.");
-        safe.Report(0.05);
-
-        // Channels apart, normalized by the mix's mean and spread (as Demucs does).
         var mix = new float[2][] { new float[length], new float[length] };
         double sum = 0, squares = 0;
         for (int i = 0; i < length; i++)
@@ -69,29 +114,7 @@ public static class StemSplitter
         for (int c = 0; c < 2; c++)
             for (int i = 0; i < length; i++)
                 mix[c][i] = (mix[c][i] - mean) / std;
-
-        var stems = await Task.Run(() => Separate(model, mix, length, safe.Slice(0.05, 0.85), cancellationToken), cancellationToken).ConfigureAwait(false);
-
-        // Back to the mix's level, then the requested files.
-        foreach (var stem in stems)
-            for (int c = 0; c < 2; c++)
-                for (int i = 0; i < length; i++)
-                    stem[c][i] = stem[c][i] * std + mean;
-        var outputs = options.Stems == StemSet.FourStems
-            ? Sources.Select((name, s) => (name, stems[s])).ToList()
-            : [("Vocals", stems[3]), ("Music", Add(stems[0], stems[1], stems[2]))];
-
-        Directory.CreateDirectory(folder);
-        var written = new List<string>();
-        for (int k = 0; k < outputs.Count; k++)
-        {
-            var (name, audio) = outputs[k];
-            var path = OutputPath(folder, name, extension);
-            await EncodeAsync(audio, length, path, input, options, safe.Slice(0.9 + 0.1 * k / outputs.Count, 0.1 / outputs.Count), cancellationToken).ConfigureAwait(false);
-            written.Add(path);
-        }
-        safe.Report(1);
-        return written;
+        return (mix, length, mean, std);
     }
 
     private static string OutputPath(string folder, string name, string extension)
@@ -102,24 +125,13 @@ public static class StemSplitter
         return path;
     }
 
-    private static float[][] Add(params float[][][] parts)
-    {
-        int length = parts[0][0].Length;
-        var sum = new float[2][] { new float[length], new float[length] };
-        foreach (var part in parts)
-            for (int c = 0; c < 2; c++)
-                for (int i = 0; i < length; i++)
-                    sum[c][i] += part[c][i];
-        return sum;
-    }
-
-    /// <summary>All four sources over the whole mix: overlapping pieces, blended.</summary>
-    private static float[][][] Separate(string model, float[][] mix, int length, IProgress<double> progress, CancellationToken ct)
+    /// <summary>All four sources over the whole mix, or the music (0) and the voice (1): overlapping pieces, blended.</summary>
+    private static float[][][] Separate(string model, float[][] mix, int length, bool four, IProgress<double> progress, CancellationToken ct)
     {
         using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Environment.ProcessorCount };
         using var session = new InferenceSession(model, options);
-        var outputs = new float[4][][];
-        for (int s = 0; s < 4; s++)
+        var outputs = new float[four ? 4 : 2][][];
+        for (int s = 0; s < outputs.Length; s++)
             outputs[s] = [new float[length], new float[length]];
         var weights = new float[length];
 
@@ -150,12 +162,12 @@ public static class StemSplitter
             for (int s = 0; s < 4; s++)
                 for (int c = 0; c < 2; c++)
                     for (int i = 0; i < chunk; i++)
-                        outputs[s][c][offset + i] += window[i] * separated[s][c][trim + i];
+                        outputs[four ? s : s / 3][c][offset + i] += window[i] * separated[s][c][trim + i];
             for (int i = 0; i < chunk; i++)
                 weights[offset + i] += window[i];
             progress.Report((k + 1.0) / offsets.Count);
         }
-        for (int s = 0; s < 4; s++)
+        for (int s = 0; s < outputs.Length; s++)
             for (int c = 0; c < 2; c++)
                 for (int i = 0; i < length; i++)
                     outputs[s][c][i] /= Math.Max(1e-8f, weights[i]);
@@ -328,18 +340,25 @@ public static class StemSplitter
         }
     }
 
-    private static async Task EncodeAsync(float[][] audio, int length, string path, string source, SplitStemsOptions options, IProgress<double> progress, CancellationToken ct)
+    private static async Task EncodeAsync(float[][] audio, int length, string path, ContainerSpec target, SplitStemsOptions options, IProgress<double> progress, CancellationToken ct)
     {
         using var scratch = new ScratchFolder();
         var raw = scratch.File("stem.f32");
-        var interleaved = new float[2 * length];
-        for (int i = 0; i < length; i++)
+        var interleaved = new float[2 * Rate];
+        await using (var file = File.Create(raw))
         {
-            interleaved[2 * i] = audio[0][i];
-            interleaved[2 * i + 1] = audio[1][i];
+            for (int at = 0; at < length; at += Rate)
+            {
+                ct.ThrowIfCancellationRequested();
+                int count = Math.Min(Rate, length - at);
+                for (int i = 0; i < count; i++)
+                {
+                    interleaved[2 * i] = audio[0][at + i];
+                    interleaved[2 * i + 1] = audio[1][at + i];
+                }
+                file.Write(MemoryMarshal.AsBytes(interleaved.AsSpan(0, 2 * count)));
+            }
         }
-        await File.WriteAllBytesAsync(raw, MemoryMarshal.AsBytes(interleaved.AsSpan()).ToArray(), ct).ConfigureAwait(false);
-        var target = Containers.ForOutput(path, source);
         List<string> args = ["-f", "f32le", "-ar", Inv.I(Rate), "-ac", "2", "-i", raw, "-map", "0:a"];
         args.AddRange(Containers.AudioEncoderArgs(target.Audio, options.EffectiveSettings.AudioBitrateKbps, 16, false, new MediaStreamInfo { Index = 0, Kind = MediaStreamKind.Audio, Codec = "pcm_f32le", Channels = 2, SampleRate = Rate }));
         await Ffmpeg.EncodeAsync(args, path, target.Muxer, length / (double)Rate, progress, ct).ConfigureAwait(false);

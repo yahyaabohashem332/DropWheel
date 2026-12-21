@@ -50,6 +50,9 @@ internal sealed record EncodePlan
 
     public int AudioKbps { get; init; } = 256;
 
+    /// <summary>Channels the audio filter leaves; null when they are the source's.</summary>
+    public int? AudioChannels { get; init; }
+
     /// <summary>Bit depth for PCM/FLAC output; null derives it from the source.</summary>
     public int? AudioBitDepth { get; init; }
 
@@ -124,6 +127,13 @@ internal static class MediaEncoder
         }
     }
 
+    /// <summary>
+    /// Even sides, and none of 32 pixels or fewer, which Windows' H.264 encoder doesn't take: an icon or a small crop is
+    /// enlarged a whole number of times.
+    /// </summary>
+    internal const string EvenAndLargeEnough =
+        "scale=w='trunc(iw*if(lt(min(iw,ih),34),ceil(48/min(iw,ih)),1)/2)*2':h='trunc(ih*if(lt(min(iw,ih),34),ceil(48/min(iw,ih)),1)/2)*2'";
+
     /// <summary>Longest filter put on the command line; Windows allows 32,767 characters for the whole of it.</summary>
     private const int LongestOnLine = 8000;
 
@@ -184,7 +194,9 @@ internal static class MediaEncoder
             else
             {
                 // yuv420p needs even dimensions; scale is a no-op when they already are.
-                var filter = Join(plan.VideoFilter, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+                var filter = Join(plan.VideoFilter, target.Video == VideoCodecKind.H264
+                    ? EvenAndLargeEnough + (Math.Min(video.Width, video.Height) < 34 ? ":flags=neighbor" : "")
+                    : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
                 AddFilter(args, "vf", filter);
                 args.AddRange(Containers.VideoEncoderArgs(target.Video, plan.Quality, hardware, pass, passLog));
             }
@@ -216,7 +228,8 @@ internal static class MediaEncoder
                 if (!string.IsNullOrEmpty(plan.AudioFilter))
                     AddFilter(args, "af", plan.AudioFilter);
                 var depth = plan.AudioBitDepth ?? Containers.BitDepthOf(src.Audio);
-                args.AddRange(Containers.AudioEncoderArgs(target.Audio, plan.AudioKbps, depth, plan.MaxFlacCompression, src.Audio));
+                args.AddRange(Containers.AudioEncoderArgs(target.Audio, plan.AudioKbps, depth, plan.MaxFlacCompression,
+                    plan.AudioChannels is { } channels ? src.Audio! with { Channels = channels } : src.Audio));
             }
         }
         if (analysisPass || !audioMapped)
@@ -238,6 +251,9 @@ internal static class MediaEncoder
         args.AddRange(["-map_metadata", plan.Metadata ? "0" : "-1", "-map_chapters", plan.Chapters ? "0" : "-1"]);
         if (!analysisPass)
             args.AddRange(Containers.MuxerArgs(target));
+        // Past 4 GB, where WAV's own sizes end, the header becomes RF64, which players know.
+        if (target.Muxer == "wav" && src.Audio is { } wave && plan.Duration * wave.SampleRate * wave.Channels * 4 > 3.5e9)
+            args.AddRange(["-rf64", "auto"]);
         return args;
     }
 

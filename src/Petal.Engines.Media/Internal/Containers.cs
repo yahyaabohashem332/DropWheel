@@ -86,6 +86,13 @@ internal static class Containers
     public static ContainerSpec For(FileFormat format) =>
         ById.TryGetValue(format.Id, out var spec) ? spec : throw new NotSupportedException($"DropWheel cannot write {format.Label} media files");
 
+    /// <summary>
+    /// Whether a picture can go into a container untouched: the container holds its codec, and has a place for a phone's
+    /// "turn it this way", without which the video would lie on its side.
+    /// </summary>
+    public static bool CanCopyVideo(ContainerSpec target, MediaStreamInfo video) =>
+        target.CopyVideo.Contains(video.Codec) && (video.Rotation == 0 || target.Muxer is not ("mpegts" or "avi"));
+
     /// <summary>The spec for an output path, falling back to the input's format for unknown extensions.</summary>
     public static ContainerSpec ForOutput(string outputPath, string inputPath)
     {
@@ -170,7 +177,7 @@ internal static class Containers
     {
         AudioCodecKind.Aac => MediaEncoders.Aac(kbps, source?.Channels ?? 2, source?.SampleRate ?? 48000),
         AudioCodecKind.Mp3 => ["-c:a", "libmp3lame", "-b:a", $"{Mp3Bitrate(kbps)}k"],
-        AudioCodecKind.Opus => ["-c:a", "libopus", "-b:a", $"{Math.Clamp(kbps, 8, 256)}k", "-vbr", "on"],
+        AudioCodecKind.Opus => ["-c:a", "libopus", "-b:a", $"{Math.Clamp(kbps, 8, 256)}k", "-vbr", "on", .. OpusLayout(source?.Channels ?? 2)],
         AudioCodecKind.Vorbis => ["-c:a", "libvorbis", "-q:a", Inv.I(VorbisQuality(kbps))],
         AudioCodecKind.PcmLe => ["-c:a", bitDepth >= 24 ? "pcm_s24le" : "pcm_s16le"],
         AudioCodecKind.PcmBe => ["-c:a", bitDepth >= 24 ? "pcm_s24be" : "pcm_s16be"],
@@ -179,6 +186,18 @@ internal static class Containers
         AudioCodecKind.Flac => ["-c:a", "flac", "-compression_level", maxFlacCompression ? "8" : "5", "-sample_fmt", bitDepth >= 24 ? "s32" : "s16", "-frame_size", "4608"],
         AudioCodecKind.Wma => throw new MediaException(Foundation.WindowsMedia.WmvText),
         _ => throw new NotSupportedException($"No encoder for {kind}"),
+    };
+
+    /// <summary>
+    /// libopus takes one arrangement of speakers for each number of them, and refuses the others (films' 5.1 often has its
+    /// surrounds at the side).
+    /// </summary>
+    private static string[] OpusLayout(int channels) => channels switch
+    {
+        <= 2 => [],
+        3 => ["-channel_layout:a", "3.0"],
+        4 => ["-channel_layout:a", "quad"],
+        _ => ["-ac", Inv.I(Math.Min(channels, 8))],
     };
 
     /// <summary>Extra muxer options: fast start for MP4/MOV, Windows-friendly ID3 tags, ID3 in AIFF.</summary>
@@ -191,6 +210,7 @@ internal static class Containers
             args.AddRange(["-id3v2_version", "3"]);
         if (spec.Muxer == "aiff")
             args.AddRange(["-write_id3v2", "1"]);
+
         return args;
     }
 

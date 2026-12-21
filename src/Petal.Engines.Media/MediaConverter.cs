@@ -90,7 +90,7 @@ public sealed class MediaConverter : IConverter, IResaver
                     gifEdge = gifEdge > 0 ? Math.Min(gifEdge, settings.MaxLongEdge) : settings.MaxLongEdge;
                 gif = new GifSettings(fps, gifEdge);
             }
-            else if (!fromGif && !resave && !shrink && target.CopyVideo.Contains(info.Video!.Codec))
+            else if (!fromGif && !resave && !shrink && Containers.CanCopyVideo(target, info.Video!))
             {
                 videoMode = StreamMode.Copy;
             }

@@ -58,10 +58,21 @@ public static partial class WindowsMedia
     private static readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlySet<string>>>> Decoders = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The decoders the FFmpeg in use has, by name.</summary>
-    internal static Task<IReadOnlySet<string>> FfmpegDecodersAsync(CancellationToken cancellationToken)
+    internal static Task<IReadOnlySet<string>> FfmpegDecodersAsync(CancellationToken cancellationToken) => FfmpegDecodersAsync(Ffmpeg.Exe, cancellationToken);
+
+    internal static async Task<IReadOnlySet<string>> FfmpegDecodersAsync(string exe, CancellationToken cancellationToken)
     {
-        var exe = Ffmpeg.Exe;
-        return Decoders.GetOrAdd(exe, path => new Lazy<Task<IReadOnlySet<string>>>(() => ListAsync(path))).Value.WaitAsync(cancellationToken);
+        var listed = Decoders.GetOrAdd(exe, path => new Lazy<Task<IReadOnlySet<string>>>(() => ListAsync(path)));
+        try
+        {
+            return await listed.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch when (listed.Value.IsFaulted)
+        {
+            // FFmpeg may only have been held up for a moment (an antivirus looking at it): it is asked again next time.
+            Decoders.TryRemove(KeyValuePair.Create(exe, listed));
+            throw;
+        }
 
         static async Task<IReadOnlySet<string>> ListAsync(string path)
         {

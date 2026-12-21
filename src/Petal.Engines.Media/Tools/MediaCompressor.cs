@@ -189,6 +189,8 @@ public static class MediaCompressor
         else
         {
             var kbps = PresetKbps(target.Audio, strong);
+            // Windows' AAC encoder goes no lower than 96 kbps.
+            var least = target.Audio == AudioCodecKind.Aac ? MediaEncoders.AacKbpsFor(1) : 32;
             var sourceKbps = info.AudioBitRate > 0 ? info.AudioBitRate / 1000 : info.BitRate / 1000;
             if (sourceKbps > 0 && !Containers.IsLossless(info.Audio!))
                 kbps = (int)Math.Min(kbps, sourceKbps * (strong ? 0.5 : 0.75));
@@ -197,11 +199,30 @@ public static class MediaCompressor
                 // Cover art and tags take space too.
                 var overhead = info.AudioBitRate > 0 ? Math.Max(0, info.FileSize - info.AudioBitRate * info.DurationSeconds / 8) : 0;
                 kbps = (int)((bytes - overhead) * 8 / 1000.0 / info.DurationSeconds * 0.97);
+                var smallest = (long)(overhead + least * 1000 / 8.0 * info.DurationSeconds);
+                if (smallest > bytes * 1.05)
+                    throw new SizeTooSmallException(smallest, sound: true);
             }
-            plan = plan with { AudioKbps = Math.Max(32, kbps) };
+            plan = plan with { AudioKbps = Math.Max(least, kbps) };
         }
         await MediaEncoder.RunAsync(plan, output, progress, cancellationToken).ConfigureAwait(false);
+
+        // A copy no smaller than the file, or than the size asked for, isn't what was asked for.
+        var made = new FileInfo(output).Length;
+        var lossy = target.Audio is not (AudioCodecKind.Flac or AudioCodecKind.PcmLe or AudioCodecKind.PcmBe);
+        if (targetBytes is { } wanted && lossy && made > wanted * 1.05)
+        {
+            File.Delete(output);
+            throw new SizeTooSmallException(made, sound: true);
+        }
+        if (targetBytes is null && made >= info.FileSize)
+        {
+            File.Delete(output);
+            throw new MediaException(AlreadySmallText);
+        }
     }
+
+    internal const string AlreadySmallText = "This sound is already as small as it gets.";
 
     private static int PresetKbps(AudioCodecKind codec, bool strong) => codec switch
     {

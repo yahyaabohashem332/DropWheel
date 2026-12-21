@@ -318,7 +318,15 @@ public static class Speech
             RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false),
         };
-        foreach (var arg in new[] { "--model", model, "--config", settings, "--output_raw", "--quiet",
+        // Piper reads its arguments in the PC's old code page, so a folder named in other letters (a user called أحمد on
+        // an English Windows) wouldn't be found: its files are named from its own folder, where they are Latin.
+        var data = Path.Combine(folder, "espeak-ng-data");
+        if (Directory.Exists(data))
+        {
+            start.ArgumentList.Add("--espeak_data");
+            start.ArgumentList.Add(Path.GetFileName(data));
+        }
+        foreach (var arg in new[] { "--model", Path.GetRelativePath(folder, model), "--config", Path.GetRelativePath(folder, settings), "--output_raw", "--quiet",
                      "--length_scale", (1 / rate).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "--sentence_silence", "0.3" })
             start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new MediaException("Piper didn't start.");
@@ -340,20 +348,29 @@ public static class Speech
         }, CancellationToken.None);
 
         double expected = Math.Max(1, EstimateDuration(string.Join(' ', chunks), rate).TotalSeconds * sampleRate * 2);
-        await using (var file = new FileStream(raw, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+        try
         {
-            var buffer = new byte[1 << 16];
-            long written = 0;
-            int read;
-            var output = process.StandardOutput.BaseStream;
-            while ((read = await output.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0)
+            await using (var file = new FileStream(raw, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
             {
-                await file.WriteAsync(buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
-                written += read;
-                progress.Report(Math.Min(0.97, written / expected));
+                var buffer = new byte[1 << 16];
+                long written = 0;
+                int read;
+                var output = process.StandardOutput.BaseStream;
+                while ((read = await output.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0)
+                {
+                    await file.WriteAsync(buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
+                    written += read;
+                    progress.Report(Math.Min(0.97, written / expected));
+                }
             }
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         }
-        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        catch
+        {
+            // The sound couldn't be written (a full disk): Piper would wait for ever for someone to read the rest.
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
         ct.ThrowIfCancellationRequested();
         try { await feeding.ConfigureAwait(false); } catch (IOException) { }
         if (process.ExitCode != 0)
