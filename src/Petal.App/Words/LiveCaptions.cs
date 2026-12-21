@@ -405,11 +405,14 @@ internal static class LiveCaptions
 
     private static bool Listen(bool microphone)
     {
+        // Only one sound is ever listened to: one opened earlier would stay open until DropWheel ends.
+        StopListening();
         if (SoundFile is { } file)
             return ListenToFile(file);
+        IWaveIn? input = null;
         try
         {
-            IWaveIn input = microphone
+            input = microphone
                 ? new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 100 }
                 : new WasapiLoopbackCapture();
             var format = input.WaveFormat;
@@ -426,13 +429,31 @@ internal static class LiveCaptions
                     _engine.Add(resampler.Convert(floats));
                 }
             };
+            var dispatcher = Application.Current.Dispatcher;
+            // A device that goes away (a headset unplugged) ends the capture: it is opened again, or the user is told.
+            input.RecordingStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    _ = dispatcher.BeginInvoke(() => Lost(input, microphone));
+            };
             input.StartRecording();
             _input = input;
+            if (!microphone)
+                DeviceWatch.Start(() => _ = dispatcher.BeginInvoke(() => Lost(input, microphone)));
             return true;
         }
         catch (Exception ex) when (ex is NAudio.MmException or System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
             Log.Error(ex, "Listening for live captions");
+            try
+            {
+                input?.Dispose();
+            }
+            catch (Exception again) when (again is NAudio.MmException or System.Runtime.InteropServices.COMException or InvalidOperationException)
+            {
+            }
+            lock (Gate)
+                _resampler = null;
             return false;
         }
     }
@@ -518,8 +539,64 @@ internal static class LiveCaptions
         _window = null;
     }
 
+    /// <summary>The sound listened to stopped, or the PC plays through another device now: listening starts again.</summary>
+    private static void Lost(IWaveIn input, bool microphone)
+    {
+        if (!IsOn || !ReferenceEquals(_input, input))
+            return;
+        Log.Info("Live captions: the sound device changed or went away");
+        if (!Listen(microphone))
+        {
+            Stop();
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Live Captions"), L.T(microphone ? "The microphone couldn't be opened." : "The sound couldn't be listened to."));
+        }
+    }
+
+    /// <summary>Tells when Windows plays through another device (headphones connected), which the PC's sound must follow.</summary>
+    private static class DeviceWatch
+    {
+        private static NAudio.CoreAudioApi.MMDeviceEnumerator? _devices;
+        private static NAudio.CoreAudioApi.MMDeviceNotificationClient? _client;
+
+        public static void Start(Action changed)
+        {
+            Stop();
+            try
+            {
+                _devices = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                _client = _devices.CreateNotificationClient(false);
+                _client.DefaultDeviceChanged += (_, e) =>
+                {
+                    // The PC's sound is heard from the device that plays for multimedia; the other roles are told about separately.
+                    if (e.Flow == NAudio.CoreAudioApi.DataFlow.Render && e.Role == NAudio.CoreAudioApi.Role.Multimedia)
+                        changed();
+                };
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+            {
+                Log.Error(ex, "Watching the sound devices for live captions");
+                Stop();
+            }
+        }
+
+        public static void Stop()
+        {
+            try
+            {
+                _client?.Dispose();
+                _devices?.Dispose();
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+            {
+            }
+            _client = null;
+            _devices = null;
+        }
+    }
+
     private static void StopListening()
     {
+        DeviceWatch.Stop();
         _fileFeed?.Cancel();
         _fileFeed = null;
         try
@@ -543,8 +620,19 @@ internal static class LiveCaptions
         SettingsStore.Save();
         if (!IsOn)
             return;
-        StopListening();
-        Listen(settings.CaptionsSource == "mic");
+        bool ready;
+        lock (Gate)
+            ready = _engine is not null;
+        // While the models load, the choice is only saved: listening starts, from it, once they are ready.
+        if (ready && !Listen(settings.CaptionsSource == "mic"))
+        {
+            // Back to the sound that worked, and the choice with it.
+            bool microphone = settings.CaptionsSource == "mic";
+            settings.CaptionsSource = microphone ? "system" : "mic";
+            SettingsStore.Save();
+            Listen(!microphone);
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Live Captions"), L.T(microphone ? "The microphone couldn't be opened." : "The sound couldn't be listened to."));
+        }
         _window?.Refresh();
     }
 
@@ -666,8 +754,9 @@ internal sealed class CaptionWindow : Window
             double s = monitor.Scale;
             Width = Math.Min(1000, monitor.Work.Width / s * 0.7);
             UpdateLayout();
-            Left = (monitor.Work.Left + monitor.Work.Width / 2.0) / s - Width / 2;
-            Top = monitor.Work.Bottom / s - ActualHeight - 40;
+            // In the monitor's own pixels: WPF's Left and Top would be scaled by the wrong monitor's scale.
+            int w = (int)Math.Ceiling(Width * s), h = (int)Math.Ceiling(ActualHeight * s);
+            Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, monitor.Work.Left + (monitor.Work.Width - w) / 2, monitor.Work.Bottom - h - (int)(40 * s), w, h);
             Render();
         };
         SizeChanged += (_, e) =>

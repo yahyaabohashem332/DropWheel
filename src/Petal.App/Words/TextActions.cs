@@ -177,6 +177,8 @@ internal sealed class TextResultWindow : ToolWindow
             _into = new Tools.Parts.LanguageChoice(Translation.Into(text));
             _into.Changed += code =>
             {
+                // A translation into the language chosen before must not land under this one.
+                _cts?.Cancel();
                 Settings.SettingsStore.Current.TranslateInto = Tools.Parts.LanguageChoice.Remembered(code);
                 Settings.SettingsStore.Save();
                 _model!.PointAt(Petal.Recipes.Translation.Translator.ModelsFor(Translation.From(_text), code));
@@ -246,31 +248,40 @@ internal sealed class TextResultWindow : ToolWindow
             TextJob.Summarize => Petal.App.Settings.AiSetup.Writing("Summarizing on this PC…"),
             _ => Petal.App.Settings.AiSetup.Writing("Rewriting on this PC…"),
         };
+        // An earlier answer (another style, another language) must not be put in place while this one is made.
+        _result.Text = "";
         _result.IsReadOnly = true;
         try
         {
+            bool arabic = KeyboardLayout.LooksArabicLanguage(_text);
+            // The whole text, however long: a part at a time, so nothing of the selection is lost when it is replaced.
             string answer = _job switch
             {
                 TextJob.Translate => await Translation.RunAsync(_text, cts.Token, _into!.Value),
-                TextJob.Summarize => await AskPetal.WriteAsync(AskPetal.Instructions.Summary(_style!.Value == "points", KeyboardLayout.LooksArabicLanguage(_text)), _text, 500, cts.Token),
-                _ => await AskPetal.WriteAsync(AskPetal.Instructions.Rewrite(_style!.Value, KeyboardLayout.LooksArabicLanguage(_text)), _text, Math.Clamp(_text.Length, 200, 1200), cts.Token),
+                TextJob.Summarize => await AskPetal.SummarizeAsync(_text, _style!.Value == "points", arabic, null, cts.Token),
+                _ => await AskPetal.RewriteAsync(AskPetal.Instructions.Rewrite(_style!.Value, arabic), _text, null, cts.Token),
             };
             if (cts.IsCancellationRequested)
                 return;
             _result.Text = answer;
             _status.Text = answer.Length == 0 ? L.T("Nothing came back. Try again.") : L.T("Change it if you like, then put it in place or copy it.");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or OperationCanceledException)
         {
             Log.Error(ex, $"Text {_job}");
-            _status.Text = L.T("It didn't work. The activity log has the details.");
+            if (_cts != cts)
+                return;
+            _result.Text = "";
+            _status.Text = ex is Petal.Recipes.Cloud.CloudException or TextTooLongException ? L.T(ex.Message) : L.T("It didn't work. The activity log has the details.");
         }
         finally
         {
-            _result.IsReadOnly = false;
+            // A run that was replaced leaves the box to the one that replaced it.
+            if (_cts == cts)
+                _result.IsReadOnly = false;
         }
     }
 }
