@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -72,60 +73,120 @@ public sealed class FrameView : Grid
 }
 
 /// <summary>
-/// Plays decoded PCM through the default output. Supports playing a range, reporting position,
-/// and an optional live transform (used to preview bleeps and channel mixes before saving).
+/// Plays a recording through the default output, a range at a time, reporting position, with an optional live transform
+/// (used to preview bleeps and channel mixes before saving). The sound is decoded a piece at a time just ahead of what
+/// is heard, so a recording of hours starts at once and is never held in memory whole.
 /// </summary>
 public sealed class PcmPlayer : IDisposable
 {
+    private const int Rate = 44100;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    private PcmAudio? _audio;
+    private readonly CancellationTokenSource _life = new();
+    private string? _path;
+    private string? _filter;
+    private int _channels = 2;
+    private double _duration;
     private WaveOut? _output;
-    private RangeProvider? _provider;
+    private Feed? _feed;
 
     public event Action<double>? PositionChanged;
     public event Action? Stopped;
+
+    /// <summary>The recording couldn't be played: what to tell the user (in English, to be translated where it is shown).</summary>
+    public event Action<string>? Failed;
 
     public PcmPlayer()
     {
         _tick.Tick += (_, _) =>
         {
-            if (_provider is not null)
-                PositionChanged?.Invoke(_provider.Seconds);
+            if (_feed is not null)
+                PositionChanged?.Invoke(_feed.Seconds);
         };
     }
 
-    public bool IsLoaded => _audio is not null;
+    public bool IsLoaded => _path is not null;
     public bool IsPlaying => _output?.PlaybackState == PlaybackState.Playing;
-    public double Duration => _audio is null ? 0 : _audio.Samples.Length / (double)_audio.Channels / _audio.SampleRate;
-    public int Channels => _audio?.Channels ?? 0;
-    public PcmAudio? Audio => _audio;
+    public double Duration => _duration;
+    public int Channels => _path is null ? 0 : _channels;
+    public int SampleRate => Rate;
 
     /// <summary>Called for each block of interleaved samples with the block's start time in seconds.</summary>
     public Action<float[], int, int, double>? Transform { get; set; }
 
-    /// <summary>Plays already-decoded samples, e.g. a processed preview.</summary>
-    public void Use(PcmAudio audio) => _audio = audio;
-
-    public async Task LoadAsync(string path, int channels = 2)
+    /// <summary>The recording to play, as long as the window found it to be, optionally through an FFmpeg audio filter.</summary>
+    public void Open(string path, double seconds, int channels = 2, string? filter = null)
     {
-        _audio = await MediaPreview.DecodePcmAsync(path, new PcmDecodeOptions(SampleRate: 44100, Channels: channels));
+        Stop();
+        _path = path;
+        _duration = Math.Max(0, seconds);
+        _channels = Math.Max(1, channels);
+        _filter = filter;
     }
 
     public void Play(double from, double to)
     {
-        if (_audio is null) return;
+        if (_path is null || _life.IsCancellationRequested) return;
         Stop();
-        _provider = new RangeProvider(_audio, from, to, this);
+        from = Math.Clamp(from, 0, _duration);
+        to = Math.Clamp(to, from, _duration);
+        var feed = new Feed(this, WaveFormat.CreateIeeeFloatWaveFormat(Rate, _channels), from, CancellationTokenSource.CreateLinkedTokenSource(_life.Token));
+        _feed = feed;
         _output = new WaveOut { BufferMilliseconds = 60, NumberOfBuffers = 2 };
-        _output.Init(_provider);
-        _output.PlaybackStopped += (_, _) => Dispatcher.CurrentDispatcher.BeginInvoke(() => { });
+        _output.Init(feed);
         _output.Play();
         _tick.Start();
+        _ = FillAsync(feed, _path, _channels, _filter, from, to, Dispatcher.CurrentDispatcher);
+    }
+
+    /// <summary>Decodes the range a piece at a time, staying a little ahead of what is being heard.</summary>
+    private async Task FillAsync(Feed feed, string path, int channels, string? filter, double from, double to, Dispatcher dispatcher)
+    {
+        var ct = feed.Cancel.Token;
+        try
+        {
+            // A short first piece, so the sound starts at once; then longer ones.
+            double at = from, piece = 2;
+            while (at < to - 0.001)
+            {
+                double length = Math.Min(piece, to - at);
+                var pcm = await MediaPreview.DecodePcmAsync(path, new PcmDecodeOptions(Rate, channels, TimeSpan.FromSeconds(at), TimeSpan.FromSeconds(length), filter), ct).ConfigureAwait(false);
+                while (feed.Buffer.BufferedDuration.TotalSeconds > 15)
+                    await Task.Delay(100, ct).ConfigureAwait(false);
+                var bytes = MemoryMarshal.AsBytes(pcm.Samples.AsSpan()).ToArray();
+                feed.Buffer.AddSamples(bytes, 0, bytes.Length);
+                if (pcm.Samples.Length == 0)
+                    break;
+                at += length;
+                piece = 10;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"Preview playback failed: {ex.Message}");
+            _ = dispatcher.BeginInvoke(() =>
+            {
+                if (_feed != feed) return;
+                Stop();
+                Failed?.Invoke("This recording can't be played here.");
+            });
+        }
+        finally
+        {
+            feed.Done = true;
+        }
     }
 
     public void Stop()
     {
         _tick.Stop();
+        if (_feed is { } feed)
+        {
+            _feed = null;
+            feed.Cancel.Cancel();
+        }
         if (_output is not null)
         {
             _output.Stop();
@@ -135,48 +196,71 @@ public sealed class PcmPlayer : IDisposable
         }
     }
 
-    public void Dispose() => Stop();
-
-    private sealed class RangeProvider : ISampleProvider
+    /// <summary>Stops, and anything still being decoded for it stops too: the window is gone.</summary>
+    public void Dispose()
     {
-        private readonly PcmAudio _audio;
-        private readonly int _end;
+        _life.Cancel();
+        Stop();
+    }
+
+    /// <summary>What WaveOut plays: the decoded pieces as they come, and silence while the next is still on its way.</summary>
+    private sealed class Feed : ISampleProvider
+    {
         private readonly PcmPlayer _owner;
-        private int _position;
+        private readonly ISampleProvider _samples;
+        private readonly double _from;
+        private long _read;
         private bool _finished;
 
-        public RangeProvider(PcmAudio audio, double from, double to, PcmPlayer owner)
+        public Feed(PcmPlayer owner, WaveFormat format, double from, CancellationTokenSource cancel)
         {
-            _audio = audio;
             _owner = owner;
-            int frame = audio.Channels;
-            _position = Math.Clamp((int)(from * audio.SampleRate) * frame, 0, audio.Samples.Length);
-            _end = Math.Clamp((int)(to * audio.SampleRate) * frame, _position, audio.Samples.Length);
-            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(audio.SampleRate, audio.Channels);
+            _from = from;
+            Cancel = cancel;
+            Buffer = new BufferedWaveProvider(format, TimeSpan.FromSeconds(30)) { ReadFully = false };
+            _samples = Buffer.ToSampleProvider();
+            WaveFormat = format;
         }
+
+        public BufferedWaveProvider Buffer { get; }
+        public CancellationTokenSource Cancel { get; }
+
+        /// <summary>Nothing more will come: set after the last piece is in.</summary>
+        public volatile bool Done;
 
         public WaveFormat WaveFormat { get; }
 
-        public double Seconds => _position / (double)_audio.Channels / _audio.SampleRate;
+        public double Seconds => _from + Interlocked.Read(ref _read) / (double)WaveFormat.Channels / WaveFormat.SampleRate;
 
         public int Read(Span<float> buffer)
         {
-            int count = Math.Min(buffer.Length, _end - _position);
-            if (count <= 0)
+            // Read before the samples: once it is set, every piece is in the buffer.
+            bool done = Done;
+            int got = _samples.Read(buffer);
+            got -= got % WaveFormat.Channels;
+            if (got == 0 && done)
             {
                 if (!_finished)
                 {
                     _finished = true;
-                    Application.Current?.Dispatcher.BeginInvoke(_owner.Stop);
+                    Application.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (_owner._feed == this) _owner.Stop();
+                    });
                 }
                 return 0;
             }
-            var block = new float[count];
-            Array.Copy(_audio.Samples, _position, block, 0, count);
-            _owner.Transform?.Invoke(block, 0, count, Seconds);
-            block.CopyTo(buffer);
-            _position += count;
-            return count;
+            if (got > 0 && _owner.Transform is { } transform)
+            {
+                var block = buffer[..got].ToArray();
+                transform(block, 0, got, Seconds);
+                block.CopyTo(buffer);
+            }
+            Interlocked.Add(ref _read, got);
+            if (done)
+                return got;
+            buffer[got..].Clear();
+            return buffer.Length;
         }
     }
 }
@@ -217,6 +301,7 @@ public sealed class TransportBar : DockPanel
             ToolTip = L.T(tip),
             Content = ToolWindow.ThemedIcon(icon, 16),
         };
+        System.Windows.Automation.AutomationProperties.SetName(b, L.T(tip));
         b.Click += (_, _) => click();
         return b;
     }

@@ -24,6 +24,7 @@ public abstract class AudioToolWindow : MediaToolWindow
         : base(tool, files, jobs, at, width)
     {
         Closed += (_, _) => Player.Dispose();
+        Player.Failed += message => FooterNote = message;
     }
 
     protected Border Lane(UIElement content, double height = 60)
@@ -48,7 +49,12 @@ public abstract class AudioToolWindow : MediaToolWindow
         return button;
     }
 
-    protected static void MarkPlaying(Button button) => (button.Tag as Action<bool>)?.Invoke(true);
+    /// <summary>The button says Stop only once something is really playing (not before the recording is ready).</summary>
+    protected void MarkPlaying(Button button)
+    {
+        if (Player.IsPlaying)
+            (button.Tag as Action<bool>)?.Invoke(true);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -109,8 +115,8 @@ public sealed class NormalizeWindow : AudioToolWindow
     protected override async Task OnMediaReadyAsync(MediaInfo info)
     {
         if (Files.Count > 1) return;
+        Player.Open(File, info.DurationSeconds);
         _wave.Peaks = await Peaks.LoadAsync(File, 300);
-        _ = Player.LoadAsync(File);
         _measured.Text = L.T("Measuring loudness…");
         try
         {
@@ -147,6 +153,7 @@ public sealed class TrimAudioWindow : AudioToolWindow
     private TrimTimeline? _timeline;
     private TextBox? _startBox, _endBox;
     private Button? _play;
+    private (double Start, double End)? _beforeSilence, _foundSilence;
 
     public TrimAudioWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool, files, jobs, at)
     {
@@ -159,6 +166,14 @@ public sealed class TrimAudioWindow : AudioToolWindow
         Body.Children.Add(_host);
         Body.Children.Add(_silence);
         _silence.Checked += async (_, _) => await DetectSilenceAsync();
+        _silence.Unchecked += (_, _) =>
+        {
+            // The ends found go back to where they were, unless they have been moved since.
+            if (_timeline is not null && _beforeSilence is { } before && _foundSilence is { } found
+                && _timeline.Start == found.Start && _timeline.End == found.End)
+                _timeline.SetRange(before.Start, before.End);
+            _beforeSilence = _foundSilence = null;
+        };
         PrimaryButton.Content = L.T("Apply");
         PrimaryButton.Click += (_, _) => Apply();
     }
@@ -173,8 +188,8 @@ public sealed class TrimAudioWindow : AudioToolWindow
         _host.Content = _timeline;
 
         var times = new Grid { Margin = new Thickness(0, 8, 0, 0), FlowDirection = FlowDirection.LeftToRight };
-        _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End));
-        _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t));
+        _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End), () => _timeline.Start);
+        _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t), () => _timeline.End);
         // The times run left to right like the lane; each label reads beside its box in the interface's direction.
         var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Left, Children = { Text("Start ", "Petal.Label"), _startBox } };
         var end = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Right, Children = { Text("End ", "Petal.Label"), _endBox } };
@@ -192,17 +207,22 @@ public sealed class TrimAudioWindow : AudioToolWindow
         _play.HorizontalAlignment = HorizontalAlignment.Right;
         Body.Children.Add(_play);
         Player.PositionChanged += t => _timeline.Position = t;
-        _ = Player.LoadAsync(File);
+        Player.Open(File, info.DurationSeconds);
         Sync();
     }
 
     private async Task DetectSilenceAsync()
     {
         if (_timeline is null) return;
+        var before = (_timeline.Start, _timeline.End);
         try
         {
             var range = await AudioTools.DetectSilentEndsAsync(File);
+            // Unticked while it was looking: nothing changes.
+            if (_silence.IsChecked != true) return;
             _timeline.SetRange(range.Start, range.End);
+            _beforeSilence = before;
+            _foundSilence = (_timeline.Start, _timeline.End);
         }
         catch (Exception ex)
         {
@@ -222,8 +242,7 @@ public sealed class TrimAudioWindow : AudioToolWindow
     {
         if (_timeline is null) return;
         var options = new TrimAudioOptions(_timeline.Start, _timeline.End, _silence.IsChecked == true) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Trimming audio", "Audio trimmed", async (p, ct) => [await AudioTools.TrimAsync(File, output, options, p, ct)]);
+        Run("Trimming audio", "Audio trimmed", async (p, ct) => [await AudioTools.TrimAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }
 
@@ -249,7 +268,8 @@ public sealed class AudioChannelsWindow : AudioToolWindow
         Body.Children.Add(Row("Left volume", _leftVolume, 110, 10));
         Body.Children.Add(Row("Right volume", _rightVolume, 110, 8));
         _playOutput = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(110, 12, 0, 0), Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { ThemedIcon("play", 13), new TextBlock { Text = L.T("  Play Output") } } } };
-        _playOutput.Click += async (_, _) => await PlayOutputAsync();
+        _playOutput.Click += (_, _) => PlayOutput();
+        _output.Failed += message => FooterNote = message;
         Body.Children.Add(_playOutput);
         PrimaryButton.Content = L.T("Apply");
         PrimaryButton.Click += (_, _) => Apply();
@@ -272,6 +292,7 @@ public sealed class AudioChannelsWindow : AudioToolWindow
         play.Click += (_, _) =>
         {
             if (Player.IsPlaying) { Player.Stop(); return; }
+            _output.Stop();
             // Silence the other side for a solo preview.
             Player.Transform = (buffer, offset, count, _) =>
             {
@@ -289,7 +310,7 @@ public sealed class AudioChannelsWindow : AudioToolWindow
     {
         _left.Peaks = await Peaks.LoadAsync(File, 260, WaveformChannel.Left);
         _right.Peaks = await Peaks.LoadAsync(File, 260, WaveformChannel.Right);
-        _ = Player.LoadAsync(File);
+        Player.Open(File, info.DurationSeconds);
         if (info.AudioChannels == 1) _mode.Value = AudioChannelMode.Stereo;
         Sync();
     }
@@ -303,27 +324,21 @@ public sealed class AudioChannelsWindow : AudioToolWindow
         FooterNote = Path.GetFileName(OutputNaming.ForTool(File, Tool, stereo ? "Stereo" : "Mono"));
     }
 
-    private async Task PlayOutputAsync()
+    /// <summary>The whole recording as it will come out, decoded just ahead of what is heard.</summary>
+    private void PlayOutput()
     {
         if (_output.IsPlaying) { _output.Stop(); return; }
-        try
-        {
-            var filter = AudioTools.ChannelsPreviewFilter(Options, Info?.AudioChannels ?? 2);
-            var pcm = await MediaPreview.DecodePcmAsync(File, new PcmDecodeOptions(AudioFilter: filter));
-            _output.Use(pcm);
-            _output.Play(0, _output.Duration);
-        }
-        catch (Exception ex)
-        {
-            Log.Info($"Channel preview failed: {ex.Message}");
-        }
+        if (Info is not { } info) return;
+        Player.Stop();
+        _output.Open(File, info.DurationSeconds, 2, AudioTools.ChannelsPreviewFilter(Options, info.AudioChannels));
+        _output.Play(0, _output.Duration);
     }
 
     private void Apply()
     {
         var options = Options;
-        var output = OutputNaming.ForTool(File, Tool, options.Output == AudioChannelMode.Stereo ? "Stereo" : "Mono");
-        Run("Converting channels", "Channels converted", async (p, ct) => [await AudioTools.ConvertChannelsAsync(File, output, options, p, ct)]);
+        var name = options.Output == AudioChannelMode.Stereo ? "Stereo" : "Mono";
+        Run("Converting channels", "Channels converted", async (p, ct) => [await AudioTools.ConvertChannelsAsync(File, OutputNaming.ForTool(File, Tool, name), options, p, ct)]);
     }
 }
 
@@ -363,8 +378,17 @@ public sealed class VisualizerWindow : AudioToolWindow
             var dialog = new OpenFileDialog { Filter = L.T("Images") + "|*.png;*.jpg;*.jpeg;*.webp;*.bmp" };
             if (dialog.ShowDialog(this) == true)
             {
-                _imagePath = dialog.FileName;
-                _still.Source = ImageLoader.Load(dialog.FileName, 1200);
+                // A picture that can't be read is said so, and not kept for the video.
+                try
+                {
+                    _still.Source = ImageLoader.Load(dialog.FileName, 1200);
+                    _imagePath = dialog.FileName;
+                }
+                catch (Exception ex)
+                {
+                    Log.Info($"Visualizer image failed: {ex.Message}");
+                    FooterNote = "Couldn't open this image.";
+                }
                 Sync();
             }
         };
@@ -403,8 +427,7 @@ public sealed class VisualizerWindow : AudioToolWindow
     private void Apply()
     {
         var options = new AudioVisualizerOptions(_shape.Value, _style.Value, ColorWell.Hex(_accent.Color), _imagePath) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Creating visualization", "Visualization created", async (p, ct) => [await AudioTools.CreateVisualizerAsync(File, output, options, p, ct)]);
+        Run("Creating visualization", "Visualization created", async (p, ct) => [await AudioTools.CreateVisualizerAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }
 
@@ -478,15 +501,15 @@ public sealed class BleepWindow : AudioToolWindow
         _bleeps.Duration = info.DurationSeconds;
         _end.Text = TimeText.Format(info.DurationSeconds);
         _start.Text = TimeText.Format(0);
+        Player.Open(File, info.DurationSeconds);
         _wave.Peaks = await Peaks.LoadAsync(File, 360);
-        _ = Player.LoadAsync(File);
     }
 
     private void Toggle(bool withBleeps)
     {
         if (Player.IsPlaying) { Player.Stop(); return; }
         var ranges = _bleeps.Ranges.Select(r => (r.Start, r.End)).ToList();
-        int rate = Player.Audio?.SampleRate ?? 44100, channels = Math.Max(1, Player.Channels);
+        int rate = Player.SampleRate, channels = Math.Max(1, Player.Channels);
         // As loud as the saved file's tone.
         double volume = new Petal.Engines.Media.BleepOptions([]).ToneVolume;
         Player.Transform = withBleeps ? (buffer, offset, count, startSeconds) =>
@@ -515,7 +538,6 @@ public sealed class BleepWindow : AudioToolWindow
     private void Apply()
     {
         var options = new BleepOptions(_bleeps.Ranges.Select(r => new MediaTimeRange(r.Start, r.End)).ToList()) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Adding bleeps", "Bleeped", async (p, ct) => [await AudioTools.BleepAsync(File, output, options, p, ct)]);
+        Run("Adding bleeps", "Bleeped", async (p, ct) => [await AudioTools.BleepAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }

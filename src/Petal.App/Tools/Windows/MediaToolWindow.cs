@@ -98,8 +98,9 @@ public abstract class MediaToolWindow : ToolWindow
         _player.MediaFailed += (_, e) =>
         {
             Log.Info($"Preview playback isn't available for {File}: {e.ErrorException?.Message}");
-            StopPlayback();
+            // Known before the windows hear that playing stopped, so they can say why.
             PlaybackUnavailable = true;
+            StopPlayback();
         };
         _player.Source = new Uri(File);
         host.Children.Add(_player);
@@ -126,7 +127,13 @@ public abstract class MediaToolWindow : ToolWindow
 
     protected void StartPlayback(double from, double to)
     {
-        if (_player is null || PlaybackUnavailable) return;
+        if (_player is null) return;
+        if (PlaybackUnavailable)
+        {
+            // Nothing starts; the window says why, as it does when playing fails half way.
+            PlaybackStateChanged(false);
+            return;
+        }
         _playEnd = to;
         _player.Visibility = Visibility.Visible;
         _player.Position = TimeSpan.FromSeconds(from);
@@ -157,7 +164,9 @@ public abstract class MediaToolWindow : ToolWindow
 
     // ---------- small builders ----------
 
-    protected static TextBox TimeBox(double seconds, Action<double> changed)
+    /// <summary>A time typed in; with <paramref name="current"/>, the box then shows the time really used (kept within the file, or the
+    /// old one again when what was typed can't be read).</summary>
+    protected static TextBox TimeBox(double seconds, Action<double> changed, Func<double>? current = null)
     {
         var box = new TextBox { FlowDirection = FlowDirection.LeftToRight, Text = TimeText.Format(seconds), Width = 92, FontFamily = UiFonts.Mono, HorizontalContentAlignment = HorizontalAlignment.Center };
         box.LostKeyboardFocus += (_, _) => Commit();
@@ -165,6 +174,7 @@ public abstract class MediaToolWindow : ToolWindow
         void Commit()
         {
             if (TimeText.TryParse(box.Text, out var t)) changed(t);
+            if (current is not null) box.Text = TimeText.Format(current());
         }
         return box;
     }

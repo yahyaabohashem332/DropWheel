@@ -147,8 +147,8 @@ public sealed class TrimVideoWindow : VideoToolWindow
         _timelineHost.Content = _timeline;
 
         var times = new Grid { Margin = new Thickness(0, 8, 0, 0), FlowDirection = FlowDirection.LeftToRight };
-        _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End));
-        _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t));
+        _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End), () => _timeline.Start);
+        _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t), () => _timeline.End);
         // The times run left to right like the film strip; each label reads beside its box in the interface's direction.
         var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Left };
         start.Children.Add(Text("Start ", "Petal.Label"));
