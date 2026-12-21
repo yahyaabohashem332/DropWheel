@@ -210,7 +210,7 @@ public static class PdfStamper
         return Normal(page.Rotate) is 90 or 270 ? (box.Height, box.Width) : (box.Width, box.Height);
     }
 
-    private static int Normal(int rotate) => ((rotate % 360) + 360) % 360;
+    internal static int Normal(int rotate) => ((rotate % 360) + 360) % 360;
 
     /// <summary>
     /// Graphics whose origin is the top-left of the page as displayed, with x to the right and y

@@ -106,17 +106,34 @@ internal sealed class CommandPalette : Window
             _open.Close();
             return;
         }
-        GetCursorPos(out var p);
-        var files = front == IntPtr.Zero ? [] : await Shell.ExplorerSelection.SelectionInAsync(front);
-        Show(new PaletteContext(new ScreenPoint(p.X, p.Y), front, files), query);
+        // A second press while File Explorer is asked for its selection would open a second palette.
+        if (_opening)
+            return;
+        _opening = true;
+        try
+        {
+            GetCursorPos(out var p);
+            var files = front == IntPtr.Zero ? [] : await Shell.ExplorerSelection.SelectionInAsync(front);
+            Show(new PaletteContext(new ScreenPoint(p.X, p.Y), front, files), query);
+        }
+        finally
+        {
+            _opening = false;
+        }
     }
+
+    private static bool _opening;
 
     private static void Show(PaletteContext ctx, string query)
     {
-        _open = new CommandPalette(ctx, query);
-        _open.Closed += (_, _) => _open = null;
-        _open.Show();
-        _open.Activate();
+        var window = _open = new CommandPalette(ctx, query);
+        window.Closed += (_, _) =>
+        {
+            if (_open == window)
+                _open = null;
+        };
+        window.Show();
+        window.Activate();
     }
 
     internal static CommandPalette ForSnapshot(string query, IReadOnlyList<string> files) =>

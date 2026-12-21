@@ -127,6 +127,31 @@ public sealed class StepGuideTests : IDisposable
         Assert.True(new FileInfo(pdf).Length > 5000);
     }
 
+    [Fact]
+    public async Task Words_that_look_like_formatting_are_kept_and_another_guides_pictures_are_never_replaced()
+    {
+        var steps = new List<GuideStep>
+        {
+            new() { Kind = StepKind.Click, Text = "Click «<Untitled>»" },
+            new() { Kind = StepKind.Type, Text = "Type «a ~~b~~ &lt; `c` x=1 | y»" },
+        };
+        var converters = Petal.App.EngineSetup.CreateConverters();
+        var output = Path.Combine(_dir, "escaped");
+        var html = await StepGuideWindow.Save("<Title> ~~kept~~", steps, output, "html", converters, new ConversionSettings());
+        var page = System.Net.WebUtility.HtmlDecode(await File.ReadAllTextAsync(html));
+        Assert.Contains("Click «<Untitled>»", page);
+        Assert.Contains("Type «a ~~b~~ &lt; `c` x=1 | y»", page);
+        Assert.Contains("<Title> ~~kept~~", page);
+
+        // A guide saved as Markdown whose file was moved away: the next one of that name gets its own pictures folder.
+        var picture = OnSta(() => Picture("one.png"));
+        var md = await StepGuideWindow.Save("Note", [new GuideStep { Kind = StepKind.Click, Text = "One", Picture = picture }], output, "md", converters, new ConversionSettings());
+        File.Move(md, Path.Combine(_dir, "moved.md"));
+        var second = await StepGuideWindow.Save("Note", [new GuideStep { Kind = StepKind.Click, Text = "Two", Picture = picture }], output, "md", converters, new ConversionSettings());
+        Assert.NotEqual(md, second);
+        Assert.True(Directory.Exists(Path.Combine(output, Path.GetFileNameWithoutExtension(second) + " pictures")));
+    }
+
     private static T OnSta<T>(Func<T> work)
     {
         T result = default!;

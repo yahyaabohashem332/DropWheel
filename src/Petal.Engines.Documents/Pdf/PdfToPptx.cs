@@ -37,7 +37,15 @@ internal static partial class PdfToPptx
         {
             // OCR'd words would sit on top of identical pixels, so scanned pages stay pictures.
             (pages, _) = await PdfContent.ExtractAsync(pdfPath, new PdfContentOptions { Ocr = false, Pictures = false }, null, ct).ConfigureAwait(false);
-            (background, stripped) = PdfTextStripper.Strip(pdf);
+            // Only the words that go back on as text boxes come out of the background: sideways labels and the like stay in it.
+            var taken = new Dictionary<int, List<PdfArea>>();
+            foreach (var page in pages.Where(p => !p.Scanned && p.Words.Count > 0))
+                taken[page.Index] = page.Words.Select(w => new PdfArea(w.Left, w.Top, w.Right - w.Left, w.Height)).ToList();
+            var (erased, failed) = PdfContentEraser.Erase(pdf, taken, EraseMode.TextOnly, ct);
+            background = erased;
+            // A page whose words couldn't all be taken out (some in a form), or whose words never showed (the text over a
+            // scan), stays a picture: text boxes would double what is seen, or show what wasn't.
+            stripped = pages.Select(p => taken.ContainsKey(p.Index) && !failed.Contains(p.Index) && Showed(pdf, erased, p)).ToArray();
         }
         progress?.Report(0.2);
 
@@ -117,6 +125,28 @@ internal static partial class PdfToPptx
         doc.PackageProperties.Title = Path.GetFileNameWithoutExtension(pdfPath);
         doc.PackageProperties.Created = DateTime.UtcNow;
         presentation.Presentation.Save();
+    }
+
+    /// <summary>Whether taking a page's words out changed what the page looks like where they were.</summary>
+    private static bool Showed(byte[] before, byte[] after, PdfPageContent page)
+    {
+        const int dpi = 72;
+        using var was = PdfRaster.Render(before, page.Index, dpi, annotations: false);
+        using var now = PdfRaster.Render(after, page.Index, dpi, annotations: false);
+        if (was.Width != now.Width || was.Height != now.Height)
+            return true;
+        double scale = was.Width / Math.Max(1, page.Width);
+        int pixels = 0, changed = 0;
+        foreach (var word in page.Words)
+            for (int y = Math.Max(0, (int)(word.Top * scale)); y <= Math.Min(was.Height - 1, (int)(word.Bottom * scale)); y++)
+                for (int x = Math.Max(0, (int)(word.Left * scale)); x <= Math.Min(was.Width - 1, (int)(word.Right * scale)); x++)
+                {
+                    pixels++;
+                    SkiaSharp.SKColor a = was.GetPixel(x, y), b = now.GetPixel(x, y);
+                    if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 60)
+                        changed++;
+                }
+        return changed > Math.Max(2, 0.01 * pixels);
     }
 
     /// <summary>

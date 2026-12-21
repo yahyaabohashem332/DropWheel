@@ -64,7 +64,8 @@ public static partial class KeySender
                     key = Key.D0 + (piece[0] - '0');
                 else if (piece.Length == 1 && char.IsAsciiLetter(piece[0]))
                     key = Key.A + (char.ToUpperInvariant(piece[0]) - 'A');
-                else if (Enum.TryParse(piece, ignoreCase: true, out Key parsed) && parsed != Key.None)
+                // A name, never a number: "12" would be WPF's own count of keys, not a key on the keyboard.
+                else if (!piece.All(char.IsAsciiDigit) && Enum.TryParse(piece, ignoreCase: true, out Key parsed) && parsed != Key.None && Enum.IsDefined(parsed))
                     key = parsed;
                 else
                     return null;

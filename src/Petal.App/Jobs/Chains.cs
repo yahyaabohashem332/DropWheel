@@ -21,7 +21,10 @@ public static class Chains
     public static IReadOnlyList<RecipeStep>? StepsFor(WheelItem item) => item.Payload switch
     {
         FileFormat format => [new RecipeStep { Kind = RecipeStepKind.Convert, Format = format.Id }],
-        Favourite { Target: not null } favourite => [new RecipeStep { Kind = RecipeStepKind.Convert, Format = favourite.Format, LongestSide = favourite.LongestSide, Quality = favourite.Quality }],
+        // "Leave out the details" goes along as a cleaning step: a photo meant to go out without its location must not keep it.
+        Favourite { Target: not null } favourite => favourite.MetadataApplies && favourite.RemoveMetadata
+            ? [new RecipeStep { Kind = RecipeStepKind.Convert, Format = favourite.Format, LongestSide = favourite.LongestSide, Quality = favourite.Quality, Dpi = favourite.Dpi }, new RecipeStep { Kind = RecipeStepKind.Clean }]
+            : [new RecipeStep { Kind = RecipeStepKind.Convert, Format = favourite.Format, LongestSide = favourite.LongestSide, Quality = favourite.Quality, Dpi = favourite.Dpi }],
         Recipe recipe when recipe.Steps.Count > 0 => recipe.Steps.Select(s => s.Copy()).ToList(),
         ToolInfo { Id: ToolId.Compress } => [new RecipeStep { Kind = RecipeStepKind.Compress }],
         ToolInfo { Id: ToolId.RemoveBackground } => [new RecipeStep { Kind = RecipeStepKind.RemoveBackground }],

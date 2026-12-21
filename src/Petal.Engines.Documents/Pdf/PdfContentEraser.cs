@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
@@ -174,7 +175,7 @@ internal sealed record PlacedLetter(string Value, PdfArea Area)
 }
 
 /// <summary>Follows one content stream and writes it out again with the glyphs in the boxes taken out of it.</summary>
-internal sealed class ContentRewriter(string source, PdfDictionary? resources, PdfPageSpace space, List<PdfArea> boxes, EraseMode mode)
+internal sealed partial class ContentRewriter(string source, PdfDictionary? resources, PdfPageSpace space, List<PdfArea> boxes, EraseMode mode)
 {
     private readonly StringBuilder _output = new(source.Length);
     private readonly Stack<GraphicsState> _saved = new();
@@ -187,6 +188,8 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
     private bool _hasPath;
     private double _pathLeft, _pathTop, _pathRight, _pathBottom;
     private int _rectangles, _otherSegments;
+    private bool _slanted, _clips;
+    private double _lastX, _lastY;
 
     private readonly record struct Matrix(double A, double B, double C, double D, double E, double F)
     {
@@ -211,6 +214,13 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
         public double Scale { get; init; } = 1;
         public double Leading { get; init; }
         public double Rise { get; init; }
+        public double LineWidth { get; init; } = 1;
+
+        /// <summary>The fill is a pattern, whose cell can hold a picture or words.</summary>
+        public bool PatternFill { get; init; }
+
+        /// <summary>What is painted shows through a mask or a cut-out shape, which can be the thing being hidden.</summary>
+        public bool Masked { get; init; }
     }
 
     private enum Kind { End, Number, Name, Text, Open, Close, Dictionary, Word }
@@ -349,21 +359,40 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
                 NextLine(0, -_state.Leading);
                 return Show(o.Count > 0 ? [o[^1]] : [], Invariant(o[^3].Number) + " Tw " + Invariant(o[^2].Number) + " Tc T*\n", from);
             case "BDC":
+            case "DP":
                 // What a reader would copy for this text instead of its letters stays out of the file with them.
-                if (o.Count >= 2 && o[^1].Kind == Kind.Dictionary && o[^2].Kind == Kind.Name
-                    && (o[^1].Value.Contains("/ActualText", StringComparison.Ordinal) || o[^1].Value.Contains("/Alt", StringComparison.Ordinal) || o[^1].Value.Contains("/E ", StringComparison.Ordinal) || o[^1].Value.Contains("/E(", StringComparison.Ordinal)))
+                if (o.Count >= 2 && o[^2].Kind == Kind.Name && SpeaksForText(o[^1]))
                 {
-                    _output.Append('\n').Append(o[^2].Value).Append(" BMC\n");
+                    _output.Append('\n').Append(EncodeName(o[^2].Value)).Append(op == "DP" ? " MP\n" : " BMC\n");
                     return true;
                 }
                 break;
             case "gs":
-                if (o.Count > 0 && Lookup("/ExtGState", o[^1].Value)?.Elements.ContainsKey("/Font") == true)
-                    throw new ContentNotReadable("a font set by an ExtGState");
+                if (o.Count > 0 && Lookup("/ExtGState", o[^1].Value) is { } look)
+                {
+                    if (look.Elements.ContainsKey("/Font"))
+                        throw new ContentNotReadable("a font set by an ExtGState");
+                    if (look.Elements.ContainsKey("/SMask"))
+                        _state = _state with { Masked = PdfWalk.Dictionary(look.Elements["/SMask"]) is not null };
+                    if (PdfWalk.Number(look.Elements["/LW"]) is { } wide)
+                        _state = _state with { LineWidth = wide };
+                }
+                break;
+            case "w":
+                _state = _state with { LineWidth = Number(o, 1) };
+                break;
+            case "g" or "rg" or "k" or "cs":
+                _state = _state with { PatternFill = false };
+                break;
+            case "sc" or "scn":
+                _state = _state with { PatternFill = o.Count > 0 && o[^1].Kind == Kind.Name };
                 break;
             case "m":
             case "l":
+                var (fromX, fromY) = (_lastX, _lastY);
                 PathPoint(Number(o, 2), Number(o, 1));
+                if (op == "l" && Math.Abs(_lastX - fromX) > 0.1 && Math.Abs(_lastY - fromY) > 0.1)
+                    _slanted = true;
                 _otherSegments++;
                 break;
             case "c":
@@ -371,12 +400,17 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
                 PathPoint(Number(o, 4), Number(o, 3));
                 PathPoint(Number(o, 2), Number(o, 1));
                 _otherSegments++;
+                _slanted = true;
                 break;
             case "v":
             case "y":
                 PathPoint(Number(o, 4), Number(o, 3));
                 PathPoint(Number(o, 2), Number(o, 1));
                 _otherSegments++;
+                _slanted = true;
+                break;
+            case "W" or "W*":
+                _clips = true;
                 break;
             case "re":
                 double x = Number(o, 4), y = Number(o, 3), w = Number(o, 2), h = Number(o, 1);
@@ -385,12 +419,15 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
                 PathPoint(x, y + h);
                 PathPoint(x + w, y + h);
                 _rectangles++;
+                // A rectangle turned by the transformation covers less than its bounds.
+                if ((Math.Abs(_state.Ctm.B) > 1e-6 || Math.Abs(_state.Ctm.C) > 1e-6) && (Math.Abs(_state.Ctm.A) > 1e-6 || Math.Abs(_state.Ctm.D) > 1e-6))
+                    _slanted = true;
                 break;
             case "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*":
-                PaintPath(op is "f" or "F" or "f*");
+                PaintPath(op is "f" or "F" or "f*", op is not ("f" or "F" or "f*"));
                 break;
             case "n":
-                ClearPath();
+                EndPath();
                 break;
             case "sh":
                 if (mode == EraseMode.Everything)
@@ -408,6 +445,18 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
         _lineMatrix = new Matrix(1, 0, 0, 1, x, y).Then(_lineMatrix);
         _textMatrix = _lineMatrix;
     }
+
+    /// <summary>Whether a marked content's properties, written in place or named, give words to read in place of its letters.</summary>
+    private bool SpeaksForText(Operand properties)
+    {
+        if (properties.Kind == Kind.Dictionary)
+            return SpokenKey().IsMatch(properties.Value);
+        return properties.Kind == Kind.Name && Lookup("/Properties", properties.Value) is { } named
+            && (named.Elements.ContainsKey("/ActualText") || named.Elements.ContainsKey("/Alt") || named.Elements.ContainsKey("/E"));
+    }
+
+    [GeneratedRegex(@"/(ActualText|Alt|E)\s*[(<]|#|/(ActualText|Alt|E)\s+\d")]
+    private static partial Regex SpokenKey();
 
     private PdfDictionary? Lookup(string kind, string name) => resources?.Elements.GetDictionary(kind)?.Elements.GetDictionary(name);
 
@@ -548,6 +597,7 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
     {
         var user = _state.Ctm.Apply(x, y);
         var shown = space.ToDisplay(user.X, user.Y);
+        (_lastX, _lastY) = (shown.X, shown.Y);
         if (!_hasPath)
         {
             _hasPath = true;
@@ -561,41 +611,53 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
         _pathBottom = Math.Max(_pathBottom, shown.Y);
     }
 
-    private void ClearPath()
+    /// <summary>
+    /// The path is done with. When it also cuts out what is painted next, a shape that is more than a rectangle can be the very thing
+    /// being hidden: a signature is seen through it as well as drawn with it.
+    /// </summary>
+    private void EndPath()
     {
-        _hasPath = false;
+        if (_clips && _hasPath)
+        {
+            bool rectangle = !_slanted && ((_rectangles == 1 && _otherSegments == 0) || (_rectangles == 0 && _otherSegments <= 5));
+            var cut = new PdfArea(_pathLeft, _pathTop, _pathRight - _pathLeft, _pathBottom - _pathTop).Inflated(1);
+            if (!rectangle && boxes.Any(b => cut.Overlaps(b)))
+                _state = _state with { Masked = true };
+        }
+        _hasPath = _slanted = _clips = false;
         _rectangles = _otherSegments = 0;
     }
 
     /// <summary>
     /// A drawing under a box could itself be what is being hidden (a signature, words turned to outlines), and only a picture
-    /// of the page can cut it. A plain filled rectangle wider than the box all round is a background, and tells nothing.
+    /// of the page can cut it. A plain filled rectangle wider than the box all round is a background, and tells nothing, unless it is
+    /// filled with a pattern or seen through a mask: then it can be a whole picture.
     /// </summary>
-    private void PaintPath(bool fillOnly)
+    private void PaintPath(bool fillOnly, bool strokes)
     {
         if (mode == EraseMode.Everything && _hasPath)
         {
-            var path = new PdfArea(_pathLeft, _pathTop, _pathRight - _pathLeft, _pathBottom - _pathTop).Inflated(1);
+            double pen = strokes ? _state.LineWidth / 2 * Math.Sqrt(Math.Abs(_state.Ctm.A * _state.Ctm.D - _state.Ctm.B * _state.Ctm.C)) : 0;
+            var path = new PdfArea(_pathLeft, _pathTop, _pathRight - _pathLeft, _pathBottom - _pathTop).Inflated(Math.Max(1, pen));
             foreach (var box in boxes)
             {
                 if (!path.Overlaps(box))
                     continue;
-                bool background = fillOnly && _rectangles == 1 && _otherSegments == 0
+                bool background = fillOnly && _rectangles == 1 && _otherSegments == 0 && !_slanted && !_state.PatternFill && !_state.Masked
                     && _pathLeft <= box.Left && _pathRight >= box.Right && _pathTop <= box.Top && _pathBottom >= box.Bottom;
                 if (!background)
                     throw new ContentNotReadable("a drawing under a box");
             }
         }
-        ClearPath();
+        EndPath();
     }
 
     private void Drawn(string name)
     {
         if (mode != EraseMode.Everything)
             return;
-        var drawn = Lookup("/XObject", name);
-        if (drawn is null)
-            return;
+        // Nothing is let through that can't be looked at: a reader may find what isn't found here.
+        var drawn = Lookup("/XObject", name) ?? throw new ContentNotReadable("a picture that isn't in the page's resources");
         var area = drawn.Elements.GetName("/Subtype") == "/Form" ? FormArea(drawn) : Quad(_state.Ctm, 0, 0, 1, 1);
         if (boxes.Any(b => area.Overlaps(b)))
             throw new ContentNotReadable("a picture or a form under a box");
@@ -688,7 +750,7 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
                 int start = _at++;
                 while (_at < source.Length && !IsSpace(source[_at]) && !IsDelimiter(source[_at]))
                     _at++;
-                return new Token(Kind.Name, Value: source[start.._at]);
+                return new Token(Kind.Name, Value: DecodeName(source[start.._at]));
             }
         }
         if (first is '{' or '}' or ')' or '>')
@@ -701,6 +763,27 @@ internal sealed class ContentRewriter(string source, PdfDictionary? resources, P
             return new Token(Kind.Number, number);
         return new Token(Kind.Word, Value: word);
     }
+
+    /// <summary>A name as the file's dictionaries have it: "/Im#20A" is "/Im A".</summary>
+    internal static string DecodeName(string name) => name.Contains('#')
+        ? EscapedCharacter().Replace(name, m => ((char)int.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString())
+        : name;
+
+    private static string EncodeName(string name)
+    {
+        var written = new StringBuilder("/");
+        foreach (char c in name.AsSpan(1))
+        {
+            if (c is > ' ' and < (char)127 && c != '#' && !IsDelimiter(c))
+                written.Append(c);
+            else
+                written.Append('#').Append(((int)c & 0xFF).ToString("X2", CultureInfo.InvariantCulture));
+        }
+        return written.ToString();
+    }
+
+    [GeneratedRegex("#([0-9A-Fa-f]{2})")]
+    private static partial Regex EscapedCharacter();
 
     private string Literal()
     {
@@ -923,6 +1006,10 @@ internal static class PdfWalk
     public static PdfDictionary? Dictionary(PdfItem? item) => Value(item) as PdfDictionary;
 
     public static PdfArray? Array(PdfItem? item) => Value(item) as PdfArray;
+
+    /// <summary>What is pinned to a page: links, comments, a form's places.</summary>
+    public static List<PdfDictionary> Annotations(PdfDictionary page) =>
+        page.Elements.GetArray("/Annots")?.Elements.Select(Dictionary).OfType<PdfDictionary>().ToList() ?? [];
 
     /// <summary>A number however it is stored; null when it isn't one.</summary>
     public static double? Number(PdfItem? item) => Value(item) switch

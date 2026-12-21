@@ -28,9 +28,9 @@ public sealed class StudioRenderTests : IDisposable
     }
 
     /// <summary>A made-up recording: a test picture with a tone, the pointer gliding across and clicking.</summary>
-    private async Task<StudioProject> RecordingAsync(string ffmpeg, double duration = 6)
+    private async Task<StudioProject> RecordingAsync(string ffmpeg, double duration = 6, int rate = 30)
     {
-        await MakeAsync(ffmpeg, Path.Combine(_dir, "screen.mp4"), "-f", "lavfi", "-i", $"testsrc2=size=1280x720:rate=30:duration={duration}",
+        await MakeAsync(ffmpeg, Path.Combine(_dir, "screen.mp4"), "-f", "lavfi", "-i", $"testsrc2=size=1280x720:rate={rate}:duration={duration}",
             "-f", "lavfi", "-i", $"sine=frequency=440:duration={duration}", "-c:v", "h264_mf", "-rate_control", "quality", "-quality", "80", "-compression_level", "0", "-pix_fmt", "nv12", "-c:a", "aac_mf", "-sample_fmt", "s16", "-shortest");
         var pointer = new List<PointerSample>();
         for (int i = 0; i <= duration * 120; i++)
@@ -45,7 +45,7 @@ public sealed class StudioRenderTests : IDisposable
             Video = "screen.mp4",
             Width = 1280,
             Height = 720,
-            Fps = 30,
+            Fps = rate,
             Duration = duration,
             HasPointer = true,
             Pointer = pointer,
@@ -119,6 +119,77 @@ public sealed class StudioRenderTests : IDisposable
         // Six seconds, less half a second cut and half a second saved by playing one second twice as fast.
         Assert.InRange(info.DurationSeconds, 4.9, 5.15);
         Assert.True(clock.Elapsed < TimeSpan.FromMinutes(3), clock.Elapsed.ToString());
+    }
+
+    /// <summary>
+    /// A video that leaves frames of the recording unread at its end (the end trimmed off, a speed-up running to the end,
+    /// a 60 fps recording made at 30) is finished, and doesn't wait for ever on the decoder that still has frames to give.
+    /// </summary>
+    [Theory]
+    [InlineData("trimmed")]
+    [InlineData("sped up")]
+    [InlineData("fewer frames")]
+    public async Task A_video_that_leaves_the_end_of_the_recording_unread_is_finished(string how)
+    {
+        if (ToolLocator.Ffmpeg is not { } ffmpeg)
+            return;
+        var project = await RecordingAsync(ffmpeg, 3, how == "fewer frames" ? 60 : 30);
+        project.Edit = how switch
+        {
+            "trimmed" => project.Edit with { TrimEnd = 2, Edits = [] },
+            "sped up" => project.Edit with { Edits = [new EditSegment(1, 3, EditKind.Speed, 16)] },
+            _ => project.Edit with { Edits = [] },
+        };
+        var output = Path.Combine(_dir, "finished.mp4");
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var render = StudioExport.RenderAsync(project, output, null, cancel.Token);
+        var first = await Task.WhenAny(render, Task.Delay(TimeSpan.FromMinutes(2.5)));
+        Assert.True(first == render, "The video was never finished.");
+        await render;
+        var info = await Petal.Engines.Media.MediaProbe.ProbeAsync(output);
+        double expected = how switch { "trimmed" => 2, "sped up" => 1 + 2 / 16.0, _ => 3 };
+        Assert.InRange(info.DurationSeconds, expected - 0.15, expected + 0.15);
+    }
+
+    [Fact]
+    public void A_finished_video_that_cant_go_in_its_place_goes_beside_it_or_among_the_recordings()
+    {
+        var folder = Path.Combine(_dir, "videos");
+        var fallback = Path.Combine(_dir, "recordings");
+        Directory.CreateDirectory(folder);
+        string Made(string name)
+        {
+            var temp = Path.Combine(_dir, name);
+            File.WriteAllText(temp, name);
+            return temp;
+        }
+
+        // Nothing in the way: over the video saved before from the project.
+        var output = Path.Combine(folder, "Recording.mp4");
+        File.WriteAllText(output, "before");
+        Assert.Equal(output, StudioExport.Deliver(Made("first"), output, fallback, replace: true));
+        Assert.Equal("first", File.ReadAllText(output));
+
+        // A file of that name that isn't the project's own video (it came while the video was made) is kept.
+        var other = Path.Combine(folder, "Other.mp4");
+        File.WriteAllText(other, "someone's");
+        Assert.Equal(Path.Combine(folder, "Other 2.mp4"), StudioExport.Deliver(Made("other"), other, fallback, replace: false));
+        Assert.Equal("someone's", File.ReadAllText(other));
+
+        // The video saved before is open in a player: the new one goes beside it, and the old one stays whole.
+        string placed;
+        using (File.Open(output, FileMode.Open, FileAccess.Read, FileShare.Read))
+            placed = StudioExport.Deliver(Made("second"), output, fallback, replace: true);
+        Assert.Equal(Path.Combine(folder, "Recording 2.mp4"), placed);
+        Assert.Equal("second", File.ReadAllText(placed));
+        Assert.Equal("first", File.ReadAllText(output));
+        Assert.Empty(Directory.GetFiles(folder, "*.part"));
+
+        // The folder can't be made at all (a file has its name): among the recordings.
+        File.WriteAllText(Path.Combine(_dir, "taken"), "");
+        placed = StudioExport.Deliver(Made("third"), Path.Combine(_dir, "taken", "Recording.mp4"), fallback, replace: false);
+        Assert.Equal(Path.Combine(fallback, "Recording.mp4"), placed);
+        Assert.Equal("third", File.ReadAllText(placed));
     }
 
     [Fact]

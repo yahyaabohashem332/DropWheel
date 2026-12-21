@@ -67,7 +67,9 @@ internal sealed class StudioWindow : ToolWindow
     private EditTimeline? _cuts;
     private StudioEdit? _before;
     private CancellationTokenSource? _export;
-    private bool _playing, _dirty, _closeAfterSaving, _picking;
+    private bool _playing, _dirty, _closeAfterSaving, _picking, _asking, _letGo;
+    /// <summary>Cancelled when the window closes, so a video still being prepared stops with it.</summary>
+    private readonly CancellationTokenSource _gone = new();
     private int _pickZoom = -1;
 
     /// <summary>Opens a recording just made.</summary>
@@ -86,7 +88,13 @@ internal sealed class StudioWindow : ToolWindow
         {
             try
             {
-                Ready(await Task.Run(() => FromFileAsync(file)));
+                var project = await Task.Run(() => FromFileAsync(file, _gone.Token));
+                if (_gone.IsCancellationRequested)
+                    return;
+                Ready(project);
+            }
+            catch (OperationCanceledException) when (_gone.IsCancellationRequested)
+            {
             }
             catch (Exception ex)
             {
@@ -193,10 +201,13 @@ internal sealed class StudioWindow : ToolWindow
         {
             if (_project is null)
                 return;
-            if (_before is not null)
-                Remember(_before);
+            // A plain click (adding a stretch without moving the mouse) changes the edit without any Edited before it.
+            var before = _before ?? _project.Edit;
             _before = null;
             _project.Edit = FromTimeline();
+            if (Same(before, _project.Edit))
+                return;
+            Remember(before);
             Changed();
         };
         _timeline.SelectionChanged += () =>
@@ -229,9 +240,9 @@ internal sealed class StudioWindow : ToolWindow
             }
         };
         PreviewKeyDown += OnKeys;
-        Closing += OnClosing;
         Closed += (_, _) =>
         {
+            _gone.Cancel();
             CompositionTarget.Rendering -= OnFrame;
             _export?.Cancel();
             _preview.Player.Close();
@@ -277,14 +288,28 @@ internal sealed class StudioWindow : ToolWindow
 
     private static readonly string[] Playable = [".mp4", ".m4v", ".mov", ".wmv", ".avi", ".mpg", ".mpeg"];
 
-    private async Task<StudioProject> FromFileAsync(string file)
+    private async Task<StudioProject> FromFileAsync(string file, CancellationToken cancellationToken)
     {
         if (StudioLibrary.ForVideo(file) is { } known && File.Exists(known.PathOf(known.Video)))
             return known;
-        var info = await Petal.Engines.Media.MediaProbe.ProbeAsync(file);
+        var info = await Petal.Engines.Media.MediaProbe.ProbeAsync(file, cancellationToken);
         if (!info.HasVideo || info.Width <= 0)
             throw new InvalidOperationException("This file has no picture.");
         var folder = StudioLibrary.NewFolder();
+        try
+        {
+            return await NewProjectAsync(file, info, folder, cancellationToken);
+        }
+        catch
+        {
+            // Nothing half made is left behind (a window closed while the copy was being made, a video that can't be read).
+            try { Directory.Delete(folder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    private async Task<StudioProject> NewProjectAsync(string file, Petal.Engines.Media.MediaInfo info, string folder, CancellationToken cancellationToken)
+    {
         var project = new StudioProject
         {
             Folder = folder,
@@ -306,10 +331,19 @@ internal sealed class StudioWindow : ToolWindow
                          .. Petal.Engines.Media.MediaEncoders.Aac(128), "-y", preview])
                 start.ArgumentList.Add(a);
             // What FFmpeg can't decode (H.264, HEVC, AAC) Windows decodes for it.
-            await using var run = await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(start);
+            await using var run = await Petal.Engines.Media.Foundation.FfmpegRun.StartAsync(start, cancellationToken);
             var process = run.Process;
-            await process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
+            try
+            {
+                await process.StandardError.ReadToEndAsync(cancellationToken);
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(); } catch (InvalidOperationException) { }
+                await process.WaitForExitAsync();
+                throw;
+            }
             await run.FinishAsync();
             if (process.ExitCode != 0 || !File.Exists(preview))
                 throw new InvalidOperationException("This video couldn't be read.");
@@ -452,6 +486,11 @@ internal sealed class StudioWindow : ToolWindow
     }
 
     // ---------- editing ----------
+
+    /// <summary>Whether two edits are the same in every value (their lists are compared item by item).</summary>
+    internal static bool Same(StudioEdit a, StudioEdit b) =>
+        a.TrimStart == b.TrimStart && a.TrimEnd == b.TrimEnd && a.Look == b.Look && a.Output == b.Output
+        && a.Zooms.SequenceEqual(b.Zooms) && a.Edits.SequenceEqual(b.Edits);
 
     private StudioEdit FromTimeline() => _project!.Edit with
     {
@@ -663,18 +702,18 @@ internal sealed class StudioWindow : ToolWindow
         foreach (var (key, name, from, to) in StudioBackgrounds.Gradients)
         {
             var brush = new LinearGradientBrush(Color.FromRgb(from.Red, from.Green, from.Blue), Color.FromRgb(to.Red, to.Green, to.Blue), new Point(0, 0), new Point(1, 1));
-            swatches.Children.Add(Swatch(key, name, brush, look.Background == key, () => Set(look with { Background = key })));
+            swatches.Children.Add(Swatch(key, name, brush, look.Background == key, () => Set(p.Edit.Look with { Background = key })));
         }
         if (StudioBackgrounds.WallpaperPath() is { } wallpaper && Thumbnail(wallpaper) is { } picture)
-            swatches.Children.Add(Swatch("wallpaper", "Your wallpaper", new ImageBrush(picture) { Stretch = Stretch.UniformToFill }, look.Background == "wallpaper", () => Set(look with { Background = "wallpaper" })));
+            swatches.Children.Add(Swatch("wallpaper", "Your wallpaper", new ImageBrush(picture) { Stretch = Stretch.UniformToFill }, look.Background == "wallpaper", () => Set(p.Edit.Look with { Background = "wallpaper" })));
         var blurred = new LinearGradientBrush(Color.FromRgb(0x9C, 0xA3, 0xAF), Color.FromRgb(0x4B, 0x55, 0x63), 45);
-        swatches.Children.Add(Swatch("blur", "The recording, blurred", blurred, look.Background == "blur", () => Set(look with { Background = "blur" }), "blend"));
-        swatches.Children.Add(Swatch("none", "None: the recording fills the frame", Brushes.Black, look.Background == "none", () => Set(look with { Background = "none" }), "maximize"));
+        swatches.Children.Add(Swatch("blur", "The recording, blurred", blurred, look.Background == "blur", () => Set(p.Edit.Look with { Background = "blur" }), "blend"));
+        swatches.Children.Add(Swatch("none", "None: the recording fills the frame", Brushes.Black, look.Background == "none", () => Set(p.Edit.Look with { Background = "none" }), "maximize"));
         bool own = Tools.Parts.ColourMath.TryParseHex(look.Background, out var ownColour);
         var start = own ? ownColour : Colors.White;
         swatches.Children.Add(Swatch("custom", "Any colour…", own ? Palette.Brush(ownColour) : Tools.Parts.CustomColourChip.Rainbow(), own, () => Tools.Parts.ColourWindow.Pick(start,
-            c => Set(look with { Background = Tools.Parts.ColourMath.Hex(c) }),
-            c => Slide(look with { Background = c == start ? look.Background : Tools.Parts.ColourMath.Hex(c) }), owner: this), own ? null : "palette"));
+            c => Set(p.Edit.Look with { Background = Tools.Parts.ColourMath.Hex(c) }),
+            c => Slide(p.Edit.Look with { Background = c == start ? look.Background : Tools.Parts.ColourMath.Hex(c) }), owner: this), own ? null : "palette"));
         Add(swatches);
 
         if (look.Framed)
@@ -757,8 +796,9 @@ internal sealed class StudioWindow : ToolWindow
 
     private static Border Swatch(string key, string name, Brush brush, bool selected, Action choose, string? icon = null)
     {
-        var swatch = new Border
+        var swatch = new PressBorder
         {
+            Pressed = choose,
             Width = 40,
             Height = 40,
             CornerRadius = new CornerRadius(9),
@@ -891,6 +931,8 @@ internal sealed class StudioWindow : ToolWindow
         if (_project is null || _export is not null || e.OriginalSource is TextBox)
             return;
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        if (ControlTakes(Keyboard.FocusedElement as DependencyObject, e.Key, ctrl))
+            return;
         switch (e.Key)
         {
             case Key.Space:
@@ -934,6 +976,30 @@ internal sealed class StudioWindow : ToolWindow
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Whether the control with the keyboard uses the key itself: a slider, a row of choices or a list its arrows,
+    /// Home and End, a button or a switch Space, an open list its letters. The timeline's keys are for the rest.
+    /// </summary>
+    internal static bool ControlTakes(DependencyObject? focused, Key key, bool ctrl)
+    {
+        bool moving = key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown;
+        for (var d = focused; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            switch (d)
+            {
+                case StudioTimeline:
+                    return false;
+                case ComboBox or ComboBoxItem:
+                    return moving || key is Key.Space or Key.Enter || !ctrl && key is not (Key.Delete or Key.Back);
+                case System.Windows.Controls.Slider or System.Windows.Controls.Primitives.ScrollBar or RadioButton when moving:
+                    return true;
+                case System.Windows.Controls.Primitives.ButtonBase or PressBorder when key is Key.Space or Key.Enter:
+                    return true;
+            }
+        }
+        return false;
+    }
+
     // ---------- saving ----------
 
     private void SaveProject()
@@ -966,16 +1032,21 @@ internal sealed class StudioWindow : ToolWindow
     private async Task ExportAsync()
     {
         if (_project is null || _cuts is null || _export is not null)
+        {
+            if (_export is null)
+                _closeAfterSaving = false;
             return;
+        }
         Pause();
         if (_cuts.Length < 0.1)
         {
+            _closeAfterSaving = false;
             MessageBox.Show(this, L.T("Nothing is left of the recording after the cuts."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var project = _project;
-        var output = OutputFor(project);
         var cancel = _export = new CancellationTokenSource();
+        bool close = false;
         _exporting.Visibility = Visibility.Visible;
         _exportText.Text = L.F("Making the video… {0}%", 0);
         _exportFill.Width = 0;
@@ -992,17 +1063,23 @@ internal sealed class StudioWindow : ToolWindow
         var clock = Stopwatch.StartNew();
         try
         {
-            // A copy of the project, so edits can't change it while the video is made.
+            // Inside the try: a recordings folder on a drive that is gone is told, not only logged.
+            var output = OutputFor(project);
+            // A copy of the project, so edits can't change it while the video is made; its edits are the ones on
+            // the screen, even when the project file couldn't be written just now.
             var frozen = StudioProject.Load(project.Folder) ?? project;
-            await Task.Run(() => StudioExport.RenderAsync(frozen, output, progress, cancel.Token), cancel.Token);
+            frozen.Edit = project.Edit;
+            // Only the video saved from this project before is written over; any other file of that name is kept.
+            bool replace = project.Exported is { } before && string.Equals(Path.GetFullPath(before), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase);
+            output = await Task.Run(() => StudioExport.RenderAsync(frozen, output, progress, cancel.Token, replace), cancel.Token);
             project.Exported = output;
             project.ExportedAt = DateTime.Now;
             SaveProject();
             _dirty = false;
             Log.Info($"Studio video saved in {clock.Elapsed.TotalSeconds:0} s: {output}");
             Hud.HudCard.ShowSaved("Video saved", output);
-            if (_closeAfterSaving)
-                Close();
+            close = _closeAfterSaving;
+            _closeAfterSaving = false;
         }
         catch (OperationCanceledException)
         {
@@ -1026,16 +1103,41 @@ internal sealed class StudioWindow : ToolWindow
                 PrimaryButton.Content = L.T("Save Video");
             }
         }
+        // Closed only once the saving is over, and not while a question about closing is still up: its answer decides.
+        if (close && !_asking && IsLoaded)
+            _ = Dispatcher.BeginInvoke(new Action(Close));
     }
 
-    private void OnClosing(object? sender, CancelEventArgs e)
+    /// <summary>Quit and an update's installation ask the studio first, as its close button does.</summary>
+    internal override bool HasUnsavedWork => _project is not null && !_snapshot && !_letGo && (_dirty || _export is not null);
+
+    /// <summary>The studio asks its own question (save the video, or stop making it), in place of the usual one.</summary>
+    protected override void OnClosing(CancelEventArgs e)
     {
-        if (_project is null || _snapshot)
+        AskBeforeClosing(e);
+        if (!e.Cancel)
+            _letGo = true;
+        base.OnClosing(e);
+        if (e.Cancel)
+            _letGo = false;
+    }
+
+    private void AskBeforeClosing(CancelEventArgs e)
+    {
+        if (e.Cancel || _project is null || _snapshot)
             return;
         if (_export is not null)
         {
-            if (MessageBox.Show(this, L.T("Stop making the video and close?"), Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-                e.Cancel = true;
+            _asking = true;
+            try
+            {
+                if (MessageBox.Show(this, L.T("Stop making the video and close?"), Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                    e.Cancel = true;
+            }
+            finally
+            {
+                _asking = false;
+            }
             return;
         }
         if (!_dirty)

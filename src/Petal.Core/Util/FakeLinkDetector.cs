@@ -334,6 +334,10 @@ public static class FakeLinkDetector
         return false;
     }
 
+    /// <summary>The warning that matters most for a suspicious link; null when it looks safe.</summary>
+    public static Warning? MostSerious(AnalysisResult result) =>
+        result.IsSuspicious ? result.Warnings.OrderByDescending(w => GetWarningSeverity(w.Type)).FirstOrDefault() : null;
+
     /// <summary>
     /// Gets a short summary for UI display.
     /// </summary>

@@ -25,6 +25,10 @@ internal sealed class StepGuideWindow : ToolWindow
     private readonly TextBox _title = new() { FontSize = 15 };
     private readonly StackPanel _list = new();
     private readonly Segmented<string> _format;
+    // The pictures as shown, decoded once: moving or removing a step doesn't decode them all again.
+    private readonly Dictionary<string, BitmapImage> _pictures = new(StringComparer.OrdinalIgnoreCase);
+    // Changed since it was last saved (or never saved): closing asks first.
+    private bool _unsaved = true, _letGo;
 
     public static void Open(IReadOnlyList<GuideStep> steps, string folder)
     {
@@ -34,13 +38,14 @@ internal sealed class StepGuideWindow : ToolWindow
     }
 
     /// <summary>For design snapshots, with steps already made.</summary>
-    internal static StepGuideWindow ForSnapshot(IReadOnlyList<GuideStep> steps) => new(steps, Path.GetTempPath());
+    internal static StepGuideWindow ForSnapshot(IReadOnlyList<GuideStep> steps) => new(steps, Path.GetTempPath()) { _unsaved = false };
 
     private StepGuideWindow(IReadOnlyList<GuideStep> steps, string folder) : base("Step-by-Step Guide", 720)
     {
         _steps = [.. steps];
         _folder = folder;
         _title.Text = L.F("Steps · {0}", DateTime.Now.ToString("d MMMM", L.Culture));
+        _title.TextChanged += (_, _) => _unsaved = true;
         Body.Children.Add(Row("Title", _title, 90, 0));
         Body.Children.Add(new ScrollViewer { Content = _list, Height = 470, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 12, 0, 0) });
         _format = Segments([("pdf", "PDF"), ("docx", "Word"), ("html", "Web Page"), ("md", "Markdown")], "pdf");
@@ -90,11 +95,17 @@ internal sealed class StepGuideWindow : ToolWindow
         };
         number.SetResourceReference(Border.BackgroundProperty, "Petal.Accent");
         var text = new TextBox { Text = step.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false };
-        text.TextChanged += (_, _) => step.Text = text.Text;
+        text.TextChanged += (_, _) =>
+        {
+            step.Text = text.Text;
+            _unsaved = true;
+        };
         var words = new StackPanel { Children = { text } };
         if (step.Picture.Length > 0 && File.Exists(step.Picture))
         {
-            var picture = new Image { Source = Load(step.Picture), MaxHeight = 220, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+            if (!_pictures.TryGetValue(step.Picture, out var source))
+                _pictures[step.Picture] = source = Load(step.Picture);
+            var picture = new Image { Source = source, MaxHeight = 220, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
             words.Children.Add(new RoundedFrame { Child = picture, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left });
         }
@@ -109,6 +120,7 @@ internal sealed class StepGuideWindow : ToolWindow
         remove.Click += (_, _) =>
         {
             _steps.RemoveAt(index);
+            _unsaved = true;
             Fill();
         };
         tools.Children.Add(up);
@@ -129,7 +141,37 @@ internal sealed class StepGuideWindow : ToolWindow
         if (to < 0 || to >= _steps.Count)
             return;
         (_steps[index], _steps[to]) = (_steps[to], _steps[index]);
+        _unsaved = true;
         Fill();
+    }
+
+    /// <summary>Quit and an update's installation ask the guide first, as its close button does.</summary>
+    internal override bool HasUnsavedWork => _unsaved && !_letGo && _steps.Count > 0;
+
+    /// <summary>A guide not saved yet is offered to be saved before the window, and its pictures, go.</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!e.Cancel && IsVisible && HasUnsavedWork)
+        {
+            var answer = Util.Ask.Show(this, L.T("Save the guide before closing? If you don't, its steps and pictures are lost."), Title,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.No)
+                _letGo = true;
+            else
+            {
+                e.Cancel = true;
+                if (answer == MessageBoxResult.Yes && _saving is null)
+                    _ = SaveThenCloseAsync();
+            }
+        }
+        base.OnClosing(e);
+    }
+
+    private async Task SaveThenCloseAsync()
+    {
+        await SaveAsync();
+        if (!_unsaved && IsLoaded)
+            Close();
     }
 
     private static BitmapImage Load(string path)
@@ -137,7 +179,8 @@ internal sealed class StepGuideWindow : ToolWindow
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
-        image.DecodePixelWidth = 900;
+        // Shown at most 220 high: twice that is sharp at 200 % and a fraction of the whole picture.
+        image.DecodePixelHeight = 440;
         image.UriSource = new Uri(path);
         image.EndInit();
         image.Freeze();
@@ -148,19 +191,33 @@ internal sealed class StepGuideWindow : ToolWindow
     internal static string Markdown(string title, IReadOnlyList<GuideStep> steps, Func<GuideStep, string?> pictures)
     {
         var sb = new StringBuilder();
-        sb.Append("# ").AppendLine(title.Trim().Length > 0 ? title.Trim() : L.T("Step-by-Step Guide"));
+        sb.Append("# ").AppendLine(Escape(title.Trim().Length > 0 ? title.Trim() : L.T("Step-by-Step Guide")));
         sb.AppendLine();
         for (int i = 0; i < steps.Count; i++)
         {
-            // Escape what Markdown would read as formatting in the step's words.
-            var words = steps[i].Text.Replace("\\", "\\\\").Replace("*", "\\*").Replace("_", "\\_").Replace("[", "\\[").Replace("#", "\\#");
-            sb.Append("## ").Append(i + 1).Append(". ").AppendLine(words);
+            sb.Append("## ").Append(i + 1).Append(". ").AppendLine(Escape(steps[i].Text));
             sb.AppendLine();
             if (pictures(steps[i]) is { } picture)
             {
                 sb.Append("![](").Append(Uri.EscapeDataString(picture)).AppendLine(")");
                 sb.AppendLine();
             }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The words with every character Markdown could read as formatting escaped: a step like «&lt;Untitled&gt;» or
+    /// «a ~~b~~» is kept as written, not dropped as a tag or struck through.
+    /// </summary>
+    internal static string Escape(string words)
+    {
+        var sb = new StringBuilder(words.Length + 8);
+        foreach (var c in words)
+        {
+            if (c is '\\' or '`' or '*' or '_' or '[' or ']' or '#' or '<' or '>' or '&' or '~' or '^' or '=' or '+' or '|' or '!' or '{' or '}')
+                sb.Append('\\');
+            sb.Append(c);
         }
         return sb.ToString();
     }
@@ -174,6 +231,7 @@ internal sealed class StepGuideWindow : ToolWindow
             var title = _title.Text;
             var format = _format.Value;
             var steps = _steps.ToList();
+            var texts = steps.Select(s => s.Text).ToList();
             var saving = Task.Run(() => Save(title, steps, Folder, format,
                 App.Current.Controller.Jobs.Converters, Settings.SettingsStore.Current.Conversion.Clone()));
             _saving = saving;
@@ -181,6 +239,9 @@ internal sealed class StepGuideWindow : ToolWindow
             Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.T("Guide saved"), Path.GetFileName(path), () =>
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }));
             FooterNote = L.F("Saved in {0}", Path.GetDirectoryName(path)!);
+            // Saved as it stands now, unless it was changed while it was being saved.
+            if (title == _title.Text && steps.SequenceEqual(_steps) && steps.Select(s => s.Text).SequenceEqual(texts))
+                _unsaved = false;
         }
         catch (Exception ex)
         {
@@ -204,7 +265,9 @@ internal sealed class StepGuideWindow : ToolWindow
         var stem = Petal.Recipes.SmartNamer.Tidy(title) ?? L.T("Step-by-Step Guide");
         if (format == "md")
         {
-            var md = OutputNaming.Unique(folder, stem, "md");
+            // A name free both for the file and for its pictures' folder, so another guide's pictures are never replaced.
+            var md = OutputNaming.Unique(folder, stem, "md", p => File.Exists(p) || Directory.Exists(p)
+                || Directory.Exists(Path.Combine(folder, Path.GetFileNameWithoutExtension(p) + " pictures")));
             var pictures = Path.Combine(folder, Path.GetFileNameWithoutExtension(md) + " pictures");
             Directory.CreateDirectory(pictures);
             int n = 0;

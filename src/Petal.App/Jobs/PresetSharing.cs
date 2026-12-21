@@ -122,7 +122,9 @@ public static class PresetSharing
         var folder = shared.Folder?.Trim();
         if (!string.IsNullOrEmpty(folder))
         {
-            if (Path.IsPathFullyQualified(folder) && Directory.Exists(folder))
+            // A folder on another PC is never looked at (Windows would sign in to it, and a host that doesn't
+            // answer freezes the window): it is said to be missing, and the user chooses a folder.
+            if (Path.IsPathFullyQualified(folder) && !Wheels.EntryTrust.IsRemote(folder) && Directory.Exists(folder))
                 fresh.Folder = folder;
             else
                 missing = folder;

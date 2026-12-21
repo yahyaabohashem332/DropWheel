@@ -144,8 +144,15 @@ public static class WheelActions
         {
             Run = c =>
             {
-                try { Clipboard.Clear(); } catch (System.Runtime.InteropServices.ExternalException) { }
-                c.Host.Card(c.At, Localization.L.T("Clipboard emptied"), "", true);
+                try
+                {
+                    Clipboard.Clear();
+                    c.Host.Card(c.At, Localization.L.T("Clipboard emptied"), "", true);
+                }
+                catch (System.Runtime.InteropServices.ExternalException)
+                {
+                    c.Host.Card(c.At, Localization.L.T("The clipboard is busy"), Localization.L.T("The clipboard is busy. Try again."), false);
+                }
                 return Task.CompletedTask;
             },
         },

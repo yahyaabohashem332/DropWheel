@@ -110,8 +110,19 @@ internal static partial class PdfToXlsx
 
     internal static ParsedNumber? ParseNumber(string text)
     {
-        var t = text.Trim().Replace("\u00A0", "").Replace(" ", "");
+        var t = text.Trim();
+        // A space inside is a thousands separator only between groups of three ("12 500"); otherwise these are two values
+        // ("2023 2024") or a number that is a name ("555 1234").
+        if (t.Any(c => c is ' ' or '\u00A0' or '\u202F'))
+        {
+            if (!SpacedNumber().IsMatch(t))
+                return null;
+            t = new string(t.Where(c => c is not (' ' or '\u00A0' or '\u202F')).ToArray());
+        }
         if (t.Length == 0 || t.Length > 24)
+            return null;
+        // Excel keeps 15 digits: an account or card number longer than that would lose its last ones for good.
+        if (t.SkipWhile(c => !char.IsDigit(c) || c == '0').Count(char.IsDigit) > 15)
             return null;
         var negative = false;
         if (t.StartsWith('(') && t.EndsWith(')'))
@@ -161,4 +172,7 @@ internal static partial class PdfToXlsx
 
     [GeneratedRegex(@"^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$")]
     private static partial Regex NumberText();
+
+    [GeneratedRegex(@"^\(?[-−]?[$€£¥]?[ \u00A0\u202F]?\d{1,3}([ \u00A0\u202F]\d{3})*(\.\d+)?[ \u00A0\u202F]?%?\)?$")]
+    private static partial Regex SpacedNumber();
 }

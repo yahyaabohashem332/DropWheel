@@ -121,7 +121,7 @@ internal sealed class ClipboardWindow : ToolWindow
         pin.Click += (_, _) => ClipboardHistory.TogglePin(item);
         DockPanel.SetDock(pin, Dock.Right);
         dock.Children.Add(pin);
-        if (item.Kind == ClipKind.Picture && item.Picture() is { } picture)
+        if (item.Kind == ClipKind.Picture && item.Thumbnail() is { } picture)
         {
             var thumb = new Image { Source = picture, Height = 40, MaxWidth = 70, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 10, 0) };
             DockPanel.SetDock(thumb, Dock.Left);
@@ -161,12 +161,17 @@ internal sealed class ClipboardWindow : ToolWindow
         if (_list.SelectedItem is not ListBoxItem { Tag: ClipItem item })
             return;
         Close();
-        if (_target == IntPtr.Zero)
-        {
-            ClipboardHistory.Put(item);
+        var result = _target == IntPtr.Zero ? ClipboardHistory.Put(item) : await ClipboardHistory.PasteAsync(item, _target);
+        // Put without a window to paste into: on the clipboard is what was asked.
+        if (_target == IntPtr.Zero && result == ClipPaste.OnClipboard)
             return;
+        if (ClipboardHistory.Card(result) is { } card)
+        {
+            var shown = Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "");
+            if (card.Ok)
+                shown.Succeed(card.Title, card.Subtitle, null);
+            else
+                shown.Fail(card.Title, card.Subtitle);
         }
-        if (!await ClipboardHistory.PasteAsync(item, _target))
-            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.T("On the clipboard"), L.T("Paste it with Ctrl+V."), null);
     }
 }

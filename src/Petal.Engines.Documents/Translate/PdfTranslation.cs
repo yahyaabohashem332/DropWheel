@@ -63,7 +63,7 @@ internal static partial class PdfTranslation
         for (int i = 0; i < pages.Count && i < document.PageCount; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Paint(document.Pages[i], pages[i], blocks[i], bytes, rtl, cover: !taken.ContainsKey(i) || failed.Contains(i));
+            Paint(document.Pages[i], pages[i], blocks[i], bytes, clean, rtl, cover: !taken.ContainsKey(i) || failed.Contains(i));
             progress?.Report(0.9 + 0.09 * (i + 1) / pages.Count);
         }
         PdfSharpIO.Save(document, output);
@@ -173,12 +173,14 @@ internal static partial class PdfTranslation
     /// Covers then words, in two rounds so that no cover falls on a neighbour's words. The page's picture gives the colours,
     /// and tells how far the page is empty on either side of a paragraph.
     /// </summary>
-    private static void Paint(PdfPage page, PdfPageContent content, List<Block> blocks, byte[] pdf, bool rtl, bool cover)
+    private static void Paint(PdfPage page, PdfPageContent content, List<Block> blocks, byte[] pdf, byte[] clean, bool rtl, bool cover)
     {
         var todo = blocks.Where(b => b.Translation is not null).ToList();
         if (todo.Count == 0)
             return;
         using var picture = PdfRaster.Render(pdf, content.Index, SampleDpi, annotations: false);
+        // Words taken out that leave the page looking just the same were never what showed: the invisible text over a scan.
+        using var after = cover ? null : PdfRaster.Render(clean, content.Index, SampleDpi, annotations: false);
         double scale = picture.Width / Math.Max(1, content.Width);
         var (width, height) = PdfStamper.DisplayedSize(page);
         using var gfx = PdfStamper.Upright(page);
@@ -199,7 +201,7 @@ internal static partial class PdfTranslation
             var (back, ink) = Colours(picture, scale, block, covers[i]);
             inks[i] = new XSolidBrush(ink);
             rooms[i] = Room(picture, scale, block, back, margin, content.Width);
-            if (cover)
+            if (cover || after is not null && Unchanged(picture, after, scale, block))
                 gfx.DrawRectangle(new XSolidBrush(back), covers[i]);
         }
         for (int i = 0; i < todo.Count; i++)
@@ -334,6 +336,25 @@ internal static partial class PdfTranslation
         return (backColour, Math.Abs(Luma(red, green, blue) - backLuma) < 50 ? plain : XColor.FromArgb(red, green, blue));
     }
 
+    /// <summary>Whether a paragraph's words look the same on the page with its letters taken out as with them.</summary>
+    private static bool Unchanged(SKBitmap before, SKBitmap after, double scale, Block block)
+    {
+        if (before.Width != after.Width || before.Height != after.Height)
+            return true;
+        int pixels = 0, changed = 0;
+        foreach (var word in block.AllWords)
+            for (int y = Math.Max(0, (int)(word.Top * scale)); y <= Math.Min(before.Height - 1, (int)(word.Bottom * scale)); y++)
+                for (int x = Math.Max(0, (int)(word.Left * scale)); x <= Math.Min(before.Width - 1, (int)(word.Right * scale)); x++)
+                {
+                    pixels++;
+                    SKColor a = before.GetPixel(x, y), b = after.GetPixel(x, y);
+                    if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 60)
+                        changed++;
+                }
+        // Real letters cover a good part of their words' boxes; a few pixels are only rounding at the edges.
+        return changed <= Math.Max(2, 0.01 * pixels);
+    }
+
     private static byte Middle(List<byte> values)
     {
         values.Sort();
@@ -422,7 +443,8 @@ internal static partial class PdfTranslation
             (lines.Count - 1) * leading * size + size <= box.Height + 0.01
             && lines.All(l => PdfFonts.Measure(l, family, size, bold, italic) <= box.Width + 0.01);
         var largestLines = LinesAt(largest);
-        if (Fits(largest, largestLines))
+        // Already at the smallest size there is: the words are clipped where they don't fit.
+        if (Fits(largest, largestLines) || sizes.Count == 1)
             return (largest, largestLines);
         // The first size in the list that fits: the words only get shorter as the size falls.
         int low = 1, high = sizes.Count - 1;
