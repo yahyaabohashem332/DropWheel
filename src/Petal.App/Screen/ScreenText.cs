@@ -23,6 +23,7 @@ namespace Petal.App.Screen;
 /// </summary>
 internal sealed class ScreenTextWindow : ToolWindow
 {
+    private Button[] _needText = [];
     private readonly TextBox _text = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBox _translated = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _status;
@@ -64,7 +65,10 @@ internal sealed class ScreenTextWindow : ToolWindow
             _text.FlowDirection = KeyboardLayout.LooksArabic(_text.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             var count = TextTools.Count(_text.Text);
             FooterNote = count.Words == 0 ? "" : L.P(count.Words, "{0} word", "{0} words");
-            _translate!.IsEnabled = _search!.IsEnabled = _text.Text.Trim().Length > 0;
+            bool any = _text.Text.Trim().Length > 0;
+            foreach (var button in _needText)
+                button.IsEnabled = any;
+            PrimaryButton.IsEnabled = any;
             // What it would go into by itself, until a language is chosen here.
             if (!_intoChosen && _text.Text.Trim().Length > 0)
                 _into.Value = Words.Translation.Into(_text.Text.Trim());
@@ -105,6 +109,8 @@ internal sealed class ScreenTextWindow : ToolWindow
         Body.Children.Add(actions);
         _model.Ready += async () => await TranslateAsync();
 
+        _needText = [_translate, fix, tidy, _search];
+        fix.IsEnabled = tidy.IsEnabled = PrimaryButton.IsEnabled = false;
         PrimaryButton.Content = L.T("Copy Text");
         PrimaryButton.Click += (_, _) => Copy(_translated.Visibility == Visibility.Visible && _translated.Text.Length > 0 && _translated.IsFocused ? _translated.Text : _text.Text);
         Loaded += async (_, _) => await ReadAsync(picture);

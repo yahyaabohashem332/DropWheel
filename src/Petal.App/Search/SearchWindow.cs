@@ -372,7 +372,7 @@ public sealed class SearchWindow : ToolWindow
         var name = Text(Path.GetFileName(hit.Path), "Petal.Caption");
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.MaxWidth = 132;
-        var tile = new StackPanel { Margin = new Thickness(0, 0, 10, 10), Children = { new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = image }, name } };
+        var tile = new StackPanel { Margin = new Thickness(0, 0, 10, 10), Children = { new RoundedFrame { CornerRadius = new CornerRadius(8), Child = image }, name } };
         return Interactive(tile, hit.Path);
     }
 

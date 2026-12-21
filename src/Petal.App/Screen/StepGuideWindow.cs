@@ -96,7 +96,7 @@ internal sealed class StepGuideWindow : ToolWindow
         {
             var picture = new Image { Source = Load(step.Picture), MaxHeight = 220, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
-            words.Children.Add(new Border { Child = picture, CornerRadius = new CornerRadius(6), ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left });
+            words.Children.Add(new RoundedFrame { Child = picture, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left });
         }
         var tools = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
         var up = IconButton("chevronUp", "Move up");

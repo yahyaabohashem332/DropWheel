@@ -178,7 +178,14 @@ public sealed class QrWindow : ToolWindow
         _redraw = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => Encode(), Dispatcher);
         Loaded += (_, _) => _text.Focus();
         if (asPage)
+        {
+            // The page opens at its heading: the box takes the keys, and is scrolled to only once it is used.
+            bool used = false;
+            _text.PreviewKeyDown += (_, _) => used = true;
+            _text.PreviewMouseDown += (_, _) => used = true;
+            _text.RequestBringIntoView += (_, e) => e.Handled = !used;
             _text.Loaded += (_, _) => _text.Focus();
+        }
         Sync();
     }
 

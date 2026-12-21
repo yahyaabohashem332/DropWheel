@@ -28,7 +28,7 @@ public abstract class AudioToolWindow : MediaToolWindow
 
     protected Border Lane(UIElement content, double height = 60)
     {
-        var border = new Border { CornerRadius = new CornerRadius(10), Height = height, Padding = new Thickness(8, 6, 8, 6), Child = content, ClipToBounds = true };
+        var border = new RoundedFrame { CornerRadius = new CornerRadius(10), Height = height, Padding = new Thickness(8, 6, 8, 6), Child = content };
         border.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
         return border;
     }
@@ -333,7 +333,7 @@ public sealed class VisualizerWindow : AudioToolWindow
     private readonly Segmented<VisualizerStyle> _style = Segments([(VisualizerStyle.Waveform, "Waveform"), (VisualizerStyle.StillImage, "Still image")], VisualizerStyle.Waveform);
     private readonly Segmented<VisualizerShape> _shape = Segments([(VisualizerShape.Landscape, "16:9"), (VisualizerShape.Portrait, "9:16"), (VisualizerShape.Square, "1:1")], VisualizerShape.Landscape);
     private readonly ColorWell _accent = new(Petal.App.Visuals.Theme.BrandAccent);
-    private readonly Border _frame = new() { Background = Brushes.Black, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+    private readonly RoundedFrame _frame = new() { Background = Brushes.Black, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly WaveformView _wave = new() { BarWidth = 4, Gap = 3, Margin = new Thickness(18, 30, 18, 30) };
     private readonly Image _still = new() { FlowDirection = FlowDirection.LeftToRight, Stretch = Stretch.UniformToFill };
     private readonly Button _choose = new() { Content = L.T("Choose image…"), HorizontalAlignment = HorizontalAlignment.Left };
@@ -428,7 +428,7 @@ public sealed class BleepWindow : AudioToolWindow
         lanes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
         lanes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         lanes.Children.Add(Text("Bleep", "Petal.Label"));
-        var bleepHost = new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = _bleeps };
+        var bleepHost = new RoundedFrame { CornerRadius = new CornerRadius(8), Child = _bleeps };
         Grid.SetColumn(bleepHost, 1);
         lanes.Children.Add(bleepHost);
         var audioLabel = Text("Audio", "Petal.Label");

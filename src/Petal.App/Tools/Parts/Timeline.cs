@@ -137,11 +137,15 @@ public sealed class TrimTimeline : Grid
     public event Action<double, double>? RangeChanged;
     public event Action<double>? Scrubbed;
 
+    /// <summary>All of it is cut to its rounded corners, the shade over what is trimmed away too.</summary>
+    protected override Geometry GetLayoutClip(Size layoutSlotSize) => new RectangleGeometry(new Rect(RenderSize), 9, 9);
+
     public TrimTimeline(UIElement background, double height = 56)
     {
         FlowDirection = FlowDirection.LeftToRight;
+        ClipToBounds = true;
         Height = height;
-        var clip = new Border { CornerRadius = new CornerRadius(9), ClipToBounds = true, Child = background };
+        var clip = new RoundedFrame { CornerRadius = new CornerRadius(9), Child = background };
         Children.Add(clip);
         Children.Add(_overlay);
         _dimLeft.Fill = _dimRight.Fill = new SolidColorBrush(Color.FromArgb(0x9A, 0, 0, 0));

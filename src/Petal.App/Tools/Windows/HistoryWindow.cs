@@ -85,7 +85,7 @@ public sealed class HistoryWindow : ToolWindow
         var hint = Text("Search", "Petal.Caption");
         hint.IsHitTestVisible = false;
         hint.VerticalAlignment = VerticalAlignment.Center;
-        hint.Margin = new Thickness(32, 0, 0, 0);
+        hint.Margin = new Thickness(33, 0, 11, 0);
         var glass = ThemedIcon("search", 15, "Petal.TextSecondary");
         glass.IsHitTestVisible = false;
         glass.HorizontalAlignment = HorizontalAlignment.Left;

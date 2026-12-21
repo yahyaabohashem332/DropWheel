@@ -34,10 +34,10 @@ public sealed class DuplicatesWindow : ToolWindow
 
     private readonly IReadOnlyList<string> _paths;
     private readonly ScreenPoint _at;
-    private readonly CheckBox _photos = new() { Content = L.T("Similar photos"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _videos = new() { Content = L.T("Similar videos"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _shots = new() { Content = L.T("Similar shots (keep the sharpest)"), IsChecked = true, Margin = new Thickness(0, 0, 16, 0) };
-    private readonly CheckBox _subfolders = new() { Content = L.T("Include subfolders"), IsChecked = true };
+    private readonly CheckBox _photos = new() { Content = L.T("Similar photos"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _videos = new() { Content = L.T("Similar videos"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _shots = new() { Content = L.T("Similar shots (keep the sharpest)"), IsChecked = true, Margin = new Thickness(0, 3, 16, 3) };
+    private readonly CheckBox _subfolders = new() { Content = L.T("Include subfolders"), IsChecked = true, Margin = new Thickness(0, 3, 0, 3) };
     private readonly TextBlock _status;
     private readonly ProgressBar _progress = new() { Height = 4, Margin = new Thickness(0, 8, 0, 0), Maximum = 1 };
     private readonly StackPanel _results = new();

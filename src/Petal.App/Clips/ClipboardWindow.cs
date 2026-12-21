@@ -19,7 +19,7 @@ internal sealed class ClipboardWindow : ToolWindow
 {
     private static ClipboardWindow? _open;
     private readonly IntPtr _target;
-    private readonly TextBox _search = new() { Padding = new Thickness(6, 4, 6, 4) };
+    private readonly TextBox _search = new();
     private readonly ListBox _list = new() { Height = 340, BorderThickness = new Thickness(0), Background = Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _empty;
 
@@ -47,7 +47,8 @@ internal sealed class ClipboardWindow : ToolWindow
         _target = target;
         var placeholder = Text("Search what you copied", "Petal.Caption");
         placeholder.IsHitTestVisible = false;
-        placeholder.Margin = new Thickness(9, 5, 0, 0);
+        placeholder.VerticalAlignment = VerticalAlignment.Center;
+        placeholder.Margin = new Thickness(11, 0, 11, 0);
         _search.TextChanged += (_, _) =>
         {
             placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

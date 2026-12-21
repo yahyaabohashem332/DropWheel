@@ -60,7 +60,7 @@ public sealed class AnimatedCaptionsWindow : ToolWindow
         _preview.Children.Add(_frame);
         Growing(_preview).SizeChanged += (_, _) => ShowSample();
         _preview.Children.Add(_sample);
-        Body.Children.Add(new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = _preview });
+        Body.Children.Add(new RoundedFrame { CornerRadius = new CornerRadius(8), Child = _preview });
 
         _style = Segments([(CaptionStyle.WordByWord, "Word by word"), (CaptionStyle.OneWord, "One word"), (CaptionStyle.Lines, "Lines")], CaptionStyle.WordByWord);
         _place = Segments([(CaptionPlace.Bottom, "Bottom"), (CaptionPlace.Middle, "Middle"), (CaptionPlace.Top, "Top")], CaptionPlace.Bottom);

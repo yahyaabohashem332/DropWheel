@@ -89,7 +89,7 @@ public sealed class ModelPanel : Border
         _hereHeading.Children.Add(_hereMark);
         _byKey.Children.Add(line);
         var keyHeading = new StackPanel { Orientation = Orientation.Horizontal, Children = { Heading("With your own API key"), _keyMark } };
-        _byKey.Children.Add(Beside(new StackPanel { Children = { keyHeading, _keyWords } }, _ownKey));
+        _byKey.Children.Add(Beside(new StackPanel { Children = { keyHeading, _keyWords }, VerticalAlignment = VerticalAlignment.Center }, _ownKey));
         _byKey.Children.Add(KeyForm());
 
         Child = new StackPanel { Children = { Beside(new StackPanel { Children = { _hereHeading, _text } }, _download), FolderRow(), _track, _status, _byKey } };
@@ -408,7 +408,9 @@ public sealed class ModelPanel : Border
         var licences = string.Join(", ", missing.Select(m => m.License).Distinct());
         _text.Text = here
             ? L.F("{0} is on this PC; your files never leave it.", L.T(main.Name))
-            : L.F("This tool uses {0} ({1} licence). It's a one-time {2} download, kept on this PC; your files never leave it.",
+            : L.F(missing.Select(m => m.License).Distinct().Count() > 1
+                    ? "This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it."
+                    : "This tool uses {0} ({1} licence). It's a one-time {2} download, kept on this PC; your files never leave it.",
                 L.T(main.Name), licences.Length > 0 ? licences : main.License, Sizes.Format(missing.Sum(m => m.Size)));
         _hereMark.Visibility = here && _runner is null ? Visibility.Visible : Visibility.Collapsed;
         _keyMark.Visibility = _runner is not null ? Visibility.Visible : Visibility.Collapsed;

@@ -3413,6 +3413,7 @@
  "This swatch file has no colours.": "این فایل نمونه‌رنگ هیچ رنگی ندارد.",
  "This takes a while for a long meeting": "برای یک جلسه طولانی کمی طول می‌کشد",
  "This tool isn't available on this PC.": "این ابزار روی این رایانه در دسترس نیست.",
+ "This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it.": "این ابزار از {0} (مجوزها: {1}) استفاده می‌کند. یک بارگیری یک‌باره {2} است که روی همین رایانه می‌ماند؛ فایل‌های شما هرگز از آن خارج نمی‌شوند.",
  "This tool uses {0} ({1} licence). It's a one-time {2} download, kept on this PC; your files never leave it.": "این ابزار از {0} (مجوز {1}) استفاده می‌کند. یک بارگیری یک‌باره {2} است که روی همین رایانه می‌ماند؛ فایل‌های شما هرگز از آن خارج نمی‌شوند.",
  "This video couldn't be opened.": "این ویدیو باز نشد.",
  "This video couldn't be read.": "این ویدیو خوانده نشد.",

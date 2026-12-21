@@ -3413,6 +3413,7 @@
  "This swatch file has no colours.": "Ce fichier de nuancier ne contient aucune couleur.",
  "This takes a while for a long meeting": "Cela prend un moment pour une longue réunion",
  "This tool isn't available on this PC.": "Cet outil n'est pas disponible sur ce PC.",
+ "This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it.": "Cet outil utilise {0} (licences : {1}). C'est un téléchargement unique de {2}, conservé sur ce PC ; vos fichiers ne le quittent jamais.",
  "This tool uses {0} ({1} licence). It's a one-time {2} download, kept on this PC; your files never leave it.": "Cet outil utilise {0} (licence {1}). C'est un téléchargement unique de {2}, conservé sur ce PC ; vos fichiers ne le quittent jamais.",
  "This video couldn't be opened.": "Cette vidéo n'a pas pu être ouverte.",
  "This video couldn't be read.": "Cette vidéo n'a pas pu être lue.",

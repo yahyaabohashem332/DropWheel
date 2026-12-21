@@ -56,10 +56,16 @@ public sealed class MetadataWindow : ToolWindow
         }
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        DockPanel.SetDock(_search, Dock.Right);
         _search.ToolTip = L.T("Search metadata");
-        _search.TextChanged += (_, _) => Fill();
-        header.Children.Add(_search);
+        var hint = Settings.PetalPickerWindow.SearchHint(_search, "Search metadata");
+        _search.TextChanged += (_, _) =>
+        {
+            hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Fill();
+        };
+        var search = new Grid { Children = { _search, hint } };
+        DockPanel.SetDock(search, Dock.Right);
+        header.Children.Add(search);
         var name = Text(Path.GetFileName(files[0]), "Petal.Caption");
         name.VerticalAlignment = VerticalAlignment.Center;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -109,11 +115,11 @@ public sealed class MetadataWindow : ToolWindow
         var query = _search.Text.Trim();
         var groups = _fields
             .Where(f => query.Length == 0 || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || f.Value.Contains(query, StringComparison.OrdinalIgnoreCase) || f.Group.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .GroupBy(f => f.Group)
-            .OrderBy(g => GroupOrder(g.Key));
+            .OrderBy(f => GroupOrder(f.Group))
+            .GroupBy(f => GroupTitle(f.Group));
         foreach (var group in groups)
         {
-            var title = Text(GroupTitle(group.Key), "Petal.Caption");
+            var title = Text(group.Key, "Petal.Caption");
             title.FontWeight = FontWeights.SemiBold;
             title.Margin = new Thickness(0, 12, 0, 4);
             _list.Children.Add(title);

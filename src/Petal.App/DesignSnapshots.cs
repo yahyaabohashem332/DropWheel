@@ -267,7 +267,7 @@ internal static partial class DesignSnapshots
 
     private static void SceneForm(Tools.Windows.PdfEditorWindow window)
     {
-        foreach (var (name, value) in new[] { ("name", "Yahya Abo Hashem"), ("native", "يحيى أبو هاشم"), ("address", "Kadikoy, Istanbul"), ("country", "TR") })
+        foreach (var (name, value) in new[] { ("name", "Omar Haddad"), ("native", "عمر حداد"), ("address", "Kadikoy, Istanbul"), ("country", "TR") })
             if (window.ControlsOf(name) is [System.Windows.Controls.TextBox box, ..])
                 box.Text = value;
             else if (window.ControlsOf(name) is [System.Windows.Controls.ComboBox combo, ..])

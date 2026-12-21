@@ -3413,6 +3413,7 @@
  "This swatch file has no colours.": "Bu renk örneği dosyasında renk yok.",
  "This takes a while for a long meeting": "Uzun bir toplantıda bu biraz zaman alır",
  "This tool isn't available on this PC.": "Bu araç bu bilgisayarda kullanılamıyor.",
+ "This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it.": "Bu araç {0} kullanır (lisanslar: {1}). Bu bilgisayarda tutulan, bir kerelik {2} indirmedir; dosyaların bilgisayardan asla çıkmaz.",
  "This tool uses {0} ({1} licence). It's a one-time {2} download, kept on this PC; your files never leave it.": "Bu araç {0} kullanır ({1} lisansı). Bu bilgisayarda tutulan, bir kerelik {2} indirmedir; dosyaların bilgisayardan asla çıkmaz.",
  "This video couldn't be opened.": "Bu video açılamadı.",
  "This video couldn't be read.": "Bu video okunamadı.",

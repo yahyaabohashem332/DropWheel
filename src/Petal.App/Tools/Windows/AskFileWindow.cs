@@ -131,7 +131,8 @@ public sealed class AskFileWindow : ToolWindow
         _hint = Text("Ask a question about this file", "Petal.Caption");
         _hint.IsHitTestVisible = false;
         _hint.VerticalAlignment = VerticalAlignment.Center;
-        _hint.Margin = new Thickness(10, 0, 10, 0);
+        _hint.Margin = new Thickness(11, 0, 11, 0);
+        _hint.FontSize = _question.FontSize;
         _question.TextChanged += (_, _) =>
         {
             _hint.Visibility = _question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

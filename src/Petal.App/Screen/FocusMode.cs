@@ -180,7 +180,11 @@ internal sealed class FocusWindow : ToolWindow
             _open.Activate();
             return;
         }
-        _open = new FocusWindow(RunningApps.List().Select(w => w.Program));
+        _open = new FocusWindow(RunningApps.List().Select(w =>
+        {
+            AppNames.Of(w.Program, w.ExePath);
+            return w.Program;
+        }).ToList());
         _open.Closed += (_, _) => _open = null;
         _open.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _open.Show();
@@ -203,8 +207,8 @@ internal sealed class FocusWindow : ToolWindow
         _length.Changed += v => custom.Visibility = v == 0 ? Visibility.Visible : Visibility.Collapsed;
         Body.Children.Add(custom);
         Body.Children.Add(Text("These apps go down to the taskbar whenever they come to the front, until the session ends:", "Petal.Body").WithMarginT(14));
-        foreach (var program in settings.FocusApps.Concat(running.Where(p => p.Length > 0)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
-            _apps.Children.Add(new CheckBox { Content = program, Tag = program, IsChecked = settings.FocusApps.Contains(program, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 6, 0, 0) });
+        foreach (var program in settings.FocusApps.Concat(running.Where(p => p.Length > 0)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => AppNames.Of(p), StringComparer.OrdinalIgnoreCase))
+            _apps.Children.Add(new CheckBox { Content = new TextBlock { Text = AppNames.Of(program), TextTrimming = TextTrimming.CharacterEllipsis }, Tag = program, IsChecked = settings.FocusApps.Contains(program, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 6, 0, 0) });
         Body.Children.Add(new ScrollViewer { Content = _apps, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 4, 0, 0) });
         _mute.IsChecked = settings.FocusMute;
         Body.Children.Add(_mute);

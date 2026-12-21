@@ -4167,5 +4167,6 @@ internal static class Arabic
         ["{0} items couldn't be put back."] = "تعذّرت إعادة عنصر واحد.|تعذّرت إعادة عنصرين.|تعذّرت إعادة {0} عناصر.|تعذّرت إعادة {0} عنصرًا.|تعذّرت إعادة {0} عنصر.",
         ["Partly undone"] = "تم التراجع جزئيًا",
         ["Not undone"] = "لم يتم التراجع",
+        ["This tool uses {0} (licences: {1}). It's a one-time {2} download, kept on this PC; your files never leave it."] = "تستخدم هذه الأداة {0} (الرخص: {1}). يُنزَّل مرة واحدة بحجم {2} ويبقى على هذا الكمبيوتر، ولا تغادره ملفاتك أبدًا.",
     };
 }

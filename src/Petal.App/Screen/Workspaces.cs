@@ -140,7 +140,7 @@ internal sealed class SaveWorkspaceWindow : ToolWindow
         foreach (var place in windows)
         {
             // Window titles read in their own direction, whatever the language of Petal.
-            var line = place.Program + " — " + Short(place.Title);
+            var line = AppNames.Of(place.Program, place.ExePath) + " — " + Short(place.Title);
             var box = new CheckBox
             {
                 Content = new TextBlock { Text = line, FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(place.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis },

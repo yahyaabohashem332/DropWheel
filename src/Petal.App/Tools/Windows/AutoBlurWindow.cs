@@ -135,7 +135,7 @@ public sealed class AutoBlurWindow : ToolWindow
         {
             var picture = BitmapSource.Create(track.PictureWidth, track.PictureHeight, 96, 96, PixelFormats.Bgr24, null, bgr, track.PictureWidth * 3);
             picture.Freeze();
-            panel.Children.Add(new Border { Height = 72, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = new Image { Source = picture, Stretch = Stretch.Uniform } }
+            panel.Children.Add(new RoundedFrame { Height = 72, CornerRadius = new CornerRadius(8), Child = new Image { Source = picture, Stretch = Stretch.Uniform } }
                 .WithDynamic(Border.BackgroundProperty, "Petal.Preview"));
         }
         var cover = new CheckBox { Content = Clock(track.Start), IsChecked = true, Margin = new Thickness(0, 4, 0, 0) };

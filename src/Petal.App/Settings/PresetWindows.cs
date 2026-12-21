@@ -16,7 +16,7 @@ namespace Petal.App.Settings;
 /// </summary>
 internal sealed class ImportPresetsWindow : ToolWindow
 {
-    private readonly TextBox _code = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 64, FlowDirection = FlowDirection.LeftToRight };
+    private readonly TextBox _code = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 72, VerticalContentAlignment = VerticalAlignment.Stretch, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FlowDirection = FlowDirection.LeftToRight };
     private readonly StackPanel _found = new() { Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _about;
     private readonly Action _added;

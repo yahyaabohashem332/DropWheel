@@ -57,8 +57,7 @@ public sealed class OrderList : StackPanel
         number.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         DockPanel.SetDock(number, Dock.Left);
         dock.Children.Add(number);
-        var thumb = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 36, Height = 28, Stretch = Stretch.UniformToFill, Source = ShellIcons.Thumbnail(path, 64), Margin = new Thickness(0, 0, 10, 0) };
-        thumb.Clip = new RectangleGeometry(new Rect(0, 0, 36, 28), 4, 4);
+        var thumb = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 36, Height = 28, Stretch = Stretch.Uniform, Source = ShellIcons.Thumbnail(path, 64), Margin = new Thickness(0, 0, 10, 0) };
         DockPanel.SetDock(thumb, Dock.Left);
         dock.Children.Add(thumb);
 
