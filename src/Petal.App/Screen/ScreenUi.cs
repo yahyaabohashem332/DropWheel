@@ -47,7 +47,9 @@ internal class MonitorWindow : Window
             ApplyStyles();
             if (_hideFromCapture)
                 ScreenNative.SetWindowDisplayAffinity(Handle, ScreenNative.WDA_EXCLUDEFROMCAPTURE);
-            SetWindowPos(Handle, HWND_TOPMOST, Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            // Twice when needed: on a monitor with another scale than the one the window was made on, WPF answers
+            // the change of scale with another size, and the second time lays it over the monitor exactly.
+            Interop.OnScreen.Place(Handle, Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height, HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         };
     }
 
@@ -220,6 +222,25 @@ internal static class ScreenUi
         Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)),
     };
 
+    /// <summary>
+    /// Puts a small floating window where <paramref name="place"/> says from its size, both in screen pixels, in front
+    /// of everything. On a monitor with another scale WPF gives the window another size as it arrives, so it is then
+    /// placed again from that size. (Window.Left and Top would use the scale of the monitor the window was made on.)
+    /// </summary>
+    public static void PlaceInPixels(Window window, Func<int, int, (int X, int Y)> place)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var before))
+            return;
+        var (x, y) = place(before.Width, before.Height);
+        SetWindowPos(handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+        if (GetWindowRect(handle, out var after) && (after.Width != before.Width || after.Height != before.Height))
+        {
+            (x, y) = place(after.Width, after.Height);
+            SetWindowPos(handle, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
     /// <summary>The still of a monitor, in its pixels.</summary>
     public static BitmapSource? Still(RECT bounds) => Wheels.Screenshots.Capture(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
 
@@ -233,8 +254,46 @@ internal static class ScreenUi
     }
 }
 
+/// <summary>
+/// A Border that works as a button: Enter or Space presses it when it has the keyboard (Tab reaches it), and screen
+/// readers are told it is a button that can be pressed.
+/// </summary>
+internal class PressBorder : Border
+{
+    public PressBorder() => Focusable = true;
+
+    public Action? Pressed { get; set; }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (Pressed is { } pressed && e.Key is Key.Enter or Key.Space)
+        {
+            e.Handled = true;
+            pressed();
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(PressBorder owner) : System.Windows.Automation.Peers.FrameworkElementAutomationPeer(owner), System.Windows.Automation.Provider.IInvokeProvider
+    {
+        protected override System.Windows.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => System.Windows.Automation.Peers.AutomationControlType.Button;
+
+        protected override string GetClassNameCore() => nameof(System.Windows.Controls.Button);
+
+        protected override bool IsControlElementCore() => true;
+
+        public override object? GetPattern(System.Windows.Automation.Peers.PatternInterface patternInterface) =>
+            patternInterface == System.Windows.Automation.Peers.PatternInterface.Invoke ? this : base.GetPattern(patternInterface);
+
+        public void Invoke() => owner.Pressed?.Invoke();
+    }
+}
+
 /// <summary>A round button on a screen tool's strip: an icon, a hint, lit while it is the one in use.</summary>
-internal sealed class StripButton : Border
+internal sealed class StripButton : PressBorder
 {
     private readonly FrameworkElement _face;
     private bool _on;
@@ -254,6 +313,7 @@ internal sealed class StripButton : Border
         _face.HorizontalAlignment = HorizontalAlignment.Center;
         _face.VerticalAlignment = VerticalAlignment.Center;
         Child = _face;
+        Pressed = click;
         MouseEnter += (_, _) => Paint(true);
         MouseLeave += (_, _) => Paint(false);
         MouseLeftButtonUp += (_, e) =>

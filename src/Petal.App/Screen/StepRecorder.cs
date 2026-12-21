@@ -155,6 +155,7 @@ internal static class StepRecorder
         _typingChecked = _typingSecret = false;
         _typingPicture = null;
         _lastClick = null;
+        _toldNoPictures = false;
         TidyOld();
         _folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DropWheel Steps",
             DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6]);
@@ -171,7 +172,7 @@ internal static class StepRecorder
         _pill.Finish += Finish;
         _pill.Cancel += Cancel;
         _pill.Show();
-        KeepOnTop.Start(_pill);
+        KeepOnTop.Start(_pill, lost: _pill.PlaceOnTop);
     }
 
     private static void Stop()
@@ -359,7 +360,7 @@ internal static class StepRecorder
         bool altGr = ctrl && alt;
         if ((ctrl || alt || win) && !altGr)
         {
-            var keys = string.Join("+", new[] { ctrl ? "Ctrl" : null, alt ? "Alt" : null, win ? "Win" : null, KeyText.Down(0x10) ? "Shift" : null }.OfType<string>().Append(KeyText.Name(vk)));
+            var keys = string.Join("+", new[] { ctrl ? "Ctrl" : null, alt ? "Alt" : null, win ? "Win" : null, KeyText.Down(0x10) ? "Shift" : null }.OfType<string>().Append(KeyName(vk)));
             var picture = Picture(front, null);
             work.Add(() =>
             {
@@ -445,14 +446,45 @@ internal static class StepRecorder
         }
     }
 
+    /// <summary>A key by its name ("/", "`", "NumPad0"), never by its number.</summary>
+    internal static string KeyName(int vk)
+    {
+        var name = KeyText.Name(vk);
+        return name.StartsWith("0x", StringComparison.Ordinal) ? Wheels.KeySender.NameOf(System.Windows.Input.KeyInterop.KeyFromVirtualKey(vk)) : name;
+    }
+
+    private static bool _toldNoPictures;
+
     private static void Add(StepKind kind, string text, Func<string?>? picture)
     {
+        lock (Steps)
+        {
+            if (Steps.Count >= MostSteps)
+                return;
+        }
+        // The picture is saved outside the lock (a slow save mustn't hold up the count the bar asks for), and a
+        // picture that can't be saved (a full disk) leaves the step with its words rather than losing it.
+        string file = "";
+        try
+        {
+            file = picture?.Invoke() ?? "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
+        {
+            Log.Info($"A step's picture couldn't be saved: {ex.Message}");
+            if (!_toldNoPictures)
+            {
+                _toldNoPictures = true;
+                Application.Current?.Dispatcher.BeginInvoke(() => Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "")
+                    .Fail(L.T("The steps' pictures can't be saved"), L.T("The disk may be full. The steps' words are still recorded.")));
+            }
+        }
         int count;
         lock (Steps)
         {
             if (Steps.Count >= MostSteps)
                 return;
-            Steps.Add(new GuideStep { Kind = kind, Text = text, Picture = picture?.Invoke() ?? "" });
+            Steps.Add(new GuideStep { Kind = kind, Text = text, Picture = file });
             count = Steps.Count;
         }
         Application.Current?.Dispatcher.BeginInvoke(() =>
@@ -637,13 +669,14 @@ internal sealed class StepsPill : Window
             SetWindowLongPtr(handle, GWL_EXSTYLE, new IntPtr(ex));
             ScreenNative.SetWindowDisplayAffinity(handle, ScreenNative.WDA_EXCLUDEFROMCAPTURE);
         };
-        Loaded += (_, _) =>
-        {
-            var monitor = ScreenNative.UnderPointer();
-            double s = monitor.Scale;
-            Left = (monitor.Work.Left + monitor.Work.Width / 2.0) / s - ActualWidth / 2;
-            Top = monitor.Work.Top / s + 8;
-        };
+        Loaded += (_, _) => PlaceOnTop();
+    }
+
+    /// <summary>At the top of the monitor under the pointer, in its middle; in pixels, right on monitors with different scales.</summary>
+    public void PlaceOnTop()
+    {
+        var monitor = ScreenNative.UnderPointer();
+        ScreenUi.PlaceInPixels(this, (w, _) => (monitor.Work.Left + (monitor.Work.Width - w) / 2, monitor.Work.Top + (int)Math.Round(8 * monitor.Scale)));
     }
 
     public void SetCount(int count) => _count.Text = count == 0 ? L.T("Recording steps… click in any app") : L.F("Recording steps · {0}", L.P(count, "{0} step", "{0} steps"));
