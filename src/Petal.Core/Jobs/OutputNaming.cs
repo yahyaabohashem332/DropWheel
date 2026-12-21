@@ -9,18 +9,29 @@ namespace Petal.Core.Jobs;
 /// </summary>
 public static class OutputNaming
 {
+    /// <summary>Every name handed out to a run that hasn't ended, so two runs at once never get the same one.</summary>
+    private static readonly HashSet<string> Taken = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The names handed out in the scope this flow is in.</summary>
     private static readonly AsyncLocal<HashSet<string>?> Batch = new();
 
     /// <summary>
-    /// While the returned scope is open, names handed out on this flow stay apart even before their
-    /// files exist: files of one drop converted side by side ("photo.jpg" and "photo.png" to WEBP) must
-    /// not both get "photo.webp". Names worked out for display outside the scope are unaffected.
+    /// While the returned scope is open, names handed out on this flow stay apart even before their files exist, from
+    /// each other and from those of every other open scope: files of one drop converted side by side ("photo.jpg" and
+    /// "photo.png" to WEBP) must not both get "photo.webp", nor the same file dropped twice. Names worked out for
+    /// display outside a scope are unaffected.
     /// </summary>
     public static IDisposable KeepApart()
     {
         var previous = Batch.Value;
-        Batch.Value = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return new Scope(() => Batch.Value = previous);
+        var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Batch.Value = mine;
+        return new Scope(() =>
+        {
+            Batch.Value = previous;
+            lock (Taken)
+                Taken.ExceptWith(mine);
+        });
     }
 
     private sealed class Scope(Action close) : IDisposable
@@ -74,6 +85,8 @@ public static class OutputNaming
     {
         { } f when f == Formats.Formats.Wmv => Formats.Formats.Mp4.WriteExtension,
         { } f when f == Formats.Formats.Wma => Formats.Formats.M4a.WriteExtension,
+        { CanWrite: false, Family: FormatFamily.Video } => Formats.Formats.Mp4.WriteExtension,
+        { CanWrite: false, Family: FormatFamily.Audio } => Formats.Formats.M4a.WriteExtension,
         _ => ExtensionOf(inputPath),
     };
 
@@ -85,10 +98,11 @@ public static class OutputNaming
         var ext = string.IsNullOrEmpty(extension) ? "" : "." + extension;
         if (batch is null)
             return Pick(directory, stem, ext, exists);
-        lock (batch)
+        lock (Taken)
         {
-            var name = Pick(directory, stem, ext, p => exists(p) || batch.Contains(p));
+            var name = Path.GetFullPath(Pick(directory, stem, ext, p => exists(p) || Taken.Contains(Path.GetFullPath(p))));
             batch.Add(name);
+            Taken.Add(name);
             return name;
         }
     }

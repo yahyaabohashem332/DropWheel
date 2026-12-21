@@ -119,16 +119,17 @@ public static class UpdateService
     public static Task<string> DownloadAsync(UpdateManifest update, IProgress<double> progress, CancellationToken cancellationToken) =>
         Updates.DownloadAsync(update, Folder, Http, progress, cancellationToken);
 
-    /// <summary>Runs the installer quietly; it closes Petal, updates it and starts it again.</summary>
-    public static void Install(string installer)
-    {
-        Process.Start(new ProcessStartInfo(installer)
+    /// <summary>
+    /// Runs the installer quietly; it closes Petal, updates it and starts it again. Asks first when something is
+    /// recorded or converted right now.
+    /// </summary>
+    /// <returns>False when the user chose to go on working: nothing was started, and the download stays.</returns>
+    public static Task<bool> InstallAsync(string installer) =>
+        App.Current.AskAndQuitAsync(() => Process.Start(new ProcessStartInfo(installer)
         {
             ArgumentList = { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS" },
             UseShellExecute = true,
-        });
-        App.Current.Quit();
-    }
+        }));
 }
 
 /// <summary>"Petal 1.2.0 is available": how much it matters, what's new, and Install or Skip (or Later, for a required one).</summary>
@@ -250,7 +251,13 @@ public sealed class UpdateWindow : ToolWindow
             var progress = new Progress<double>(f => _fill.Width = Math.Max(0, _track.ActualWidth * f));
             var installer = await UpdateService.DownloadAsync(_update, progress, _cts.Token);
             _status.Text = L.T("Installing…");
-            UpdateService.Install(installer);
+            if (!await UpdateService.InstallAsync(installer))
+            {
+                // Something is still being recorded or converted, and the user stayed with it.
+                _status.Text = "";
+                _track.Visibility = Visibility.Collapsed;
+                PrimaryButton.IsEnabled = ResetButton.IsEnabled = true;
+            }
         }
         catch (OperationCanceledException)
         {

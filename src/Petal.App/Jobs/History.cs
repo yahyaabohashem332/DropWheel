@@ -1,13 +1,20 @@
 using System.IO;
 using System.Text.Json;
-using Microsoft.VisualBasic.FileIO;
+using Petal.App.Util;
 using Petal.Core.Actions;
+using Petal.Core.Util;
 
 namespace Petal.App.Jobs;
 
 /// <param name="Title">What happened, as the progress card said it ("Converted to PNG").</param>
 /// <param name="Renames">For a rename: each file's old and new path, so it can be put back.</param>
-/// <param name="Recycled">Files Petal moved to the Recycle Bin (duplicates), so they can be put back.</param>
+/// <param name="Recycled">
+/// Files Petal moved to the Recycle Bin (duplicates, or the originals of a conversion), so they can be put back.
+/// </param>
+/// <param name="Marks">
+/// What each result was when Petal made it, in the order of <paramref name="Outputs"/>: only a file that is still that
+/// one is taken back. Null in entries from before 1.27.1.
+/// </param>
 public sealed record HistoryEntry(
     Guid Id,
     DateTime Time,
@@ -16,9 +23,35 @@ public sealed record HistoryEntry(
     IReadOnlyList<string> Outputs,
     IReadOnlyList<RenamedPath>? Renames = null,
     bool Undone = false,
-    IReadOnlyList<string>? Recycled = null);
+    IReadOnlyList<string>? Recycled = null,
+    IReadOnlyList<FileMark?>? Marks = null);
 
 public sealed record RenamedPath(string From, string To);
+
+/// <summary>A file's size and the time it was last written: enough to tell whether it is still the same one.</summary>
+public sealed record FileMark(long Size, DateTime Written)
+{
+    /// <summary>Null for a folder, or a file that isn't there.</summary>
+    public static FileMark? Of(string path)
+    {
+        try
+        {
+            var file = new FileInfo(path);
+            return file.Exists ? new(file.Length, file.LastWriteTimeUtc) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>What came of undoing an entry.</summary>
+/// <param name="Done">Items put back, or taken to the Recycle Bin.</param>
+/// <param name="Left">Items that had to stay as they are: gone, held by another program, or changed since.</param>
+/// <param name="Changed">Those of <paramref name="Left"/> that were changed, or are another file by now.</param>
+/// <param name="NoBin">Those of <paramref name="Left"/> on a drive without a Recycle Bin.</param>
+public sealed record UndoOutcome(int Done, int Left, int Changed = 0, int NoBin = 0);
 
 /// <summary>
 /// The last few hundred things Petal made, kept on this PC (%APPDATA%\Petal\history.json) so a
@@ -49,14 +82,26 @@ public static class History
         }
     }
 
-    public static void Add(string title, IReadOnlyList<string> inputs, IReadOnlyList<string> outputs, IReadOnlyList<RenamedPath>? renames = null)
+    /// <param name="outputs">
+    /// What was made. A file of <paramref name="inputs"/> among them (a tool that left it as it was) is shown as the
+    /// result but never taken away by undoing.
+    /// </param>
+    /// <param name="recycled">Originals the settings had moved to the Recycle Bin; undoing puts them back.</param>
+    public static void Add(string title, IReadOnlyList<string> inputs, IReadOnlyList<string> outputs, IReadOnlyList<RenamedPath>? renames = null,
+        IReadOnlyList<string>? recycled = null)
     {
         if (!Enabled() || outputs.Count == 0 && renames is not { Count: > 0 })
             return;
+        Insert(new HistoryEntry(Guid.NewGuid(), DateTime.Now, title, inputs, outputs, renames,
+            Recycled: recycled is { Count: > 0 } ? recycled : null, Marks: outputs.Select(FileMark.Of).ToList()));
+    }
+
+    private static void Insert(HistoryEntry entry)
+    {
         lock (Gate)
         {
             var entries = Load();
-            entries.Insert(0, new HistoryEntry(Guid.NewGuid(), DateTime.Now, title, inputs, outputs, renames));
+            entries.Insert(0, entry);
             if (entries.Count > Limit)
                 entries.RemoveRange(Limit, entries.Count - Limit);
             Save(entries);
@@ -67,17 +112,8 @@ public static class History
     /// <summary>Files moved to the Recycle Bin; undoing puts them back.</summary>
     public static void AddRecycled(string title, IReadOnlyList<string> recycled)
     {
-        if (!Enabled() || recycled.Count == 0)
-            return;
-        lock (Gate)
-        {
-            var entries = Load();
-            entries.Insert(0, new HistoryEntry(Guid.NewGuid(), DateTime.Now, title, recycled, [], Recycled: recycled));
-            if (entries.Count > Limit)
-                entries.RemoveRange(Limit, entries.Count - Limit);
-            Save(entries);
-        }
-        Changed?.Invoke();
+        if (Enabled() && recycled.Count > 0)
+            Insert(new HistoryEntry(Guid.NewGuid(), DateTime.Now, title, recycled, [], Recycled: recycled));
     }
 
     public static void Clear()
@@ -91,56 +127,82 @@ public static class History
     }
 
     /// <summary>
-    /// Takes an entry back: its results go to the Recycle Bin (so even this can be undone), or a
-    /// rename is reversed. Returns how many files were dealt with.
+    /// Takes an entry back, all of it that can be: its results go to the Recycle Bin (so even this can be undone) and
+    /// its originals come back from it, or a rename is reversed. A result changed since Petal made it, one that is
+    /// another file by now, and one Windows has no bin for all stay. The entry counts as undone once nothing of it is
+    /// left to undo; otherwise it keeps what is left, to try again.
     /// </summary>
-    public static int Undo(Guid id)
+    public static UndoOutcome Undo(Guid id)
     {
         HistoryEntry? entry;
         lock (Gate)
             entry = Load().FirstOrDefault(e => e.Id == id);
         if (entry is null || entry.Undone)
-            return 0;
+            return new(0, 0);
 
-        int count = 0;
+        HistoryEntry after;
+        UndoOutcome outcome;
         if (entry.Renames is { Count: > 0 } renames)
         {
-            count = BatchRename.Undo(renames.Select(r => (r.From, r.To)).ToList()).Count;
-        }
-        else if (entry.Recycled is { Count: > 0 } recycled)
-        {
-            count = Util.RecycleBin.Restore(recycled).Count;
+            var back = BatchRename.Undo(renames.Select(r => (r.From, r.To)).ToList()).Select(b => b.From).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var left = renames.Where(r => !back.Contains(r.To)).ToList();
+            after = entry with { Undone = left.Count == 0, Renames = left.Count == 0 ? renames : left };
+            outcome = new(renames.Count - left.Count, left.Count);
         }
         else
         {
-            foreach (var path in entry.Outputs)
+            var originals = entry.Recycled ?? [];
+            var restored = originals.Count == 0 ? [] : RecycleBin.Restore(originals);
+            int done = originals.Count == 0 || entry.Outputs.Count == 0 ? restored.Count : 0, left = 0, changed = 0, noBin = 0;
+            // The results go only when the originals are back: never neither of the two.
+            bool safe = entry.Outputs.Count > 0 && originals.All(o => File.Exists(o) || Directory.Exists(o));
+            if (entry.Outputs.Count == 0)
+                left = originals.Count(o => !File.Exists(o) && !Directory.Exists(o));
+            else if (!safe)
+                left = entry.Outputs.Count;
+            for (int i = 0; safe && i < entry.Outputs.Count; i++)
             {
+                var path = entry.Outputs[i];
+                bool file = File.Exists(path);
+                if (!file && !Directory.Exists(path))
+                    continue;
+                // The user's own file, that a tool had nothing to do to.
+                if (entry.Inputs.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    continue;
+                if (entry.Marks is { } marks && i < marks.Count && (file ? marks[i] is null || marks[i] != FileMark.Of(path) : marks[i] is not null))
+                {
+                    changed++;
+                    left++;
+                    continue;
+                }
                 try
                 {
-                    if (File.Exists(path))
-                        FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    else if (Directory.Exists(path))
-                        FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    else
-                        continue;
-                    count++;
+                    RecycleBin.Send(path);
+                    done++;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     Log.Error(ex, $"Undoing {path}");
+                    left++;
+                    if (ex is NoRecycleBinException)
+                        noBin++;
                 }
             }
+            after = entry with { Undone = left == 0 };
+            outcome = new(done, left, changed, noBin);
         }
         lock (Gate)
         {
             var entries = Load();
             int i = entries.FindIndex(e => e.Id == id);
             if (i >= 0)
-                entries[i] = entries[i] with { Undone = true };
-            Save(entries);
+            {
+                entries[i] = after;
+                Save(entries);
+            }
         }
         Changed?.Invoke();
-        return count;
+        return outcome;
     }
 
     /// <summary>The results of an entry that are still where Petal put them.</summary>
@@ -157,24 +219,34 @@ public static class History
             return _entries;
         try
         {
-            _entries = File.Exists(FilePath) ? JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(FilePath), Json) ?? [] : [];
+            _entries = SafeFile.ReadAllText(FilePath) is { Length: > 0 } text ? JsonSerializer.Deserialize<List<HistoryEntry>>(text, Json) ?? [] : [];
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException ex)
         {
             Log.Error(ex, "Reading the history");
+            _writable = SafeFile.PutAside(FilePath) is not null;
+            _entries = [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // It is there but can't be read now: what happens meanwhile isn't written over it.
+            Log.Error(ex, "Reading the history");
+            _writable = false;
             _entries = [];
         }
         return _entries;
     }
 
+    /// <summary>False when the file couldn't be read, and so must not be written over.</summary>
+    private static bool _writable = true;
+
     private static void Save(List<HistoryEntry> entries)
     {
+        if (!_writable)
+            return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(entries, Json));
-            File.Move(temp, FilePath, overwrite: true);
+            SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(entries, Json));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -186,6 +258,9 @@ public static class History
     public static void Reload()
     {
         lock (Gate)
+        {
             _entries = null;
+            _writable = true;
+        }
     }
 }

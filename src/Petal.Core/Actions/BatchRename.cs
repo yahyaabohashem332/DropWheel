@@ -163,11 +163,15 @@ public static class BatchRename
         return Move(moves);
     }
 
-    /// <summary>Puts back what <see cref="Apply"/> did.</summary>
+    /// <summary>
+    /// Puts back what <see cref="Apply"/> or a move did: everything that can be. An item that isn't there any more, or
+    /// that another program holds, stays as it is and doesn't stop the others.
+    /// </summary>
+    /// <returns>What was put back: where each item was, and where it is now.</returns>
     public static IReadOnlyList<(string From, string To)> Undo(IReadOnlyList<(string From, string To)> done) =>
-        Move(done.Select(d => (d.To, d.From)).ToList());
+        Move(done.Select(d => (d.To, d.From)).ToList(), eachAlone: true);
 
-    private static IReadOnlyList<(string From, string To)> Move(List<(string From, string To)> moves)
+    private static IReadOnlyList<(string From, string To)> Move(List<(string From, string To)> moves, bool eachAlone = false)
     {
         var staged = new List<(string Temp, string From, string To)>();
         try
@@ -175,7 +179,14 @@ public static class BatchRename
             foreach (var (from, to) in moves)
             {
                 var temp = Path.Combine(Path.GetDirectoryName(from) ?? "", $".petal-rename-{Guid.NewGuid():N}");
-                MovePath(from, temp);
+                try
+                {
+                    MovePath(from, temp);
+                }
+                catch (Exception ex) when (eachAlone && ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
                 staged.Add((temp, from, to));
             }
         }
@@ -188,39 +199,109 @@ public static class BatchRename
         }
 
         var done = new List<(string From, string To)>();
+        var refused = new List<(string Temp, string From)>();
         foreach (var (temp, from, to) in staged)
         {
             try
             {
+                // Where it was may have gone since, with the folder it was in.
+                if (Path.GetDirectoryName(to) is { Length: > 0 } folder)
+                    Directory.CreateDirectory(folder);
                 MovePath(temp, to);
                 done.Add((from, to));
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                // Something took the name meanwhile: keep the original name.
-                TryMove(temp, from);
+                refused.Add((temp, from));
             }
+        }
+        // Something took the new name meanwhile: such an item keeps its old one, or the nearest that is free when
+        // another item of the batch has it by now. It is never left under the temporary name.
+        foreach (var (temp, from) in refused)
+        {
+            if (TryMove(temp, from))
+                continue;
+            var free = NextFree(from);
+            if (TryMove(temp, free))
+                done.Add((from, free));
         }
         return done;
     }
 
-    private static void MovePath(string from, string to)
+    private static string NextFree(string path)
     {
-        if (Directory.Exists(from))
-            Directory.Move(from, to);
-        else
-            File.Move(from, to);
+        var folder = Path.GetDirectoryName(path) ?? "";
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var extension = Path.GetExtension(path);
+        for (int n = 2; ; n++)
+        {
+            var candidate = Path.Combine(folder, $"{stem} {n}{extension}");
+            if (!File.Exists(candidate) && !Directory.Exists(candidate))
+                return candidate;
+        }
     }
 
-    private static void TryMove(string from, string to)
+    /// <summary>Moves a file or a folder, to another drive too.</summary>
+    /// <exception cref="IOException">It can't be, and is still where it was.</exception>
+    public static void MovePath(string from, string to)
+    {
+        if (!Directory.Exists(from))
+        {
+            File.Move(from, to);
+            return;
+        }
+        if (string.Equals(Path.GetPathRoot(Path.GetFullPath(from)), Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Move(from, to);
+            return;
+        }
+        // Windows doesn't move a folder to another drive: copied whole first, and only then taken away.
+        if (Directory.Exists(to) || File.Exists(to))
+            throw new IOException($"{to} already exists.");
+        try
+        {
+            CopyFolder(from, to);
+        }
+        catch
+        {
+            try
+            {
+                Directory.Delete(to, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+            throw;
+        }
+        Directory.Delete(from, recursive: true);
+    }
+
+    private static void CopyFolder(string from, string to)
+    {
+        // A link to another folder is not followed: its files belong elsewhere, and a loop would never end.
+        if (new DirectoryInfo(from).LinkTarget is { } target)
+        {
+            Directory.CreateSymbolicLink(to, target);
+            return;
+        }
+        var made = Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var folder in Directory.EnumerateDirectories(from))
+            CopyFolder(folder, Path.Combine(to, Path.GetFileName(folder)));
+        made.LastWriteTimeUtc = Directory.GetLastWriteTimeUtc(from);
+    }
+
+    private static bool TryMove(string from, string to)
     {
         try
         {
             MovePath(from, to);
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            // Nothing more to try.
+            return false;
         }
     }
 }

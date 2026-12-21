@@ -145,17 +145,11 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
             var target = Path.Combine(destination, Path.GetFileName(path));
             try
             {
-                // Windows' own copy engine: progress, conflict prompts and Ctrl+Z support in Explorer.
-                if (Directory.Exists(path))
-                    FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                else
-                    FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                if (File.Exists(target) || Directory.Exists(target))
-                {
+                var (arrived, made) = Transfer(path, target, move: true);
+                if (arrived)
                     moved.Add(target);
-                    if (!File.Exists(path) && !Directory.Exists(path))
-                        renames.Add(new Jobs.RenamedPath(path, target));
-                }
+                if (made)
+                    renames.Add(new Jobs.RenamedPath(path, target));
             }
             catch (Exception ex)
             {
@@ -169,6 +163,37 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
             var card = HudCard.ShowAt(at, "Moved", "");
             card.Succeed(moved.Count == 1 ? L.T("Moved") : L.P(moved.Count, "Moved {0} item", "Moved {0} items"), Path.GetFileName(destination), () => ExplorerSelection.Reveal(moved));
         }
+    }
+
+    /// <summary>
+    /// One file or folder to its place, by Windows' own copy engine: its progress, its questions about names already
+    /// there, and Ctrl+Z in Explorer.
+    /// </summary>
+    /// <returns>
+    /// Whether it arrived; and whether undoing may take away what is there now. It may not when something of the
+    /// user's had that name before: a file that was replaced or kept, a folder the new one was put into.
+    /// </returns>
+    private static (bool Arrived, bool Made) Transfer(string path, string target, bool move)
+    {
+        bool folder = Directory.Exists(path);
+        bool there = File.Exists(target) || Directory.Exists(target);
+        var before = Jobs.FileMark.Of(target);
+        if (move && folder)
+            FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
+        else if (move)
+            FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
+        else if (folder)
+            FileSystem.CopyDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
+        else
+            FileSystem.CopyFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
+
+        bool gone = !File.Exists(path) && !Directory.Exists(path);
+        if (!File.Exists(target) && !Directory.Exists(target))
+            return (false, false);
+        // Something had the name: it is the new one only if the old one went away (a move) or changed (a copy).
+        if (there)
+            return (move ? gone : folder || before != Jobs.FileMark.Of(target), false);
+        return (true, !move || gone);
     }
 
     /// <summary>Files or folders in Visual Studio Code, one window for all of them.</summary>
@@ -199,6 +224,7 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
             return Task.CompletedTask;
         }
         var done = new List<string>();
+        var made = new List<string>();
         var renames = new List<Jobs.RenamedPath>();
         foreach (var path in paths)
         {
@@ -207,27 +233,13 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
                 continue;
             try
             {
-                if (destination.Move)
-                {
-                    if (Directory.Exists(path))
-                        FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                    else
-                        FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                }
-                else if (Directory.Exists(path))
-                {
-                    FileSystem.CopyDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                }
-                else
-                {
-                    FileSystem.CopyFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-                }
-                if (File.Exists(target) || Directory.Exists(target))
-                {
+                var (arrived, isNew) = Transfer(path, target, destination.Move);
+                if (arrived)
                     done.Add(target);
-                    if (destination.Move && !File.Exists(path) && !Directory.Exists(path))
-                        renames.Add(new Jobs.RenamedPath(path, target));
-                }
+                if (isNew && destination.Move)
+                    renames.Add(new Jobs.RenamedPath(path, target));
+                else if (isNew)
+                    made.Add(target);
             }
             catch (Exception ex)
             {
@@ -239,7 +251,7 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
         if (destination.Move)
             Jobs.History.Add(L.F("Moved to {0}", name), paths, [], renames);
         else
-            Jobs.History.Add(L.F("Copied to {0}", name), paths, done);
+            Jobs.History.Add(L.F("Copied to {0}", name), paths, made);
         var card = HudCard.ShowAt(at, name, "");
         var title = destination.Move
             ? done.Count == 1 ? L.T("Moved") : L.P(done.Count, "Moved {0} item", "Moved {0} items")

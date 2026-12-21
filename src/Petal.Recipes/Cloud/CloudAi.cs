@@ -25,7 +25,7 @@ public enum CloudProvider
 public sealed record CloudChoice(CloudProvider Provider, string Model);
 
 /// <summary>What went wrong with a cloud model, in words to show (translated by the interface).</summary>
-public sealed class CloudException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class CloudException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
 /// <summary>
 /// The user's API keys, each kept encrypted for this Windows user (DPAPI), beside the settings but never in them:

@@ -331,19 +331,34 @@ public sealed class HistoryWindow : ToolWindow
             undo.IsEnabled = recycled ? History.Restorable(entry).Count > 0 : existing.Count > 0;
             undo.Click += (_, _) =>
             {
-                int n = History.Undo(entry.Id);
+                var outcome = History.Undo(entry.Id);
                 var host = Host;
                 // On a page, under the button; in the window, under the window.
                 var below = undo.PointToScreen(new Point(undo.ActualWidth / 2, undo.ActualHeight + 30));
                 var at = IsPage
                     ? new ScreenPoint((int)below.X, (int)below.Y)
                     : new ScreenPoint((int)((host.Left + host.ActualWidth / 2) * DpiX), (int)((host.Top + host.ActualHeight + 30) * DpiY));
-                HudCard.ShowAt(at, "Undone", "").Succeed(L.T("Undone"), L.P(n, "{0} item", "{0} items"), null);
+                ShowUndone(HudCard.ShowAt(at, "Undone", ""), outcome);
             };
             buttons.Children.Add(show);
             buttons.Children.Add(undo);
         }
         return buttons;
+    }
+
+    /// <summary>Says what was undone, and why the rest wasn't.</summary>
+    internal static void ShowUndone(HudCard card, UndoOutcome outcome)
+    {
+        var done = L.P(outcome.Done, "{0} item", "{0} items");
+        if (outcome.Left == 0)
+        {
+            card.Succeed(L.T("Undone"), done, null);
+            return;
+        }
+        var why = outcome.NoBin > 0 ? L.T("This drive has no Recycle Bin, so nothing was deleted.")
+            : outcome.Changed > 0 ? L.P(outcome.Changed, "{0} file was changed since, so it stays.", "{0} files were changed since, so they stay.")
+            : L.P(outcome.Left, "{0} item couldn't be put back.", "{0} items couldn't be put back.");
+        card.Fail(outcome.Done > 0 ? L.T("Partly undone") : L.T("Not undone"), outcome.Done > 0 ? done + " · " + why : why);
     }
 
     private double DpiX => System.Windows.Media.VisualTreeHelper.GetDpi(Host).DpiScaleX;

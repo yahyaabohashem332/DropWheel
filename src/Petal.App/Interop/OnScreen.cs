@@ -24,6 +24,17 @@ internal static class OnScreen
             SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     };
 
+    /// <summary>
+    /// Puts a window at this place and size in screen pixels. Twice: when it comes to a monitor with another scale,
+    /// WPF answers Windows' change of scale by giving the window another size, and the second time puts that right.
+    /// </summary>
+    public static void Place(IntPtr hwnd, int x, int y, int width, int height, IntPtr after = default, uint flags = SWP_NOZORDER | SWP_NOACTIVATE)
+    {
+        SetWindowPos(hwnd, after, x, y, width, height, flags);
+        if (!GetWindowRect(hwnd, out var r) || r.Left != x || r.Top != y || r.Width != width || r.Height != height)
+            SetWindowPos(hwnd, after, x, y, width, height, flags);
+    }
+
     /// <summary>Where a stretch of this length begins so that it lies between the two ends; at the first when it is too long.</summary>
     public static int Inside(int start, int length, int from, int to) => Math.Max(from, Math.Min(start, to - length));
 }

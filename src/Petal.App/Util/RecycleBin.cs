@@ -1,9 +1,16 @@
 using System.IO;
 using System.Security.Principal;
 using System.Text;
-using Microsoft.VisualBasic.FileIO;
+using Petal.App.Interop;
+using Petal.App.Localization;
 
 namespace Petal.App.Util;
+
+/// <summary>Windows has no Recycle Bin for the file, so deleting it would be for good; it is still where it was.</summary>
+internal sealed class NoRecycleBinException(string path) : IOException(L.T("This drive has no Recycle Bin, so nothing was deleted."))
+{
+    public string FilePath { get; } = path;
+}
 
 /// <summary>
 /// Sends files to the Recycle Bin and brings them back. Restoring reads the bin's own records
@@ -11,8 +18,24 @@ namespace Petal.App.Util;
 /// </summary>
 internal static class RecycleBin
 {
-    public static void Send(string path) =>
-        FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+    /// <summary>
+    /// Sends a file or a folder to the bin, from any thread. It is never deleted for good instead: where Windows has no
+    /// bin for it (a USB stick, a network folder, a drive set to delete at once) it stays, and this says so.
+    /// </summary>
+    /// <exception cref="NoRecycleBinException">There is no bin for it; it is untouched.</exception>
+    /// <exception cref="IOException">It couldn't be moved to the bin; it is untouched.</exception>
+    public static void Send(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (!File.Exists(path) && !Directory.Exists(path))
+            throw new FileNotFoundException(null, path);
+        var (recycled, noBin, result) = ShellRecycle.Delete(path);
+        if (recycled)
+            return;
+        if (noBin)
+            throw new NoRecycleBinException(path);
+        throw new IOException(L.F("“{0}” couldn't be moved to the Recycle Bin.", Path.GetFileName(path)), result);
+    }
 
     /// <summary>
     /// Puts recycled files back where they were (the most recently recycled one, for a path

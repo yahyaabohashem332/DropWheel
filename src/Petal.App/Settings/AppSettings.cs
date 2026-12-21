@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Petal.App.Input;
 using Petal.App.Visuals;
 using Petal.Core.Jobs;
+using Petal.Core.Util;
 
 namespace Petal.App.Settings;
 
@@ -303,34 +304,105 @@ public static class SettingsStore
 
     public static AppSettings Current { get; private set; } = new();
 
+    /// <summary>The settings as they last loaded well, for when the file itself is damaged.</summary>
+    private static string BackupPath => Path.Combine(Directory, "settings.backup.json");
+
+    /// <summary>
+    /// The file is there but couldn't be read (another program holds it): it isn't written over, or everything the
+    /// user made would be lost to the settings of a new installation.
+    /// </summary>
+    private static bool _unread;
+
     public static AppSettings Load()
     {
+        _unread = false;
+        Current = new AppSettings();
+        string? json = null;
+        for (int n = 1; ; n++)
+        {
+            try
+            {
+                json = SafeFile.ReadAllText(FilePath);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (n < 4)
+                    continue;
+                Log.Error(ex, "Reading the settings; they stay as they are on the disk until they can be read");
+                _unread = true;
+                _written = "";
+                return Current;
+            }
+        }
+        if (json is null)
+            return Current;
+        if (Read(json) is { } settings)
+        {
+            Current = settings;
+            Keep(json);
+            return Current;
+        }
+        // Damaged (a power cut, a mistake made by hand): kept beside itself, and the last good ones are used.
+        var aside = SafeFile.PutAside(FilePath);
+        _unread = aside is null;
+        Log.Info($"settings.json doesn't read; kept as {aside ?? "it is"}");
         try
         {
-            if (File.Exists(FilePath))
-                Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options) ?? new AppSettings();
+            if (SafeFile.ReadAllText(BackupPath) is { } backup && Read(backup) is { } last)
+                Current = last;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Current = new AppSettings();
+            Log.Error(ex, "Reading the settings' backup");
         }
         return Current;
     }
 
-    public static void Save()
+    private static AppSettings? Read(string json)
     {
         try
         {
-            System.IO.Directory.CreateDirectory(Directory);
-            var temp = FilePath + ".tmp";
+            return JsonSerializer.Deserialize<AppSettings>(json, Options);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or FormatException)
+        {
+            Log.Error(ex, "Reading settings");
+            return null;
+        }
+    }
+
+    private static void Keep(string json)
+    {
+        try
+        {
+            SafeFile.WriteAllText(BackupPath, json);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Keeping a backup of the settings");
+        }
+    }
+
+    public static void Save()
+    {
+        if (_unread)
+        {
+            // Those on the disk are the user's; these are only a new installation's.
+            if (ReadAgain())
+                _unread = false;
+            return;
+        }
+        try
+        {
             var json = JsonSerializer.Serialize(Current, Options);
             _written = json;
-            File.WriteAllText(temp, json);
-            File.Move(temp, FilePath, overwrite: true);
+            SafeFile.WriteAllText(FilePath, json);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Settings are a convenience; never crash over them.
+            Log.Error(ex, "Saving the settings");
         }
         Saved?.Invoke(Current);
     }
@@ -379,19 +451,11 @@ public static class SettingsStore
         }
         if (json == _written)
             return false;
-        AppSettings? read;
-        try
-        {
-            read = JsonSerializer.Deserialize<AppSettings>(json, Options);
-        }
-        catch (JsonException ex)
-        {
-            Log.Error(ex, "settings.json was changed but doesn't read; keeping the settings as they were");
-            return false;
-        }
-        if (read is null)
+        // One that doesn't read is left alone, and the settings stay as they were.
+        if (Read(json) is not { } read)
             return false;
         _written = json;
+        _unread = false;
         Replace(read);
         return true;
     }

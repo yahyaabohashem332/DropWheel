@@ -140,7 +140,7 @@ public abstract partial class ToolWindow : Window
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
-                if (!OnEscape())
+                if (!CloseOpenList() && !OnEscape())
                     Close();
             }
         };
@@ -298,6 +298,34 @@ public abstract partial class ToolWindow : Window
 
     /// <summary>Esc closes the window, unless it has a use for the key first (and says so by returning true).</summary>
     protected virtual bool OnEscape() => false;
+
+    /// <summary>Esc first closes a list that is open in the window, and the window only when it is pressed again.</summary>
+    private static bool CloseOpenList()
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        var list = Mouse.Captured as ComboBox ?? focused as ComboBox
+            ?? (focused is ComboBoxItem item ? ItemsControl.ItemsControlFromItemContainer(item) as ComboBox : null);
+        if (list is not { IsDropDownOpen: true })
+            return false;
+        list.IsDropDownOpen = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Something was made here that isn't saved and couldn't be had again without doing it over: closing the window (Esc,
+    /// its button, Alt+F4, Quit) asks first. False again once it is saved.
+    /// </summary>
+    internal virtual bool HasUnsavedWork => false;
+
+    /// <summary>What closing would lose, asked as a question that OK answers with "close it".</summary>
+    protected virtual string UnsavedQuestion => L.T("Close without saving? What you made here will be lost.");
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!e.Cancel && IsVisible && HasUnsavedWork && !Util.Ask.Confirm(Host, UnsavedQuestion, _title.Text))
+            e.Cancel = true;
+        base.OnClosing(e);
+    }
 
     protected Button PrimaryButton { get; }
 

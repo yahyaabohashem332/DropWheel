@@ -4157,5 +4157,15 @@ internal static class Arabic
         ["Report AI Content"] = "الإبلاغ عن محتوى ذكاء اصطناعي",
         ["Support e-mail"] = "بريد الدعم",
         ["Your mail app opens with the message started; nothing is sent until you send it."] = "يفتح برنامج البريد لديك والرسالة جاهزة لتكتبها، ولا يُرسل شيء حتى ترسلها أنت.",
+        ["This drive has no Recycle Bin, so nothing was deleted."] = "لا توجد سلة محذوفات لهذا القرص، لذلك لم يُحذف شيء.",
+        ["“{0}” couldn't be moved to the Recycle Bin."] = "تعذّر نقل «{0}» إلى سلة المحذوفات.",
+        ["Not saved yet: {0}. Save before DropWheel closes?"] = "لم يُحفظ بعد: {0}. هل تريد الحفظ قبل إغلاق DropWheel؟",
+        ["Still working: {0}. Close DropWheel and lose this work?"] = "ما زال العمل جاريًا: {0}. هل تريد إغلاق DropWheel وفقدان هذا العمل؟",
+        ["Still working: {0}"] = "ما زال العمل جاريًا: {0}",
+        ["Close without saving? What you made here will be lost."] = "هل تريد الإغلاق دون حفظ؟ سيضيع ما صنعته هنا.",
+        ["{0} files were changed since, so they stay."] = "تغيّر ملف واحد منذ ذلك الحين، لذلك بقي.|تغيّر ملفان منذ ذلك الحين، لذلك بقيا.|تغيّرت {0} ملفات منذ ذلك الحين، لذلك بقيت.|تغيّر {0} ملفًا منذ ذلك الحين، لذلك بقيت.|تغيّر {0} ملف منذ ذلك الحين، لذلك بقيت.",
+        ["{0} items couldn't be put back."] = "تعذّرت إعادة عنصر واحد.|تعذّرت إعادة عنصرين.|تعذّرت إعادة {0} عناصر.|تعذّرت إعادة {0} عنصرًا.|تعذّرت إعادة {0} عنصر.",
+        ["Partly undone"] = "تم التراجع جزئيًا",
+        ["Not undone"] = "لم يتم التراجع",
     };
 }

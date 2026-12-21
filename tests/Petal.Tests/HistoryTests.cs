@@ -80,13 +80,13 @@ public class HistoryTests : IDisposable
 
         var entry = History.Entries[0];
         Assert.Equal([to], History.Existing(entry));
-        Assert.Equal(1, History.Undo(entry.Id));
+        Assert.Equal(new UndoOutcome(1, 0), History.Undo(entry.Id));
         Assert.True(File.Exists(from));
         Assert.False(File.Exists(to));
         Assert.True(History.Entries[0].Undone);
 
         // Undoing twice does nothing.
-        Assert.Equal(0, History.Undo(entry.Id));
+        Assert.Equal(0, History.Undo(entry.Id).Done);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class HistoryTests : IDisposable
 
         // Undo skips what is no longer there, and still marks the entry as done.
         File.Delete(kept);
-        Assert.Equal(0, History.Undo(History.Entries[0].Id));
+        Assert.Equal(new UndoOutcome(0, 0), History.Undo(History.Entries[0].Id));
         Assert.True(History.Entries[0].Undone);
     }
 
@@ -110,5 +110,66 @@ public class HistoryTests : IDisposable
         History.Clear();
         History.Reload();
         Assert.Empty(History.Entries);
+    }
+
+    [Fact]
+    public void Undoing_takes_results_back_and_leaves_the_users_own_files()
+    {
+        // A tool that had nothing to do to a file gives the file itself as its result.
+        var original = Make("report.pdf");
+        var made = Make("report compressed.pdf");
+        var changed = Make("edited since.pdf");
+        History.Add("Compressed", [original], [original, made, changed]);
+        File.WriteAllText(changed, "The user went on writing in it.");
+
+        Assert.Equal(new UndoOutcome(1, 1, Changed: 1), History.Undo(History.Entries[0].Id));
+        Assert.True(File.Exists(original));
+        Assert.True(File.Exists(changed));
+        Assert.False(File.Exists(made));
+        // Something of it is left, so it isn't called undone.
+        Assert.False(History.Entries[0].Undone);
+        Assert.Single(Petal.App.Util.RecycleBin.Restore([made]));
+    }
+
+    [Fact]
+    public void Undoing_a_conversion_brings_its_recycled_original_back()
+    {
+        var original = Make("photo.jpg");
+        var made = Make("photo.webp");
+        Petal.App.Util.RecycleBin.Send(original);
+        Assert.False(File.Exists(original));
+        History.Add("Converted to WEBP", [original], [made], recycled: [original]);
+
+        Assert.Equal(new UndoOutcome(1, 0), History.Undo(History.Entries[0].Id));
+        Assert.Equal("photo.jpg", File.ReadAllText(original));
+        Assert.False(File.Exists(made));
+        Petal.App.Util.RecycleBin.Restore([made]);
+    }
+
+    [Fact]
+    public void Undoing_a_move_puts_back_what_it_can()
+    {
+        string a = Make("a.txt"), b = Make("b.txt"), folder = Path.Combine(_dir, "There");
+        Directory.CreateDirectory(folder);
+        var moves = new List<RenamedPath> { new(a, Path.Combine(folder, "a.txt")), new(b, Path.Combine(folder, "b.txt")) };
+        foreach (var move in moves)
+            File.Move(move.From, move.To);
+        History.Add("Moved to There", [a, b], [], moves);
+        File.Delete(moves[0].To);
+
+        Assert.Equal(new UndoOutcome(1, 1), History.Undo(History.Entries[0].Id));
+        Assert.True(File.Exists(b));
+        Assert.False(History.Entries[0].Undone);
+        Assert.Equal([moves[0]], History.Entries[0].Renames);
+    }
+
+    [Fact]
+    public void A_damaged_history_is_kept_beside_the_new_one()
+    {
+        File.WriteAllText(History.FilePath, "[{ half an entry");
+        History.Reload();
+        Assert.Empty(History.Entries);
+        History.Add("Compressed", [], [Make("d.jpg")]);
+        Assert.Equal("[{ half an entry", File.ReadAllText(Path.Combine(_dir, "history.damaged.json")));
     }
 }

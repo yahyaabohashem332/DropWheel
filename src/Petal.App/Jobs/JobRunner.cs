@@ -29,6 +29,9 @@ public sealed record ConvertedOriginal(DateTime Created, DateTime Written, bool 
     }
 }
 
+/// <summary>What became of an original once it was converted; NoBin: it stayed because its drive has no Recycle Bin.</summary>
+internal enum OriginalFate { Kept, Recycled, NoBin }
+
 /// <summary>Runs conversions and tools in the background and reports them on a HUD card.</summary>
 public sealed class JobRunner(ConverterRegistry converters)
 {
@@ -179,6 +182,7 @@ public sealed class JobRunner(ConverterRegistry converters)
             return;
         // Files from a dropped folder keep their results' place in its copy until this run ends.
         using var held = FolderLease.HoldFor(work.Select(w => w.InputPath));
+        using var running = RunningWork.Begin(runningTitle);
 
         long startedAt = Environment.TickCount64;
         var card = HudCard.ShowAt(at, runningTitle, $"{work[0].Label} · 0%");
@@ -211,10 +215,14 @@ public sealed class JobRunner(ConverterRegistry converters)
             card.SetProgress(overall);
         })).ToList();
 
-        await _slots.WaitAsync();
-        using var apart = together ? OutputNaming.KeepApart() : null;
+        // Names given to this run's results stay apart from those of every other run.
+        using var apart = OutputNaming.KeepApart();
+        bool entered = false;
         try
         {
+            // Cancelled while it waits for the runs before it: it never starts.
+            await _slots.WaitAsync(cts.Token);
+            entered = true;
             var options = new ParallelOptions { MaxDegreeOfParallelism = together ? width : 1, CancellationToken = cts.Token };
             await Parallel.ForEachAsync(Enumerable.Range(0, work.Count), options, async (index, ct) =>
             {
@@ -240,11 +248,27 @@ public sealed class JobRunner(ConverterRegistry converters)
         }
         finally
         {
-            _slots.Release();
+            if (entered)
+                _slots.Release();
         }
 
         var outputs = produced.Where(p => p is not null).SelectMany(p => p!).ToList();
         var failures = errors.OrderBy(e => e.Index).Select(e => (e.Name, e.Message)).ToList();
+
+        // Dates, and the originals the settings send to the Recycle Bin; after a cancel the originals all stay.
+        var recycled = new List<string>();
+        bool noBin = false;
+        for (int i = 0; i < work.Count; i++)
+        {
+            if (work[i].Original is not { } original || produced[i] is not { } made)
+                continue;
+            var came = AfterConversion(work[i].InputPath, cts.IsCancellationRequested ? original with { MayRecycle = false } : original, made, SettingsStore.Current.Conversion);
+            if (came == OriginalFate.Recycled)
+                recycled.Add(work[i].InputPath);
+            noBin |= came == OriginalFate.NoBin;
+        }
+        if (outputs.Count > 0)
+            History.Add(doneTitle, work.Where((_, i) => produced[i] is not null).Select(w => w.InputPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), outputs, recycled: recycled);
 
         if (cts.IsCancellationRequested)
         {
@@ -263,14 +287,11 @@ public sealed class JobRunner(ConverterRegistry converters)
             var results = outputs.ToList();
             if (describe?.Invoke(results) is { Length: > 0 } detail)
                 saved = $"{saved} · {detail}";
+            if (noBin)
+                saved += " · " + L.T("This drive has no Recycle Bin, so nothing was deleted.");
             card.Succeed(doneTitle, saved, () => ExplorerSelection.Reveal(results));
-            History.Add(doneTitle, work.Select(w => w.InputPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), results);
             if (SettingsStore.Current.SelectResultInExplorer)
                 ExplorerSelection.SelectIfVisible(results);
-
-            for (int i = 0; i < work.Count; i++)
-                if (work[i].Original is { } original && produced[i] is { } made)
-                    AfterConversion(work[i].InputPath, original, made, SettingsStore.Current.Conversion);
 
             var done = work.Where((_, i) => produced[i] is not null).Select(w => w.InputPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Stats.Statistics.RecordWork(done.Count, SizeOf(done), SizeOf(results), (Environment.TickCount64 - startedAt) / 1000.0);
@@ -289,10 +310,10 @@ public sealed class JobRunner(ConverterRegistry converters)
     /// What the settings ask once a file is converted: its results take the original's dates; and the original goes
     /// to the Recycle Bin, only when every result is there, holds something and isn't the original itself.
     /// </summary>
-    internal static void AfterConversion(string input, ConvertedOriginal original, IReadOnlyList<string> made, ConversionSettings settings)
+    internal static OriginalFate AfterConversion(string input, ConvertedOriginal original, IReadOnlyList<string> made, ConversionSettings settings)
     {
         if (!settings.PreserveOriginalDates && !settings.MoveOriginalToRecycleBin)
-            return;
+            return OriginalFate.Kept;
         var results = made.Where(File.Exists).ToList();
         if (settings.PreserveOriginalDates)
         {
@@ -310,22 +331,24 @@ public sealed class JobRunner(ConverterRegistry converters)
             }
         }
         if (!settings.MoveOriginalToRecycleBin || !original.MayRecycle || !File.Exists(input))
-            return;
+            return OriginalFate.Kept;
         var whole = made.Count > 0 && results.Count == made.Count
             && results.All(r => new FileInfo(r).Length > 0
                 && !string.Equals(Path.GetFullPath(r), Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase));
         if (!whole)
         {
             Log.Info($"conversion: {input} kept, its results aren't all there");
-            return;
+            return OriginalFate.Kept;
         }
         try
         {
             RecycleBin.Send(input);
+            return OriginalFate.Recycled;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error(ex, $"Moving {input} to the Recycle Bin");
+            return ex is NoRecycleBinException ? OriginalFate.NoBin : OriginalFate.Kept;
         }
     }
 

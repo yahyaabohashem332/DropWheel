@@ -195,6 +195,8 @@ public partial class App : Application
             return;
         }
 
+        Util.RunningWork.WatchSession();
+
         // Everything else starts part by part: one that fails is named in a card and in DropWheel Health,
         // and the others start all the same.
         StartupParts.Run("Other programs", () => ApplyLocalApi(settings.LocalApi));
@@ -444,7 +446,7 @@ public partial class App : Application
                 await Shell.UpdateService.CheckFromTrayAsync();
         };
         var quit = new MenuItem { Header = L.T("Quit DropWheel") };
-        quit.Click += (_, _) => Quit();
+        quit.Click += async (_, _) => await AskAndQuitAsync();
         menu.Items.Add(settingsItem);
         menu.Items.Add(searchItem);
         menu.Items.Add(askItem);
@@ -592,6 +594,33 @@ public partial class App : Application
         return new Input.ScreenPoint(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
     }
 
+    private static bool _asking;
+
+    /// <summary>
+    /// Closes DropWheel, asking first when something would be lost by it (a recording, a conversion under way).
+    /// </summary>
+    /// <param name="before">Done once DropWheel is about to close: an update's installer started.</param>
+    /// <returns>False when the user chose to stay.</returns>
+    public async Task<bool> AskAndQuitAsync(Action? before = null)
+    {
+        if (_asking)
+            return false;
+        _asking = true;
+        try
+        {
+            if (!await Util.RunningWork.MayCloseAsync())
+                return false;
+        }
+        finally
+        {
+            _asking = false;
+        }
+        before?.Invoke();
+        Quit();
+        return true;
+    }
+
+    /// <summary>Closes DropWheel at once. <see cref="AskAndQuitAsync"/> is what the user's own Quit does.</summary>
     public void Quit()
     {
         _commands.Dispose();
