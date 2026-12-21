@@ -270,7 +270,8 @@ internal sealed class WindowsReader : IDisposable
     }
 
     /// <summary>Asks Windows to decode an audio stream into 32-bit float, at the stream's own rate and channels.</summary>
-    public WindowsAudioFormat SelectAudio(uint stream)
+    /// <param name="keep">The rate and channels to have the sound in, whatever the file's are; null takes the file's.</param>
+    public WindowsAudioFormat SelectAudio(uint stream, WindowsAudioFormat? keep = null)
     {
         MF.Check(MF.MFCreateMediaType(out var type), "MFCreateMediaType");
         try
@@ -278,6 +279,13 @@ internal sealed class WindowsReader : IDisposable
             type.SetGUID(MF.MajorType, MF.MediaTypeAudio);
             type.SetGUID(MF.Subtype, MF.AudioFloat);
             type.SetUINT32(MF.AudioBitsPerSample, 32);
+            if (keep is { } format)
+            {
+                type.SetUINT32(MF.AudioSampleRate, (uint)format.SampleRate);
+                type.SetUINT32(MF.AudioChannels, (uint)format.Channels);
+                type.SetUINT32(MF.AudioBlockAlignment, (uint)(4 * format.Channels));
+                type.SetUINT32(MF.AudioAvgBytesPerSecond, (uint)(4 * format.Channels * format.SampleRate));
+            }
             var hr = _reader.SetCurrentMediaType(stream, IntPtr.Zero, type);
             if (hr < 0)
                 throw new WindowsMediaException("Decoding the sound", hr);

@@ -6,14 +6,17 @@ namespace Petal.Engines.Media.Foundation;
 /// <summary>Colour as ITU-T H.273 numbers it (what FFmpeg's color_space, color_trc and color_primaries hold); 0 is "not said".</summary>
 internal sealed record MatroskaColour(int Matrix, int Range, int Transfer, int Primaries);
 
-internal abstract record MatroskaTrack(int Number);
+/// <summary>A track's language (null when not said), its name, and whether players choose it first.</summary>
+internal sealed record MatroskaLabel(string? Language, string? Name, bool IsDefault);
+
+internal abstract record MatroskaTrack(int Number, MatroskaLabel Label);
 
 /// <summary>Uncompressed video: <paramref name="Fourcc"/> names the layout of each frame's bytes, as FFmpeg's raw formats do.</summary>
-internal sealed record MatroskaVideoTrack(int Number, int Width, int Height, int DisplayWidth, int DisplayHeight, uint Fourcc,
-    MatroskaColour? Colour, double FrameRate) : MatroskaTrack(Number);
+internal sealed record MatroskaVideoTrack(int Number, MatroskaLabel Label, int Width, int Height, int DisplayWidth, int DisplayHeight, uint Fourcc,
+    MatroskaColour? Colour, double FrameRate) : MatroskaTrack(Number, Label);
 
 /// <summary>32-bit float sound, channels interleaved.</summary>
-internal sealed record MatroskaAudioTrack(int Number, int SampleRate, int Channels) : MatroskaTrack(Number);
+internal sealed record MatroskaAudioTrack(int Number, MatroskaLabel Label, int SampleRate, int Channels) : MatroskaTrack(Number, Label);
 
 /// <summary>
 /// Writes Matroska as a stream, for a reader that can't seek (a pipe): a segment of unknown size, then one cluster
@@ -60,6 +63,11 @@ internal sealed class MatroskaWriter(Stream output)
                     t.UInt(0xD7, (ulong)track.Number);
                     t.UInt(0x73C5, (ulong)track.Number);
                     t.UInt(0x9C, 0);
+                    t.UInt(0x88, track.Label.IsDefault ? 1UL : 0);
+                    // Always said: a track without a language is English to every reader of Matroska.
+                    t.String(0x22B59C, track.Label.Language is { Length: > 0 } language ? language : "und");
+                    if (track.Label.Name is { Length: > 0 } name)
+                        t.String(0x536E, name);
                     switch (track)
                     {
                         case MatroskaVideoTrack v:
