@@ -9,28 +9,44 @@ internal static class ExcelSheets
 {
     private const int MaxCellText = 32767;
 
+    /// <summary>Cells a sheet may come to once the gaps in its rows are filled: a stray value at XFD1048576 would make billions.</summary>
+    private const long MostCells = 20_000_000;
+
     public static WorkbookModel ReadXlsx(string path)
     {
         using var wb = new XLWorkbook(path);
         var model = new WorkbookModel { Title = NullIfBlank(wb.Properties.Title) };
         foreach (var ws in wb.Worksheets)
         {
-            var sheet = new SheetModel(ws.Name);
-            var used = ws.RangeUsed(XLCellsUsedOptions.Contents);
-            if (used is not null)
+            var sheet = new SheetModel(ws.Name) { RightToLeft = ws.RightToLeft };
+            // Only the cells that hold something, each row as far as its own last one.
+            var rows = new SortedDictionary<int, SortedDictionary<int, SheetCell>>();
+            foreach (var cell in ws.CellsUsed(XLCellsUsedOptions.Contents))
             {
-                var lastRow = used.LastRow().RowNumber();
-                var lastCol = used.LastColumn().ColumnNumber();
-                for (var r = 1; r <= lastRow; r++)
-                {
-                    var row = new List<SheetCell>(lastCol);
-                    for (var c = 1; c <= lastCol; c++)
-                        row.Add(Read(ws.Cell(r, c)));
-                    sheet.Rows.Add(row);
-                }
-                for (var c = 1; c <= lastCol; c++)
-                    sheet.ColumnWidths[c - 1] = ws.Column(c).Width;
+                var at = cell.Address;
+                if (!rows.TryGetValue(at.RowNumber, out var row))
+                    rows[at.RowNumber] = row = [];
+                row[at.ColumnNumber] = Read(cell);
             }
+            if (rows.Values.Sum(r => (long)r.Keys.Max()) + rows.Keys.LastOrDefault() > MostCells)
+                throw new InvalidDataException("This sheet is too large to convert.");
+            var lastCol = 0;
+            foreach (var (number, cells) in rows)
+            {
+                while (sheet.Rows.Count < number - 1)
+                    sheet.Rows.Add([]);
+                var row = new List<SheetCell>(cells.Keys.Max());
+                foreach (var (c, value) in cells)
+                {
+                    while (row.Count < c - 1)
+                        row.Add(default);
+                    row.Add(value);
+                }
+                sheet.Rows.Add(row);
+                lastCol = Math.Max(lastCol, row.Count);
+            }
+            for (var c = 1; c <= lastCol; c++)
+                sheet.ColumnWidths[c - 1] = ws.Column(c).Width;
             sheet.Trim();
             model.Sheets.Add(sheet);
         }
@@ -46,7 +62,7 @@ internal static class ExcelSheets
             XLDataType.Boolean => value.GetBoolean(),
             XLDataType.Number => value.GetNumber(),
             XLDataType.Text => value.GetText(),
-            XLDataType.DateTime => value.GetDateTime(),
+            XLDataType.DateTime => Timed(value.GetDateTime(), value.GetUnifiedNumber(), cell.Style.NumberFormat.Format, cell.Style.NumberFormat.NumberFormatId),
             XLDataType.TimeSpan => value.GetTimeSpan(),
             XLDataType.Error => "#" + value.GetError().ToString().ToUpperInvariant(),
             _ => value.ToString(),
@@ -65,6 +81,21 @@ internal static class ExcelSheets
         return new SheetCell(raw, string.IsNullOrEmpty(display) ? null : display);
     }
 
+    /// <summary>
+    /// A date that is really a time or a duration: an elapsed format ([h]:mm, a timesheet's 40:00), or a time of day
+    /// alone (8:30), which libraries give as a day of 1899 or 1900.
+    /// </summary>
+    internal static object Timed(DateTime value, double serial, string? format, int formatId)
+    {
+        var bare = System.Text.RegularExpressions.Regex.Replace(format ?? "", "\"[^\"]*\"|\\\\.", "");
+        var elapsed = formatId == 46 || System.Text.RegularExpressions.Regex.IsMatch(bare, @"\[(h+|m+|s+)\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var timeOnly = formatId is >= 18 and <= 21 or 45 or 47
+            || bare.Length > 0 && bare.IndexOfAny(['y', 'Y', 'd', 'D']) < 0 && bare.IndexOfAny(['h', 'H', 's', 'S']) >= 0;
+        if (elapsed || timeOnly && serial < 1)
+            return TimeSpan.FromDays(serial);
+        return value;
+    }
+
     public static void WriteXlsx(WorkbookModel model, string path)
     {
         using var wb = new XLWorkbook();
@@ -72,6 +103,7 @@ internal static class ExcelSheets
         foreach (var sheet in model.Sheets.Count > 0 ? model.Sheets : [new SheetModel("Sheet1")])
         {
             var ws = wb.AddWorksheet(SheetName(sheet.Name, names));
+            ws.RightToLeft = sheet.RightToLeft;
             for (var r = 0; r < sheet.Rows.Count; r++)
             {
                 var row = sheet.Rows[r];
@@ -95,9 +127,13 @@ internal static class ExcelSheets
                             break;
                         case TimeSpan ts:
                             target.Value = ts;
+                            target.Style.NumberFormat.Format = "[h]:mm:ss";
                             break;
                         default:
                             var text = cell.RawText;
+                            // A leading apostrophe is Excel's mark for text and would be taken away: the text keeps its own.
+                            if (text.StartsWith('\''))
+                                text = "'" + text;
                             // Text that looks like a formula stays text: CSV is data, not code.
                             target.Value = text.Length > MaxCellText ? text[..MaxCellText] : text;
                             if (text.Contains('\n'))
@@ -169,7 +205,8 @@ internal static class ExcelSheets
                     }
                     object normalized = value switch
                     {
-                        double or string or bool or DateTime or TimeSpan => value,
+                        DateTime dt => Timed(dt, dt.ToOADate(), reader.GetNumberFormatString(i), reader.GetNumberFormatIndex(i)),
+                        double or string or bool or TimeSpan => value,
                         int n => (double)n,
                         long l => (double)l,
                         float f => (double)f,
