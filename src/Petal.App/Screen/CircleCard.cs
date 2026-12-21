@@ -166,7 +166,11 @@ internal sealed class CircleCard : Border
         set
         {
             _body.Text = value;
-            _bodyScroll.ScrollToEnd();
+            // Words still coming are followed as they come; a finished text is read from its beginning.
+            if (_spinner.Visibility == Visibility.Visible)
+                _bodyScroll.ScrollToEnd();
+            else
+                _bodyScroll.ScrollToHome();
         }
     }
 
@@ -184,6 +188,9 @@ internal sealed class CircleCard : Border
     public void Done(string status = "")
     {
         _turn.BeginAnimation(RotateTransform.AngleProperty, null);
+        // Finished: from its beginning, not where the words stopped coming.
+        if (_spinner.Visibility == Visibility.Visible)
+            _bodyScroll.ScrollToHome();
         _spinner.Visibility = Visibility.Collapsed;
         _status.Text = status;
         _statusRow.Visibility = status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

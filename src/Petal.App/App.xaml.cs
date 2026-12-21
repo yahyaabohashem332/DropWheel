@@ -647,6 +647,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Work.TimeTracker.Flush();
+        // Windows shutting down ends DropWheel without Quit: a focus session gives the sound back and counts its minutes.
+        Screen.FocusMode.Leave();
         _tray?.Dispose();
         _instanceMutex?.Dispose();
         base.OnExit(e);

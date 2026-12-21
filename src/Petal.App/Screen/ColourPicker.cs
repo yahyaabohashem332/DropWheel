@@ -170,8 +170,8 @@ internal sealed class ColourPicker : MonitorWindow
         var (x, y) = PixelAt(at);
         var colour = ColourAt(x, y);
         Close();
-        try { Clipboard.SetText(ColourCard.Hex(colour)); } catch (System.Runtime.InteropServices.ExternalException) { }
-        var card = new ColourCard(colour, _previous);
+        bool copied = Words.SelectedText.TrySet(ColourCard.Hex(colour));
+        var card = new ColourCard(colour, _previous, copied);
         _previous = colour;
         card.ShowNear(at);
         card.Activate();
@@ -183,7 +183,7 @@ internal sealed class ColourCard : ToolWindow
 {
     public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
-    public ColourCard(Color colour, Color? previous) : base("Colour", 360)
+    public ColourCard(Color colour, Color? previous, bool copied = true) : base("Colour", 360)
     {
         var swatch = new Border { Height = 64, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(colour) };
         swatch.SetResourceReference(Border.BorderBrushProperty, "Petal.Border");
@@ -218,7 +218,8 @@ internal sealed class ColourCard : ToolWindow
             await Task.Delay(150);
             ColourPicker.Start();
         };
-        FooterNote = "HEX copied";
+        // Only when it was: another program may be holding the clipboard.
+        FooterNote = copied ? "HEX copied" : "The clipboard is busy, so it wasn't copied.";
     }
 
     private void Line(string name, string value)
@@ -226,8 +227,7 @@ internal sealed class ColourCard : ToolWindow
         var copy = IconButton("copyPlain", "Copy", 14);
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(value); } catch (System.Runtime.InteropServices.ExternalException) { }
-            FooterNote = L.F("{0} copied", name);
+            FooterNote = Words.SelectedText.TrySet(value) ? L.F("{0} copied", name) : L.T("The clipboard is busy. Try again.");
         };
         var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(copy, Dock.Right);
