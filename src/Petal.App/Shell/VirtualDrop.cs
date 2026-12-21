@@ -299,7 +299,8 @@ public static class VirtualDrop
             if (Directory.Exists(path))
             {
                 var target = Petal.Core.Jobs.OutputNaming.Unique(Downloads, name, null);
-                Directory.Move(path, target);
+                // Copied whole when the save folder is on another drive than the staging folder.
+                Petal.Core.Actions.BatchRename.MovePath(path, target);
                 kept.Add(target);
             }
             else if (File.Exists(path))

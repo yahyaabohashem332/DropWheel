@@ -33,6 +33,8 @@ public partial class App : Application
     {
         // Before anything else: numbers are written 3.4, never "3,4", whatever the PC's region.
         Petal.Core.Util.PlainNumbers.Apply();
+        // Warnings about a suspicious link are written in the language DropWheel speaks, in every window.
+        Petal.Core.Util.FakeLinkDetector.Words = (format, parts) => parts.Length == 0 ? L.T(format) : L.F(format, parts);
         base.OnStartup(e);
 
         // "--lang ar|en|tr|…" forces a language (used for design snapshots).

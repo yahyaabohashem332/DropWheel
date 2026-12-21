@@ -26,7 +26,9 @@ public sealed class GestureController : IDisposable
     private ScreenPoint _pressPoint;
     private ScreenPoint _cursor;
     private WheelMode? _pending;
-    private readonly HashSet<ModifierKey> _held = [];
+    private readonly HeldModifiers _held = new();
+    // The side button press kept from the app below, whose release is kept too.
+    private int _keptButton;
 
     public GestureController(WheelWindow wheel, Dispatcher ui)
     {
@@ -36,10 +38,10 @@ public sealed class GestureController : IDisposable
         _hook.LeftButtonUp += OnUp;
         _hook.MouseMoved += OnMove;
         _hook.ModifierDown += OnModifierDown;
-        _hook.ModifierUp += k => _held.Remove(k);
+        _hook.ModifierUp += _held.Release;
         _hook.EscapePressed += OnEscape;
         _hook.SideButtonDown = OnSideButton;
-        _hook.SideButtonUp = button => Trigger(button);
+        _hook.SideButtonUp = OnSideButtonUp;
         _hook.WheelTurned = OnWheelTurned;
         _hook.AddKeyFilter(OnKey);
     }
@@ -88,14 +90,25 @@ public sealed class GestureController : IDisposable
     {
         if (!Trigger(button) || _pressed)
             return false;
+        _keptButton = button;
         _ui.BeginInvoke(DispatcherPriority.Send, () => MouseTriggerPressed?.Invoke(at));
+        return true;
+    }
+
+    /// <summary>A release is kept from the app below only when its press was, so no app is left with the button held.</summary>
+    private bool OnSideButtonUp(int button)
+    {
+        if (_keptButton != button)
+            return false;
+        _keptButton = 0;
         return true;
     }
 
     /// <summary>While a dragged file's wheel is open, the mouse wheel goes to the next wheel instead of scrolling the window below.</summary>
     private bool OnWheelTurned(int delta)
     {
-        if (!_dragging || !_wheelRequested || !Settings.ScrollSwitchesWheels)
+        // Once the wheel has given up (not a file being dragged), the turn scrolls the app below as usual.
+        if (!_dragging || !_wheelRequested || !Settings.ScrollSwitchesWheels || !_wheel.ShowsFiles)
             return false;
         _ui.BeginInvoke(DispatcherPriority.Send, () => _wheel.Step(delta < 0 ? 1 : -1));
         return true;
@@ -124,8 +137,8 @@ public sealed class GestureController : IDisposable
         _pressPoint = p;
         _cursor = p;
         // A key already held when the press starts counts as a request, as if tapped now.
-        _pending = _held.Count == 1 ? ModeFor(_held.First()) : null;
-        _ui.BeginInvoke(DispatcherPriority.Send, _wheel.BeginSession);
+        _pending = _held.Only() is { } only ? ModeFor(only) : null;
+        _ui.BeginInvoke(DispatcherPriority.Send, () => _wheel.BeginSession(p));
     }
 
     private void OnMove(ScreenPoint p)
@@ -153,7 +166,7 @@ public sealed class GestureController : IDisposable
 
     private void OnModifierDown(ModifierKey key)
     {
-        if (!_held.Add(key))
+        if (!_held.Press(key))
             return; // auto-repeat
         if (_held.Count != 1 || Settings.Paused || ModeFor(key) is not { } mode)
             return;
@@ -167,6 +180,9 @@ public sealed class GestureController : IDisposable
 
     private void RequestOpen(WheelMode mode)
     {
+        // Paused (or the trial over): a key held before the drag mustn't open it either.
+        if (Settings.Paused)
+            return;
         _wheelRequested = true;
         var at = _cursor;
         _ui.BeginInvoke(DispatcherPriority.Send, () =>
@@ -183,8 +199,40 @@ public sealed class GestureController : IDisposable
         _pending = null;
         if (_wheelRequested)
             _ui.BeginInvoke(DispatcherPriority.Send, _wheel.Cancel);
+        else
+            _ui.BeginInvoke(DispatcherPriority.Send, _wheel.EscapeElsewhere);
         _wheelRequested = false;
     }
 
     public void Dispose() => _hook.Dispose();
+}
+
+/// <summary>
+/// The Shift, Ctrl, Alt and Windows keys held down, from the hook's events. A key let go on the lock screen, a
+/// UAC prompt or Ctrl+Alt+Del never reaches the hook, so the keyboard is asked whether the others are really
+/// still down before they are counted.
+/// </summary>
+internal sealed class HeldModifiers(Func<ModifierKey, bool>? isDown = null)
+{
+    private readonly HashSet<ModifierKey> _held = [];
+    private readonly Func<ModifierKey, bool> _isDown = isDown ?? KeyText.Down;
+
+    public int Count => _held.Count;
+
+    /// <summary>The key went down; false when it was already held (auto-repeat).</summary>
+    public bool Press(ModifierKey key)
+    {
+        // The key being pressed isn't down yet for the keyboard while the hook is told about it.
+        _held.RemoveWhere(k => k != key && !_isDown(k));
+        return _held.Add(key);
+    }
+
+    public void Release(ModifierKey key) => _held.Remove(key);
+
+    /// <summary>The one key held now, or null for none or several.</summary>
+    public ModifierKey? Only()
+    {
+        _held.RemoveWhere(k => !_isDown(k));
+        return _held.Count == 1 ? _held.First() : null;
+    }
 }

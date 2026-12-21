@@ -372,7 +372,8 @@ public sealed class JobRunner(ConverterRegistry converters)
         return total;
     }
 
-    private static string Friendly(Exception ex) => ex switch
+    /// <summary>Why something couldn't be done, in words for the card.</summary>
+    internal static string Friendly(Exception ex) => ex switch
     {
         Petal.Engines.Documents.Pdf.PdfOpenException { LockedForChanges: true } => L.T("Its author has locked this PDF against changes."),
         Petal.Engines.Documents.Pdf.PdfOpenException { NeedsPassword: true } => L.T("This PDF is protected by a password."),

@@ -8,6 +8,16 @@ namespace Petal.Core.Util;
 /// </summary>
 public static class FakeLinkDetector
 {
+    /// <summary>
+    /// Puts a warning's words into the user's language: an English format and its parts, as string.Format takes
+    /// them. The app sets it once (to its own translation), so every window that shows a warning shows it translated.
+    /// </summary>
+    public static Func<string, object?[], string> Words { get; set; } =
+        (format, parts) => parts.Length == 0 ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format, parts);
+
+    private static Warning Warn(WarningType type, string message, string detail, params object?[] parts) =>
+        new(type, Words(message, []), Words(detail, parts));
+
     // Known URL shorteners (high risk - hide destination)
     private static readonly HashSet<string> UrlShorteners = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -115,14 +125,14 @@ public static class FakeLinkDetector
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
-            warnings.Add(new Warning(WarningType.MismatchedDomain, "Invalid URL format", "The link is not a valid absolute URL."));
+            warnings.Add(Warn(WarningType.MismatchedDomain, "Invalid URL format", "The link is not a valid absolute URL."));
             return new AnalysisResult(true, warnings, 100);
         }
 
         // Check HTTPS
         if (!uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
         {
-            warnings.Add(new Warning(WarningType.MissingHttps, "Not a secure connection", "The link uses HTTP instead of HTTPS. Data sent over this connection can be intercepted."));
+            warnings.Add(Warn(WarningType.MissingHttps, "Not a secure connection", "The link uses HTTP instead of HTTPS. Data sent over this connection can be intercepted."));
             riskScore += 15;
         }
 
@@ -131,14 +141,14 @@ public static class FakeLinkDetector
         // Check for IP address instead of domain
         if (IpAddressRegex.IsMatch(host))
         {
-            warnings.Add(new Warning(WarningType.IpAddress, "Direct IP address", "The link uses an IP address instead of a domain name. This is often used to hide the true destination."));
+            warnings.Add(Warn(WarningType.IpAddress, "Direct IP address", "The link uses an IP address instead of a domain name. This is often used to hide the true destination."));
             riskScore += 25;
         }
 
         // Check for Punycode (xn--)
         if (PunycodeRegex.IsMatch(host))
         {
-            warnings.Add(new Warning(WarningType.PunycodeDomain, "Internationalized domain name (Punycode)", "The domain uses Punycode encoding (xn--). This can hide homograph attacks where characters look like familiar letters but are from different scripts."));
+            warnings.Add(Warn(WarningType.PunycodeDomain, "Internationalized domain name (Punycode)", "The domain uses Punycode encoding (xn--). This can hide homograph attacks where characters look like familiar letters but are from different scripts."));
             riskScore += 30;
         }
 
@@ -146,14 +156,14 @@ public static class FakeLinkDetector
         var homographResult = CheckHomograph(host);
         if (homographResult.found)
         {
-            warnings.Add(new Warning(WarningType.HomographAttack, "Possible homograph attack", $"The domain '{host}' contains characters from non-Latin scripts that look like Latin letters: {homographResult.details}. This is a common phishing technique."));
+            warnings.Add(Warn(WarningType.HomographAttack, "Possible homograph attack", "The domain '{0}' contains characters from non-Latin scripts that look like Latin letters: {1}. This is a common phishing technique.", host, homographResult.details));
             riskScore += 35;
         }
 
         // Check for URL shortener
         if (IsUrlShortener(host))
         {
-            warnings.Add(new Warning(WarningType.UrlShortener, "URL shortener detected", $"The domain '{host}' is a known URL shortener. These hide the true destination and are frequently used in phishing and malware distribution."));
+            warnings.Add(Warn(WarningType.UrlShortener, "URL shortener detected", "The domain '{0}' is a known URL shortener. These hide the true destination and are frequently used in phishing and malware distribution.", host));
             riskScore += 30;
         }
 
@@ -161,7 +171,7 @@ public static class FakeLinkDetector
         var tld = GetTld(host);
         if (SuspiciousTlds.Contains(tld))
         {
-            warnings.Add(new Warning(WarningType.SuspiciousTld, "Suspicious top-level domain", $"The domain uses '.{tld}', which is commonly associated with spam, phishing, and malware. Legitimate businesses rarely use this TLD."));
+            warnings.Add(Warn(WarningType.SuspiciousTld, "Suspicious top-level domain", "The domain uses '.{0}', which is commonly associated with spam, phishing, and malware. Legitimate businesses rarely use this TLD.", tld));
             riskScore += 20;
         }
 
@@ -169,21 +179,21 @@ public static class FakeLinkDetector
         var brandResult = CheckBrandImpersonation(host);
         if (brandResult.found)
         {
-            warnings.Add(new Warning(WarningType.BrandImpersonation, "Possible brand impersonation", $"The domain '{host}' appears to imitate '{brandResult.brand}' (e.g., {brandResult.example}). This is a common phishing technique."));
+            warnings.Add(Warn(WarningType.BrandImpersonation, "Possible brand impersonation", "The domain '{0}' appears to imitate '{1}' (e.g., {2}). This is a common phishing technique.", host, brandResult.brand, brandResult.example));
             riskScore += 40;
         }
 
         // Check for excessive subdomains
         if (ExcessiveSubdomainsRegex.IsMatch(host))
         {
-            warnings.Add(new Warning(WarningType.ExcessiveSubdomains, "Excessive subdomains", $"The domain '{host}' has an unusual number of subdomains. This can be used to make the URL look like a legitimate domain at a glance."));
+            warnings.Add(Warn(WarningType.ExcessiveSubdomains, "Excessive subdomains", "The domain '{0}' has an unusual number of subdomains. This can be used to make the URL look like a legitimate domain at a glance.", host));
             riskScore += 15;
         }
 
         // Check path for suspicious patterns
         if (SuspiciousPathRegex.IsMatch(uri.AbsolutePath))
         {
-            warnings.Add(new Warning(WarningType.SuspiciousPath, "Suspicious URL path", "The URL path contains patterns commonly used in tracking, obfuscation, or exploit attempts (very long random strings or encoded data)."));
+            warnings.Add(Warn(WarningType.SuspiciousPath, "Suspicious URL path", "The URL path contains patterns commonly used in tracking, obfuscation, or exploit attempts (very long random strings or encoded data)."));
             riskScore += 10;
         }
 
@@ -194,7 +204,7 @@ public static class FakeLinkDetector
             {
                 if (!displayedUri.Host.Equals(uri.Host, StringComparison.OrdinalIgnoreCase))
                 {
-                    warnings.Add(new Warning(WarningType.MismatchedDomain, "Link text doesn't match destination", $"The link shows '{displayedUri.Host}' but actually goes to '{uri.Host}'. This is a classic phishing technique."));
+                    warnings.Add(Warn(WarningType.MismatchedDomain, "Link text doesn't match destination", "The link shows '{0}' but actually goes to '{1}'. This is a classic phishing technique.", displayedUri.Host, uri.Host));
                     riskScore += 50;
                 }
             }
@@ -318,6 +328,10 @@ public static class FakeLinkDetector
         }
         return false;
     }
+
+    /// <summary>The most serious warning, or null for a link that looks safe.</summary>
+    public static Warning? MostSerious(AnalysisResult result) =>
+        result.IsSuspicious ? result.Warnings.OrderByDescending(w => GetWarningSeverity(w.Type)).FirstOrDefault() : null;
 
     /// <summary>
     /// Gets a short summary for UI display.
