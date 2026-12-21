@@ -181,6 +181,7 @@ internal sealed class ImportWheelWindow : ToolWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                Log.Error(ex, "Opening a shared wheel");
                 _wheel = null;
                 PrimaryButton.IsEnabled = false;
                 _about.Text = L.T("The file couldn't be read.");
@@ -203,8 +204,16 @@ internal sealed class ImportWheelWindow : ToolWindow
             _added();
             Close();
         };
-        if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
-            _code.Text = Clipboard.GetText().Trim();
+        // Another program may be holding the clipboard: then there is simply nothing to paste.
+        try
+        {
+            if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
+                _code.Text = Clipboard.GetText().Trim();
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            Log.Error(ex, "Reading the clipboard");
+        }
     }
 
     private void Check(string text)

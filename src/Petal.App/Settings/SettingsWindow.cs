@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow : ToolWindow
     {
         if (_open is { IsLoaded: true })
         {
-            _open.Activate();
+            Bring(_open);
             return;
         }
         var window = _open = new SettingsWindow();
@@ -53,11 +53,45 @@ public sealed partial class SettingsWindow : ToolWindow
         _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         BecomeFullWindow(Build());
         WatchForChanges();
+        Closed += (_, _) =>
+        {
+            if (_saveSoon?.IsEnabled == true)
+            {
+                _saveSoon.Stop();
+                Save();
+            }
+        };
     }
 
     private static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0";
 
     private static void Save() => SettingsStore.Save();
+
+    /// <summary>Brings an open window to the front, restoring it first when it was minimized (Activate alone doesn't).</summary>
+    internal static void Bring(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+            SystemCommands.RestoreWindow(window);
+        window.Activate();
+    }
+
+    private static System.Windows.Threading.DispatcherTimer? _saveSoon;
+
+    /// <summary>Saves a moment after the last change: a slider being dragged changes many times a second.</summary>
+    private static void SaveSoon()
+    {
+        if (_saveSoon is null)
+        {
+            _saveSoon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _saveSoon.Tick += (_, _) =>
+            {
+                _saveSoon.Stop();
+                Save();
+            };
+        }
+        _saveSoon.Stop();
+        _saveSoon.Start();
+    }
 
     // ---------- sections ----------
 
@@ -299,7 +333,7 @@ public sealed partial class SettingsWindow : ToolWindow
         var c = _s.Conversion;
         var panel = new StackPanel();
         var image = Slider(40, 100, c.ImageQuality, v => $"{v:0}", 1);
-        image.Changed += v => { c.ImageQuality = (int)v; Save(); };
+        image.Changed += v => { c.ImageQuality = (int)v; SaveSoon(); };
         panel.Children.Add(Row("Image quality", image, 150, 0));
         panel.Children.Add(Text("JPG, WEBP, HEIC and AVIF.", "Petal.Caption").WithMargin(150, 0, 0, 4));
 
@@ -585,8 +619,17 @@ public sealed partial class SettingsWindow : ToolWindow
             Filter = L.T("DropWheel favourites") + $"|*{Jobs.PresetSharing.Extension}",
             InitialDirectory = Directory.Exists(Jobs.PresetSharing.GalleryFolder) ? Jobs.PresetSharing.GalleryFolder : "",
         };
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog(this) != true)
+            return;
+        try
+        {
             File.WriteAllText(dialog.FileName, Jobs.PresetSharing.ToJson(favourites));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Sharing favourites");
+            Util.Ask.Show(this, L.T("The file couldn't be saved there."), L.T("DropWheel favourites"), MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
+        }
     }
 
     private readonly StackPanel _recipes = new();
@@ -915,6 +958,13 @@ public sealed partial class SettingsWindow : ToolWindow
             {
                 var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
                 var remove = IconButton("x", "Remove", 14);
+                // Search needs a folder: the last one stays, and its button says why it does nothing.
+                if (Search.SearchService.Folders.Count == 1)
+                {
+                    remove.IsEnabled = false;
+                    remove.ToolTip = L.T("Search needs at least one folder. To stop it, untick “Index my files for search” above.");
+                    ToolTipService.SetShowOnDisabled(remove, true);
+                }
                 remove.Click += (_, _) =>
                 {
                     if (_s.SearchFolders.Count == 0)

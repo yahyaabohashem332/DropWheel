@@ -19,7 +19,7 @@ internal sealed class HealthWindow : ToolWindow
     {
         if (_open is not null)
         {
-            _open.Activate();
+            SettingsWindow.Bring(_open);
             return;
         }
         _open = new HealthWindow { WindowStartupLocation = WindowStartupLocation.CenterScreen };

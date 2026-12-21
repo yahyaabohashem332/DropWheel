@@ -393,9 +393,32 @@ public sealed class PetalController : IDisposable, IWheelHost
         {
             Note = d.Move ? "Moves the files here" : "Copies the files here",
             Tint = Rings.Colour(d.Tint),
-            Unavailable = Directory.Exists(d.Folder) ? null : "The folder isn't there any more",
+            Unavailable = FolderThere(d.Folder) ? null : "The folder isn't there any more",
             Blocked = true,
         };
+    }
+
+    /// <summary>
+    /// Whether a destination folder is there. A server that can't be reached may keep Windows answering for many
+    /// seconds, and the wheel can't wait: a network folder that doesn't answer at once is taken to be there, and the
+    /// copy says so itself if it isn't.
+    /// </summary>
+    private static bool FolderThere(string folder)
+    {
+        bool network;
+        try
+        {
+            network = folder.StartsWith(@"\\", StringComparison.Ordinal)
+                || (Path.GetPathRoot(folder) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Network);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            network = false;
+        }
+        if (!network)
+            return Directory.Exists(folder);
+        var check = Task.Run(() => Directory.Exists(folder));
+        return !check.Wait(TimeSpan.FromMilliseconds(300)) || check.Result;
     }
 
     /// <summary>The colours the user gave petals, on every petal and inside groups.</summary>
@@ -554,6 +577,12 @@ public sealed class PetalController : IDisposable, IWheelHost
                 StatsWindow.ShowSingle();
                 break;
             case "pause":
+                // Once the Store's trial is over, DropWheel stays paused until it is bought.
+                if (SettingsStore.Current.Paused && Shell.Packaged.Current is { Active: false })
+                {
+                    Shell.TrialEndedWindow.ShowSingle();
+                    break;
+                }
                 SettingsStore.Current.Paused = !SettingsStore.Current.Paused;
                 SettingsStore.Save();
                 Card(at, L.T(SettingsStore.Current.Paused ? "DropWheel is paused" : "DropWheel is on again"), "", true);

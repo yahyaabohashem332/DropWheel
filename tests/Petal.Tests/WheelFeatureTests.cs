@@ -376,7 +376,8 @@ public sealed class WheelFeatureTests : IDisposable
         SettingsStore.Reloaded += Reloaded;
         try
         {
-            SettingsTransfer.Apply(read, petals);
+            // What was there is kept first; this test's copy isn't left behind.
+            File.Delete(SettingsTransfer.Apply(read, petals));
         }
         finally
         {

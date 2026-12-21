@@ -63,8 +63,22 @@ internal sealed class SnippetsWindow : ToolWindow
         foreach (var (abbreviation, text, snippet) in _rows)
         {
             var a = abbreviation.Text.Trim();
-            if (a.Length < 2 || text.Text.Length == 0 || kept.Any(k => k.Abbreviation == a))
+            // A row with no text has nothing to keep.
+            if (text.Text.Length == 0)
                 continue;
+            // Anything else is never dropped without a word: the window stays open on the row to put right.
+            string? problem = a.Length < 2
+                ? L.T("Give this snippet an abbreviation of two characters or more.")
+                : kept.Any(k => k.Abbreviation == a)
+                    ? L.F("Two snippets use {0}. Give one of them another abbreviation.", a)
+                    : null;
+            if (problem is not null)
+            {
+                abbreviation.Focus();
+                abbreviation.SelectAll();
+                Util.Ask.Show(this, problem, L.T("Snippets"), MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
+                return;
+            }
             kept.Add(new Snippet { Id = snippet.Id, Abbreviation = a, Text = text.Text });
         }
         SettingsStore.Current.Snippets = kept;
