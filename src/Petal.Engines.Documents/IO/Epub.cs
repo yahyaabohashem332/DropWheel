@@ -24,6 +24,7 @@ internal static class Epub
                       ?? throw new InvalidDataException("The EPUB does not name its package document.");
         var opf = Odf.LoadPart(zip, opfPath) ?? throw new InvalidDataException("The EPUB package document is missing.");
         var opfDir = DirectoryOf(opfPath);
+        RefuseIfProtected(zip);
 
         var doc = new DocModel();
         var metadata = opf.Root?.Element(Opf + "metadata");
@@ -59,7 +60,7 @@ internal static class Epub
             var bytes = Odf.ReadEntry(zip, itemPath);
             if (bytes is null)
                 continue;
-            var html = Text.TextFile.Decode(bytes);
+            var html = Text.TextFile.DecodeMarkup(bytes);
             var itemDir = DirectoryOf(itemPath);
             var chapter = new DocModel();
             HtmlReader.ParseInto(html, chapter, src => Odf.ReadEntry(zip, Combine(itemDir, Uri.UnescapeDataString(src.Split('#')[0]))));
@@ -72,6 +73,26 @@ internal static class Epub
             doc.Metadata.Title ??= chapter.Metadata.Title;
         }
         return doc;
+    }
+
+    /// <summary>
+    /// A book bought with copy protection (Adobe's, Readium LCP…) holds its chapters encrypted: read as text they are
+    /// noise. Only fonts may be hidden, by the obfuscation EPUB itself allows.
+    /// </summary>
+    internal static void RefuseIfProtected(ZipArchive zip)
+    {
+        if (Odf.LoadPart(zip, "META-INF/encryption.xml") is not { Root: { } root })
+            return;
+        XNamespace enc = "http://www.w3.org/2001/04/xmlenc#";
+        foreach (var data in root.Descendants(enc + "EncryptedData"))
+        {
+            var algorithm = (string?)data.Element(enc + "EncryptionMethod")?.Attribute("Algorithm") ?? "";
+            var uri = (string?)data.Descendants(enc + "CipherReference").FirstOrDefault()?.Attribute("URI") ?? "";
+            var font = algorithm is "http://www.idpf.org/2008/embedding" or "http://ns.adobe.com/pdf/enc#RC"
+                || Path.GetExtension(uri.Split('#')[0]).ToLowerInvariant() is ".ttf" or ".otf" or ".woff" or ".woff2";
+            if (!font)
+                throw new NotSupportedException("This book is protected against copying, so it can't be converted.");
+        }
     }
 
     /// <summary>Reflowable EPUB: chapters split at top-level headings (or page breaks), pictures as separate items.</summary>
@@ -169,7 +190,10 @@ internal static class Epub
         List<(string Name, byte[] Data, string MediaType, string Id, string? Properties)> parts, bool fixedLayout, string? coverId, bool rightToLeft = false)
     {
         var uid = "urn:uuid:" + Guid.NewGuid();
-        var language = string.IsNullOrWhiteSpace(metadata.Language) ? "en" : metadata.Language!;
+        // XML can't hold control characters, which a title or an author may have brought from the file read.
+        title = DocxWriter.Sanitize(title);
+        toc = toc.Select(t => (t.File, DocxWriter.Sanitize(t.Title))).ToList();
+        var language = string.IsNullOrWhiteSpace(metadata.Language) ? "en" : DocxWriter.Sanitize(metadata.Language!);
         var modified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
 
         var nav = new StringBuilder();
@@ -197,9 +221,9 @@ internal static class Epub
             new XElement(Dc + "language", language),
             new XElement(Opf + "meta", new XAttribute("property", "dcterms:modified"), modified));
         if (!string.IsNullOrWhiteSpace(metadata.Author))
-            meta.Add(new XElement(Dc + "creator", metadata.Author));
+            meta.Add(new XElement(Dc + "creator", DocxWriter.Sanitize(metadata.Author)));
         if (!string.IsNullOrWhiteSpace(metadata.Subject))
-            meta.Add(new XElement(Dc + "description", metadata.Subject));
+            meta.Add(new XElement(Dc + "description", DocxWriter.Sanitize(metadata.Subject)));
         if (fixedLayout)
         {
             meta.Add(new XElement(Opf + "meta", new XAttribute("property", "rendition:layout"), "pre-paginated"));
