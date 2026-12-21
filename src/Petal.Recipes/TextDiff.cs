@@ -89,15 +89,21 @@ public static partial class TextDiff
             {
                 // A break in the new text ends a paragraph; a break only in the old text is dropped.
                 if (kind == DiffKind.Removed)
+                {
+                    // The two paragraphs are one now: a space is where the break was.
+                    if (parts.Count > 0 && !parts[^1].Text.EndsWith(' '))
+                        parts[^1] = parts[^1] with { Text = parts[^1].Text + " " };
                     return;
+                }
                 paragraphs.Add(new DiffParagraph(Merge(parts)));
                 parts = [];
                 return;
             }
             parts.Add(new DiffPart(kind, token));
         }
+        // The last word of a paragraph has no space after it: when text follows it on one side only, that side's is taken.
         foreach (var (kind, i, j) in edits)
-            Add(kind, kind == DiffKind.Added ? newWords[j] : oldWords[i]);
+            Add(kind, kind == DiffKind.Added || kind == DiffKind.Same && newWords[j].Length > oldWords[i].Length ? newWords[j] : oldWords[i]);
         if (parts.Count > 0)
             paragraphs.Add(new DiffParagraph(Merge(parts)));
         return paragraphs;

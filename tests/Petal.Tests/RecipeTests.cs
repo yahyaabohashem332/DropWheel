@@ -108,6 +108,43 @@ public class RecipeTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_of_one_name_from_two_folders_both_go_into_the_zip()
+    {
+        var files = new List<string>();
+        foreach (var year in new[] { "2023", "2024" })
+        {
+            Directory.CreateDirectory(Path.Combine(_dir, year, "Inside"));
+            files.Add(Path.Combine(_dir, year, "scan.txt"));
+            File.WriteAllText(files[^1], year);
+            File.WriteAllText(Path.Combine(_dir, year, "Inside", "note.txt"), year);
+            files.Add(Path.Combine(_dir, year, "Inside"));
+        }
+        var zip = await Petal.Engines.Files.Archives.ZipCreator.CreateAsync(files, Path.Combine(_dir, "all.zip"));
+        using var archive = ZipFile.OpenRead(zip);
+        Assert.Equal(["Inside 2/note.txt", "Inside/note.txt", "scan 2.txt", "scan.txt"],
+            archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/')).Order(StringComparer.Ordinal));
+        using var second = new StreamReader(archive.GetEntry("scan 2.txt")!.Open());
+        Assert.Equal("2024", second.ReadToEnd());
+    }
+
+    [Theory]
+    [InlineData("#C86428", "#FFC86428")]
+    [InlineData("#80C86428", "#80C86428")]
+    [InlineData("ContextColor file://server/share/profile.icc 1.0,0.0,0.0", "#FFFFFFFF")]
+    [InlineData("red", "#FFFFFFFF")]
+    [InlineData(null, "#FFFFFFFF")]
+    public void Only_a_plain_colour_is_read_from_a_recipe(string? written, string colour) =>
+        Assert.Equal(colour, StampRenderer.ColorOf(written).ToString());
+
+    [Fact]
+    public async Task A_tiled_watermark_of_marks_nobody_sees_draws_nothing()
+    {
+        var spec = new StampSpec { Text = ((char)0x200F).ToString(), Tiled = true };
+        var png = await Task.Run(() => StampRenderer.RenderPng(200, 100, spec)).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.NotEmpty(png);
+    }
+
+    [Fact]
     public async Task A_failed_run_leaves_nothing_behind()
     {
         var good = Picture("good.png", 400, 300);

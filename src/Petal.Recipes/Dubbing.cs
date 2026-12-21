@@ -535,7 +535,7 @@ public static class Dubbing
             Gate.Wait();
             try
             {
-                _loading ??= Task.Run(() => new VoiceCloner(Folder(), graphics: true));
+                Load();
                 if (_users == 0)
                     LetGoAfter(TimeSpan.FromMinutes(10));
             }
@@ -545,6 +545,10 @@ public static class Dubbing
             }
         }
 
+        /// <summary>The model loaded or being loaded; one that failed to load is loaded again, since memory may be free by now.</summary>
+        private static Task<VoiceCloner> Load() =>
+            _loading is null or { IsFaulted: true } or { IsCanceled: true } ? _loading = Task.Run(() => new VoiceCloner(Folder(), graphics: true)) : _loading;
+
         public static async Task<VoiceCloner> GetAsync(CancellationToken cancellationToken)
         {
             await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -553,7 +557,7 @@ public static class Dubbing
             {
                 _letGo?.Cancel();
                 _users++;
-                loading = _loading ??= Task.Run(() => new VoiceCloner(Folder(), graphics: true));
+                loading = Load();
             }
             finally
             {

@@ -74,14 +74,23 @@ public static class StampRenderer
         return result!;
     }
 
+    /// <summary>
+    /// A colour as recipes keep it (#RRGGBB or #AARRGGBB); white for anything else. Windows' own reader also takes colours
+    /// that name a profile at an address, which it opens: a recipe from someone else must not make this PC do that.
+    /// </summary>
+    public static Color ColorOf(string? hex) =>
+        hex is { Length: 7 or 9 } && hex[0] == '#' && uint.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint n)
+            ? Color.FromArgb(hex.Length == 9 ? (byte)(n >> 24) : (byte)255, (byte)(n >> 16), (byte)(n >> 8), (byte)n)
+            : Colors.White;
+
     public static BitmapSource Render(int width, int height, StampSpec spec)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            if (!spec.IsEmpty)
+            // Text of nothing but marks that aren't seen (a right-to-left mark) has no size, and tiles of no size never end.
+            if (!spec.IsEmpty && Mark(spec, width, height) is { Bounds: { IsEmpty: false, Width: > 0, Height: > 0 } } mark)
             {
-                var mark = Mark(spec, width, height);
                 var size = mark.Bounds.Size;
                 dc.PushOpacity(Math.Clamp(spec.Opacity, 0, 1));
                 if (spec.Tiled)
