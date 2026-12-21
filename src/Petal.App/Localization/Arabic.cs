@@ -4231,5 +4231,6 @@ internal static class Arabic
         ["The disk may be full. The steps' words are still recorded."] = "ربما امتلأ القرص. ما زالت كلمات الخطوات تُسجَّل.",
         ["It is on the clipboard, ready to paste."] = "إنها في الحافظة، جاهزة للصق.",
         ["Check that the folder for screenshots can be written and has room."] = "تأكّد أن مجلد اللقطات يقبل الكتابة وفيه مساحة كافية.",
+        ["This presentation is protected by a password."] = "هذا العرض التقديمي محمي بكلمة مرور.",
     };
 }
