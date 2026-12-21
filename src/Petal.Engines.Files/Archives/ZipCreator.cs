@@ -133,7 +133,7 @@ public static class ZipCreator
             {
                 if (entry is FileInfo f)
                     yield return new Item(Relative(parent, f.FullName), f.FullName, f.Length, f.LastWriteTime);
-                else if (entry is DirectoryInfo d && !d.EnumerateFileSystemInfos().Any())
+                else if (entry is DirectoryInfo d && !d.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).Any())
                     yield return new Item(Relative(parent, d.FullName) + "/", null, 0, d.LastWriteTime);
             }
         }
