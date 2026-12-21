@@ -173,8 +173,18 @@ internal sealed class ImportWheelWindow : ToolWindow
         open.Click += (_, _) =>
         {
             var dialog = new OpenFileDialog { Filter = L.T("DropWheel wheel") + $"|*{WheelSharing.Extension}" };
-            if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) != true)
+                return;
+            try
+            {
                 Check(File.ReadAllText(dialog.FileName));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error(ex, "Opening a shared wheel");
+                _about.Text = L.T("The file couldn't be read.");
+                PrimaryButton.IsEnabled = false;
+            }
         };
         Body.Children.Add(open);
         _about = Text("", "Petal.Caption");
@@ -193,8 +203,16 @@ internal sealed class ImportWheelWindow : ToolWindow
             _added();
             Close();
         };
-        if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
-            _code.Text = Clipboard.GetText().Trim();
+        // Another program may be holding the clipboard: then there is simply nothing to paste.
+        try
+        {
+            if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith("PETAL-WHEEL:", StringComparison.OrdinalIgnoreCase))
+                _code.Text = Clipboard.GetText().Trim();
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            Log.Error(ex, "Reading the clipboard");
+        }
     }
 
     private void Check(string text)

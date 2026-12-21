@@ -43,6 +43,19 @@ public static class SettingsTransfer
     /// <summary>Reads an exported file: its settings, its petals and a summary; throws <see cref="InvalidDataException"/> for anything else.</summary>
     public static (AppSettings Settings, IReadOnlyList<(string File, string Content)> Petals, SettingsSummary Summary) Read(string path)
     {
+        try
+        {
+            return ReadFile(path);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or NotSupportedException)
+        {
+            // A file edited by hand, or cut short and mended: a value of the wrong kind somewhere.
+            throw new InvalidDataException("This settings file is damaged.", ex);
+        }
+    }
+
+    private static (AppSettings Settings, IReadOnlyList<(string File, string Content)> Petals, SettingsSummary Summary) ReadFile(string path)
+    {
         JsonObject root;
         try
         {
@@ -57,7 +70,7 @@ public static class SettingsTransfer
         AppSettings settings;
         try
         {
-            settings = json.Deserialize<AppSettings>(SettingsStore.Options) ?? throw new InvalidDataException("This isn't a DropWheel settings file.");
+            settings = SettingsStore.Mend(json.Deserialize<AppSettings>(SettingsStore.Options) ?? throw new InvalidDataException("This isn't a DropWheel settings file."));
         }
         catch (JsonException ex)
         {
@@ -78,12 +91,30 @@ public static class SettingsTransfer
         return (settings, petals, new SettingsSummary(settings.Wheels.Count, settings.Favourites.Count, settings.Recipes.Count, settings.Automations.Count, petals.Count, exported));
     }
 
+    /// <summary>The folder the settings are kept in before an import replaces them.</summary>
+    public static string BackupFolder => Path.Combine(SettingsStore.Directory, "Backups");
+
     /// <summary>
     /// Puts imported settings in place: this PC's allowed petals and scripts are kept (and nothing new is
-    /// allowed), the petals are written to the petals folder, and everything is applied at once.
+    /// allowed), the petals are written to the petals folder, and everything is applied at once. The settings and
+    /// petals there were are exported first, so an import made by mistake can be taken back by importing them.
     /// </summary>
-    public static void Apply(AppSettings imported, IReadOnlyList<(string File, string Content)> petals)
+    /// <returns>The file the settings from before were kept in.</returns>
+    /// <exception cref="IOException">They couldn't be kept; nothing was changed.</exception>
+    public static string Apply(AppSettings imported, IReadOnlyList<(string File, string Content)> petals)
     {
+        string kept;
+        try
+        {
+            Directory.CreateDirectory(BackupFolder);
+            var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
+            kept = Path.Combine(BackupFolder, $"Before import {stamp}.{Extension}");
+            Export(SettingsStore.Current, kept);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
         imported.ApprovedPetals = [.. SettingsStore.Current.ApprovedPetals];
         imported.LastUpdateCheck = SettingsStore.Current.LastUpdateCheck;
         if (petals.Count > 0)
@@ -94,5 +125,6 @@ public static class SettingsTransfer
         }
         SettingsStore.Replace(imported);
         SettingsStore.Save();
+        return kept;
     }
 }

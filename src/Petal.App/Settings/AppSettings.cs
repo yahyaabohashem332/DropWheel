@@ -363,13 +363,41 @@ public static class SettingsStore
     {
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(json, Options);
+            return JsonSerializer.Deserialize<AppSettings>(json, Options) is { } settings ? Mend(settings) : null;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or FormatException)
         {
             Log.Error(ex, "Reading settings");
             return null;
         }
+    }
+
+    /// <summary>
+    /// A file edited by hand (or cut short and mended) can say null where DropWheel always keeps a value, and
+    /// "Wheels": null would stop it from starting: such a value becomes the usual one, and nulls in a list are left out.
+    /// </summary>
+    internal static AppSettings Mend(AppSettings settings)
+    {
+        var nullability = new System.Reflection.NullabilityInfoContext();
+        AppSettings? usual = null;
+        foreach (var property in typeof(AppSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            if (!property.CanRead || !property.CanWrite || property.PropertyType.IsValueType || property.GetIndexParameters().Length > 0)
+                continue;
+            var value = property.GetValue(settings);
+            if (value is null)
+            {
+                if (nullability.Create(property).WriteState == System.Reflection.NullabilityState.NotNull)
+                    property.SetValue(settings, property.GetValue(usual ??= new AppSettings()));
+            }
+            else if (value is System.Collections.IList { IsFixedSize: false } list)
+            {
+                for (int i = list.Count - 1; i >= 0; i--)
+                    if (list[i] is null)
+                        list.RemoveAt(i);
+            }
+        }
+        return settings;
     }
 
     private static void Keep(string json)

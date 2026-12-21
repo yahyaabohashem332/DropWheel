@@ -241,7 +241,11 @@ public sealed partial class SettingsWindow
         var remove = new Button { Content = L.T("Remove"), Margin = new Thickness(0, 6, 0, 0) };
         var status = Text("", "Petal.Caption").WithMargin(0, 4, 0, 0);
         var model = new ComboBox { IsEditable = true, MinWidth = 260, FlowDirection = FlowDirection.LeftToRight };
-        model.Text = _s.AiModels.GetValueOrDefault(name) is { Length: > 0 } saved ? saved : CloudAi.DefaultModel(provider);
+        var inUse = _s.AiModels.GetValueOrDefault(name) is { Length: > 0 } saved ? saved : CloudAi.DefaultModel(provider);
+        // Until the provider has been asked, the list holds the model in use; the rest come when it is opened.
+        model.ItemsSource = new[] { inUse, CloudAi.DefaultModel(provider) }.Distinct().ToList();
+        model.Text = inUse;
+        bool listed = false;
         var modelRow = Row("Model", model, 80, 6);
 
         void Show()
@@ -258,17 +262,25 @@ public sealed partial class SettingsWindow
         async Task CheckAsync()
         {
             status.Text = L.T("Checking the key…");
+            // A network that never answers mustn't leave "Checking…" there for ever.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             try
             {
-                var models = await CloudAi.ModelsAsync(provider);
+                var models = await CloudAi.ModelsAsync(provider, limit.Token);
                 var chosen = model.Text;
                 model.ItemsSource = models;
                 model.Text = chosen;
+                listed = true;
                 status.Text = L.F("The key works: {0} models on offer.", models.Count);
             }
             catch (CloudException ex)
             {
                 status.Text = L.T(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Checking a cloud key");
+                status.Text = L.T("The cloud model couldn't be reached. Check the internet connection.");
             }
         }
 
@@ -294,6 +306,26 @@ public sealed partial class SettingsWindow
             status.Text = "";
             Show();
             changed();
+        };
+        model.DropDownOpened += async (_, _) =>
+        {
+            if (listed || !CloudKeys.Has(provider))
+                return;
+            listed = true;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                var models = await CloudAi.ModelsAsync(provider, limit.Token);
+                var chosen = model.Text;
+                model.ItemsSource = models;
+                model.Text = chosen;
+            }
+            catch (Exception ex)
+            {
+                // The list stays as it was; the next opening asks again.
+                Log.Error(ex, "Listing a provider's models");
+                listed = false;
+            }
         };
         model.LostKeyboardFocus += (_, _) => Remember();
         model.SelectionChanged += (_, _) =>

@@ -123,6 +123,32 @@ public sealed class ConnectTests
     }
 
     [Fact]
+    public void The_report_leaves_out_every_text_and_list_of_the_users_settings_added_later_too()
+    {
+        const string marker = "PRIVATE-7f3a";
+        var settings = new AppSettings();
+        foreach (var property in typeof(AppSettings).GetProperties().Where(p => p.CanWrite))
+        {
+            if (property.PropertyType == typeof(string) && !property.Name.EndsWith("Shortcut") && !property.Name.StartsWith("Captions")
+                && property.Name is not ("DictationLanguage" or "DictationAccuracy" or "TranslateInto"))
+                property.SetValue(settings, marker);
+            else if (property.GetValue(settings) is List<string> list)
+                list.Add(marker);
+        }
+        settings.Watermark.Text = marker;
+        settings.Wheels.Add(new Petal.App.Wheels.UserWheel { Name = marker });
+        var json = System.Text.Json.JsonSerializer.Serialize(settings, SettingsStore.Options);
+        Assert.Contains(marker, json);
+        var plain = Health.PlainSettings(json);
+        Assert.DoesNotContain(marker, plain);
+        // What helps to answer a question stays.
+        var kept = JsonNode.Parse(plain)!.AsObject();
+        Assert.Equal(settings.Theme.ToString(), kept["Theme"]!.GetValue<string>());
+        Assert.Equal(settings.QuickShortcut, kept["QuickShortcut"]!.GetValue<string>());
+        Assert.Equal(settings.KeepHistory, kept["KeepHistory"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task Petal_Health_looks_at_everything_and_says_so()
     {
         var checks = await Health.RunAsync();

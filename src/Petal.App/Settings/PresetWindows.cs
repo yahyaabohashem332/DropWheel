@@ -35,8 +35,15 @@ internal sealed class ImportPresetsWindow : ToolWindow
             var dialog = new OpenFileDialog { Filter = L.T("DropWheel favourites") + $"|*{PresetSharing.Extension}" };
             if (Directory.Exists(PresetSharing.GalleryFolder))
                 dialog.InitialDirectory = PresetSharing.GalleryFolder;
-            if (dialog.ShowDialog(this) == true)
-                Check(SafeRead(dialog.FileName));
+            if (dialog.ShowDialog(this) != true)
+                return;
+            if (SafeRead(dialog.FileName) is { } read)
+            {
+                Check(read);
+                return;
+            }
+            Check("");
+            _about.Text = L.T("The file couldn't be read.");
         };
         Body.Children.Add(open);
         Body.Children.Add(new ScrollViewer { Content = _found, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -58,20 +65,32 @@ internal sealed class ImportPresetsWindow : ToolWindow
         };
         if (text is not null)
             _code.Text = text;
-        else if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith(PresetSharing.CodePrefix, StringComparison.OrdinalIgnoreCase))
-            _code.Text = Clipboard.GetText().Trim();
+        else
+        {
+            // Another program may be holding the clipboard: then there is simply nothing to paste.
+            try
+            {
+                if (Clipboard.ContainsText() && Clipboard.GetText().TrimStart().StartsWith(PresetSharing.CodePrefix, StringComparison.OrdinalIgnoreCase))
+                    _code.Text = Clipboard.GetText().Trim();
+            }
+            catch (System.Runtime.InteropServices.ExternalException ex)
+            {
+                Log.Error(ex, "Reading the clipboard");
+            }
+        }
     }
 
-    /// <summary>The text of a file, or nothing when it can't be read or is far too large.</summary>
-    private static string SafeRead(string path)
+    /// <summary>The text of a file, or null when it can't be read or is far too large to be favourites.</summary>
+    private static string? SafeRead(string path)
     {
         try
         {
-            return new FileInfo(path).Length > 1024 * 1024 ? "" : File.ReadAllText(path);
+            return new FileInfo(path).Length > 1024 * 1024 ? null : File.ReadAllText(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return "";
+            Log.Error(ex, "Opening shared favourites");
+            return null;
         }
     }
 

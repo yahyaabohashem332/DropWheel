@@ -29,7 +29,7 @@ public static class Log
                 if (info.Exists && info.Length > 2_000_000)
                     File.Move(FilePath, FilePath + ".old", overwrite: true);
                 // The Gregorian calendar whatever the region (a Hijri or Buddhist year can't be matched to a report).
-                var when = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+                var when = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}");
                 File.AppendAllText(FilePath, $"{when} {level} {message}{Environment.NewLine}");
             }
         }

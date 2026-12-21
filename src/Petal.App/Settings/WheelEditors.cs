@@ -240,6 +240,7 @@ internal sealed class WheelEditorWindow : ToolWindow
             Body.Children.Add(Row("Apps", apps, 110, 8));
             Body.Children.Add(Text("Program names without .exe, separated by commas: chrome, msedge. The wheel comes first while one of them is in front.", "Petal.Caption").WithMargin(110, 4, 0, 0));
         }
+        var keysBefore = wheel.Shortcut;
         var shortcut = new ShortcutBox(wheel.Shortcut);
         Body.Children.Add(Row("Own shortcut", shortcut, 110, 8));
         Body.Children.Add(Text("Opens straight onto this wheel. Optional.", "Petal.Caption").WithMargin(110, 4, 0, 0));
@@ -249,11 +250,18 @@ internal sealed class WheelEditorWindow : ToolWindow
         PrimaryButton.Content = L.T("Save");
         PrimaryButton.Click += (_, _) =>
         {
+            // Keys another program (or DropWheel itself) already has would never open the wheel: said now.
+            if (shortcut.Value is { Length: > 0 } keys && keys != keysBefore && Input.Shortcut.Parse(keys) is { } wanted && !IsFree(wanted))
+            {
+                Util.Ask.Show(this, L.F("Another program already uses {0}. Choose a different shortcut.", wanted.Display), L.T("Own shortcut"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
+                return;
+            }
             var typed = name.Text.Trim();
             if (typed.Length > 0 && typed != shown)
                 wheel.Name = typed;
             if (apps is not null)
-                wheel.Apps = apps.Text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                wheel.Apps = AppNames(apps.Text);
             wheel.Shortcut = shortcut.Value;
             wheel.Items = items;
             foreach (var script in Flatten(items).Where(e => e.Kind == EntryKind.Script))
@@ -261,6 +269,23 @@ internal sealed class WheelEditorWindow : ToolWindow
             DialogResult = true;
         };
     }
+
+    private static bool IsFree(Input.Shortcut keys)
+    {
+        using var probe = new Shell.GlobalHotkey();
+        return probe.Register(keys);
+    }
+
+    /// <summary>
+    /// The program names typed, separated by commas or semicolons (Arabic ones too). A name may have spaces in it
+    /// ("Adobe Premiere Pro"), so spaces don't separate.
+    /// </summary>
+    internal static List<string> AppNames(string text) =>
+        text.Split([',', ';', '،', '؛'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4].TrimEnd() : a)
+            .Where(a => a.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private static IEnumerable<WheelEntry> Flatten(IEnumerable<WheelEntry> entries) =>
         entries.SelectMany(e => e.Children is { } children ? Flatten(children).Prepend(e) : [e]);
@@ -504,6 +529,11 @@ internal sealed class KeyRecorder : DockPanel
     private readonly TextBox _box = new() { IsReadOnly = true, FlowDirection = FlowDirection.LeftToRight, Cursor = Cursors.Hand };
     private readonly List<KeyChord> _chords = [];
 
+    // Keys are recorded only after a click, Enter or Space, and until a moment passes after the last one, so Tab
+    // can still move through the window and isn't taken as a key.
+    private bool _recording;
+    private readonly System.Windows.Threading.DispatcherTimer _quiet = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
     public string? Value => _chords.Count == 0 ? null : KeySender.Normalise(_chords);
 
     public KeyRecorder(string? keys)
@@ -511,14 +541,33 @@ internal sealed class KeyRecorder : DockPanel
         if (KeySender.Parse(keys) is { } chords)
             _chords.AddRange(chords);
         var clear = ToolWindowParts.IconButton("x", "Clear");
-        clear.Click += (_, _) => { _chords.Clear(); Show(); _box.Focus(); };
+        clear.Click += (_, _) =>
+        {
+            _chords.Clear();
+            _box.Focus();
+            Record(true);
+        };
         DockPanel.SetDock(clear, Dock.Right);
         Children.Add(clear);
         Children.Add(_box);
         System.Windows.Automation.AutomationProperties.SetName(_box, L.T("Keys"));
+        _quiet.Tick += (_, _) => Record(false);
+        _box.PreviewMouseLeftButtonDown += (_, _) => Record(true);
+        _box.LostKeyboardFocus += (_, _) => Record(false);
         _box.PreviewKeyDown += (_, e) =>
         {
+            if (!_recording)
+            {
+                if (e.Key is Key.Enter or Key.Space)
+                {
+                    e.Handled = true;
+                    Record(true);
+                }
+                return;
+            }
             e.Handled = true;
+            _quiet.Stop();
+            _quiet.Start();
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (Input.Shortcut.IsModifier(key) || key is Key.ImeProcessed or Key.DeadCharProcessed)
                 return;
@@ -530,7 +579,15 @@ internal sealed class KeyRecorder : DockPanel
         Show();
     }
 
-    private void Show() => _box.Text = _chords.Count == 0 ? L.T("Click here and press keys") : string.Join("   ", _chords.Select(c => c.Display));
+    private void Record(bool on)
+    {
+        _recording = on;
+        _quiet.Stop();
+        Show();
+    }
+
+    private void Show() => _box.Text = _recording && _chords.Count == 0 ? L.T("Press the keys…")
+        : _chords.Count == 0 ? L.T("Click here and press keys") : string.Join("   ", _chords.Select(c => c.Display));
 }
 
 /// <summary>A grid of icons to choose one from.</summary>

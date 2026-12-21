@@ -29,6 +29,9 @@ public partial class App : Application
     /// <summary>The system-wide shortcut; null in design-snapshot runs.</summary>
     public GlobalHotkey? Hotkey => _hotkey;
 
+    /// <summary>The wheels' own shortcuts; null in design-snapshot runs.</summary>
+    internal Shell.WheelHotkeys? WheelKeys => _wheelKeys;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Before anything else: numbers are written 3.4, never "3,4", whatever the PC's region.

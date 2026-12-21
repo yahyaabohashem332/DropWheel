@@ -99,6 +99,10 @@ public static class Health
         Check(s.DictationShortcut, Words.Dictation.ShortcutHeld);
         Check(s.VoiceShortcut, Words.VoiceCommand.ShortcutHeld);
         Check(s.CircleShortcut, Screen.CircleWindow.ShortcutHeld);
+        // The wheels' own shortcuts too.
+        if ((System.Windows.Application.Current as App)?.WheelKeys?.Refused is { Count: > 0 } refused)
+            foreach (var wheel in s.Wheels.Where(w => w.Enabled && refused.Contains(w.Id)))
+                Check(wheel.Shortcut, false);
         return taken.Count == 0
             ? new HealthCheck("Shortcuts", HealthState.Good, L.T("Every shortcut works"), string.Join(" · ", new[] { s.QuickShortcut, s.PaletteShortcut, s.DictationShortcut, s.VoiceShortcut, s.CircleShortcut }.Where(k => !string.IsNullOrWhiteSpace(k))))
             : new HealthCheck("Shortcuts", HealthState.Problem, L.F("Another program has {0}", string.Join(", ", taken)),
@@ -275,7 +279,11 @@ public static class Health
             L.T(s.LocalApi ? "Other programs can run petals" : "Other programs can't run petals"),
             L.T(Actions.PcDrop.Receiving ? "Receiving files from other PCs" : "Not receiving files from other PCs"),
         };
-        return new HealthCheck("Connections", HealthState.Good, string.Join(" · ", parts), L.T("DropWheel goes online only to download a model you ask for, to use a cloud model you chose with your own key, to look for updates when an address is set, or to fetch today's exchange rates when you convert a currency."));
+        // The Store's copy is updated by the Store; the setup's looks for updates itself, once a day unless turned off.
+        var online = !Shell.Packaged.IsPackaged && s.CheckForUpdates
+            ? L.T("DropWheel goes online only to download a model you ask for, to use a cloud model you chose with your own key, to look for updates once a day (you can turn this off in Settings), or to fetch today's exchange rates when you convert a currency.")
+            : L.T("DropWheel goes online only to download a model you ask for, to use a cloud model you chose with your own key, or to fetch today's exchange rates when you convert a currency.");
+        return new HealthCheck("Connections", HealthState.Good, string.Join(" · ", parts), online);
     }
 
     private static string Tail(string path, int bytes)
@@ -321,19 +329,49 @@ public static class Health
         return sb.ToString();
     }
 
-    /// <summary>The settings for the report, without what is personal: snippets, workspaces, the PC's name, folders and notes.</summary>
+    /// <summary>
+    /// The settings for the report, with only what can't be personal: switches, numbers, choices from a list and
+    /// shortcuts. Every text, list and folder of the user's is left out, settings added later included.
+    /// </summary>
     internal static string PlainSettings(string json)
     {
         if (JsonNode.Parse(json) is not JsonObject settings)
             return "{}";
-        foreach (var personal in new[] { "Snippets", "Workspaces", "DropId", "Destinations", "OutputFolder", "Automations", "SearchFolders", "Favourites",
-                     "ScanFolder", "SavedFolders", "Watermark", "UpdateFeed", "Recipes", "Wheels", "FocusApps", "RecentCustom", "PetalColours" })
+        Plain(settings, typeof(AppSettings));
+        return settings.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>Texts of the user's own that say nothing about them, kept for support.</summary>
+    private static readonly HashSet<string> PlainTexts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "QuickShortcut", "DictationShortcut", "PaletteShortcut", "CircleShortcut", "VoiceShortcut",
+        "DictationLanguage", "DictationAccuracy", "CaptionsSource", "CaptionsShow", "CaptionsLanguage", "CaptionsInto", "TranslateInto",
+    };
+
+    private static void Plain(JsonObject settings, Type type)
+    {
+        foreach (var key in settings.Select(p => p.Key).ToList())
         {
-            var key = settings.Select(p => p.Key).FirstOrDefault(k => k.Equals(personal, StringComparison.OrdinalIgnoreCase));
-            if (key is not null)
+            var property = type.GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase);
+            var kind = property is null ? null : Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            var value = settings[key];
+            bool keep = value switch
+            {
+                null => true,
+                JsonValue v when v.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False or System.Text.Json.JsonValueKind.Number => kind is not null,
+                JsonValue => kind is { IsEnum: true } || (kind == typeof(string) && PlainTexts.Contains(key)),
+                JsonObject inner when kind is { IsClass: true } && kind != typeof(string) && !typeof(System.Collections.IEnumerable).IsAssignableFrom(kind) => Nested(inner, kind),
+                _ => false,
+            };
+            if (!keep)
                 settings[key] = "(left out)";
         }
-        return settings.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+        static bool Nested(JsonObject inner, Type kind)
+        {
+            Plain(inner, kind);
+            return true;
+        }
     }
 
     /// <summary>
