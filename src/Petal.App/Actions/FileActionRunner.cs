@@ -44,7 +44,7 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
                 Toast(at, paths.Count == 1 ? L.T("Path copied") : L.P(paths.Count, "{0} path copied", "{0} paths copied"), paths.Count == 1 ? paths[0] : L.T("One path per line"));
                 break;
             case FileActionId.Move:
-                Move(paths, at);
+                _ = MoveAsync(paths, at);
                 break;
             case FileActionId.Terminal:
                 OpenTerminal(paths[0]);
@@ -128,7 +128,7 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
         Clipboard.SetDataObject(data, copy: true);
     }
 
-    private static void Move(IReadOnlyList<string> paths, ScreenPoint at)
+    private static async Task MoveAsync(IReadOnlyList<string> paths, ScreenPoint at)
     {
         var dialog = new OpenFolderDialog
         {
@@ -140,22 +140,13 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
         var destination = dialog.FolderName;
         var moved = new List<string>();
         var renames = new List<Jobs.RenamedPath>();
-        foreach (var path in paths)
+        await TransferAllAsync(paths, path => Path.Combine(destination, Path.GetFileName(path)), move: true, (path, target, arrived, made) =>
         {
-            var target = Path.Combine(destination, Path.GetFileName(path));
-            try
-            {
-                var (arrived, made) = Transfer(path, target, move: true);
-                if (arrived)
-                    moved.Add(target);
-                if (made)
-                    renames.Add(new Jobs.RenamedPath(path, target));
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, $"Moving {path}");
-            }
-        }
+            if (arrived)
+                moved.Add(target);
+            if (made)
+                renames.Add(new Jobs.RenamedPath(path, target));
+        });
         if (moved.Count > 0)
         {
             // History keeps it, as it does for a folder petal: undo puts the files back.
@@ -166,6 +157,50 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
     }
 
     /// <summary>
+    /// Each file or folder to its place, one after another, on a thread of their own so that DropWheel's windows go on
+    /// working through a long copy. Cancel in Windows' progress window stops the rest. <paramref name="done"/> is called
+    /// back on the calling thread once all is over, for each file that was tried.
+    /// </summary>
+    private static async Task TransferAllAsync(IReadOnlyList<string> paths, Func<string, string?> targetOf, bool move, Action<string, string, bool, bool> done)
+    {
+        var results = new List<(string Path, string Target, bool Arrived, bool Made)>();
+        var finished = new TaskCompletionSource();
+        // Windows' copy engine shows its own windows: it needs a thread of the single-threaded kind.
+        var dispatcher = Application.Current.Dispatcher;
+        var worker = new Thread(() =>
+        {
+            for (int i = 0; i < paths.Count; i++)
+            {
+                var path = paths[i];
+                if (targetOf(path) is not { } target)
+                    continue;
+                try
+                {
+                    var (arrived, made, cancelled) = Transfer(path, target, move);
+                    results.Add((path, target, arrived, made));
+                    // Windows says the same for Cancel and for Skip on a name already there: the user tells which.
+                    int left = paths.Count - i - 1;
+                    if (cancelled && left > 0 && dispatcher.Invoke(() => Util.Ask.Confirm(null,
+                            move ? L.P(left, "Stop moving? {0} more item isn't moved yet.", "Stop moving? {0} more items aren't moved yet.")
+                                 : L.P(left, "Stop copying? {0} more item isn't copied yet.", "Stop copying? {0} more items aren't copied yet."),
+                            "DropWheel")))
+                        break;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, $"{(move ? "Moving" : "Copying")} {path}");
+                }
+            }
+            finished.SetResult();
+        }) { IsBackground = true, Name = "File transfer" };
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
+        await finished.Task;
+        foreach (var (path, target, arrived, made) in results)
+            done(path, target, arrived, made);
+    }
+
+    /// <summary>
     /// One file or folder to its place, by Windows' own copy engine: its progress, its questions about names already
     /// there, and Ctrl+Z in Explorer.
     /// </summary>
@@ -173,27 +208,36 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
     /// Whether it arrived; and whether undoing may take away what is there now. It may not when something of the
     /// user's had that name before: a file that was replaced or kept, a folder the new one was put into.
     /// </returns>
-    private static (bool Arrived, bool Made) Transfer(string path, string target, bool move)
+    private static (bool Arrived, bool Made, bool Cancelled) Transfer(string path, string target, bool move)
     {
         bool folder = Directory.Exists(path);
         bool there = File.Exists(target) || Directory.Exists(target);
         var before = Jobs.FileMark.Of(target);
-        if (move && folder)
-            FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-        else if (move)
-            FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-        else if (folder)
-            FileSystem.CopyDirectory(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
-        else
-            FileSystem.CopyFile(path, target, UIOption.AllDialogs, UICancelOption.DoNothing);
+        bool cancelled = false;
+        try
+        {
+            if (move && folder)
+                FileSystem.MoveDirectory(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+            else if (move)
+                FileSystem.MoveFile(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+            else if (folder)
+                FileSystem.CopyDirectory(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+            else
+                FileSystem.CopyFile(path, target, UIOption.AllDialogs, UICancelOption.ThrowException);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancel, or No in Windows' question about a name already there: what is there now is still worked out below.
+            cancelled = true;
+        }
 
         bool gone = !File.Exists(path) && !Directory.Exists(path);
         if (!File.Exists(target) && !Directory.Exists(target))
-            return (false, false);
+            return (false, false, cancelled);
         // Something had the name: it is the new one only if the old one went away (a move) or changed (a copy).
         if (there)
-            return (move ? gone : folder || before != Jobs.FileMark.Of(target), false);
-        return (true, !move || gone);
+            return (move ? gone : folder || before != Jobs.FileMark.Of(target), false, cancelled);
+        return (true, !move || gone, cancelled);
     }
 
     /// <summary>Files or folders in Visual Studio Code, one window for all of them.</summary>
@@ -214,40 +258,33 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
     /// Copies or moves files onto a folder petal with Windows' own copy engine (its progress and its questions
     /// about names already there). History keeps it: copies go to the Recycle Bin on undo, moved files go back.
     /// </summary>
-    public Task ToFolderAsync(IReadOnlyList<string> paths, Wheels.FolderDestination destination, ScreenPoint at)
+    public async Task ToFolderAsync(IReadOnlyList<string> paths, Wheels.FolderDestination destination, ScreenPoint at)
     {
         var folder = destination.Folder;
         var name = destination.Name ?? Path.GetFileName(folder.TrimEnd('\\'));
         if (!Directory.Exists(folder))
         {
             HudCard.ShowAt(at, name, "").Fail(name, L.T("The folder isn't there any more"));
-            return Task.CompletedTask;
+            return;
         }
         var done = new List<string>();
         var made = new List<string>();
         var renames = new List<Jobs.RenamedPath>();
-        foreach (var path in paths)
+        await TransferAllAsync(paths, path =>
         {
             var target = Path.Combine(folder, Path.GetFileName(path.TrimEnd('\\')));
-            if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
-                continue;
-            try
-            {
-                var (arrived, isNew) = Transfer(path, target, destination.Move);
-                if (arrived)
-                    done.Add(target);
-                if (isNew && destination.Move)
-                    renames.Add(new Jobs.RenamedPath(path, target));
-                else if (isNew)
-                    made.Add(target);
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, $"{(destination.Move ? "Moving" : "Copying")} {path} to {folder}");
-            }
-        }
+            return string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ? null : target;
+        }, destination.Move, (path, target, arrived, isNew) =>
+        {
+            if (arrived)
+                done.Add(target);
+            if (isNew && destination.Move)
+                renames.Add(new Jobs.RenamedPath(path, target));
+            else if (isNew)
+                made.Add(target);
+        });
         if (done.Count == 0)
-            return Task.CompletedTask;
+            return;
         if (destination.Move)
             Jobs.History.Add(L.F("Moved to {0}", name), paths, [], renames);
         else
@@ -257,7 +294,6 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
             ? done.Count == 1 ? L.T("Moved") : L.P(done.Count, "Moved {0} item", "Moved {0} items")
             : done.Count == 1 ? L.T("Copied") : L.P(done.Count, "Copied {0} item", "Copied {0} items");
         card.Succeed(title, name, () => ExplorerSelection.Reveal(done));
-        return Task.CompletedTask;
     }
 
     private static void OpenTerminal(string path)
@@ -268,7 +304,8 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
         {
             if (wt is not null)
             {
-                Process.Start(new ProcessStartInfo(wt) { ArgumentList = { "-d", folder }, UseShellExecute = false });
+                // The folder goes as the working folder, never on the command line: Terminal reads a ";" there as a new command.
+                Process.Start(new ProcessStartInfo(wt) { ArgumentList = { "-d", "." }, WorkingDirectory = folder, UseShellExecute = false });
                 return;
             }
             var pwsh = ToolLocator.Find("pwsh.exe") ?? "powershell.exe";
