@@ -102,7 +102,7 @@ public sealed class WatermarkWindow : ToolWindow
         Loaded += async (_, _) =>
         {
             if (_saved.PicturePath is { } saved && File.Exists(saved))
-                await LoadPictureAsync(saved);
+                await LoadPictureAsync(saved, choose: false);
             try
             {
                 _background.Source = await PreviewSource.LoadAsync(files[0], 900);
@@ -152,16 +152,21 @@ public sealed class WatermarkWindow : ToolWindow
     {
         var dialog = new OpenFileDialog { Filter = L.T("Images") + "|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic" };
         if (dialog.ShowDialog(this) == true)
-            _ = LoadPictureAsync(dialog.FileName);
+            _ = LoadPictureAsync(dialog.FileName, choose: true);
     }
 
-    private async Task LoadPictureAsync(string path)
+    /// <param name="choose">
+    /// A picture just chosen is what the watermark becomes; the one remembered from before is only ready, and a text
+    /// watermark used last stays the choice.
+    /// </param>
+    private async Task LoadPictureAsync(string path, bool choose)
     {
         try
         {
             _picture = await Parts.ImageLoader.LoadAsync(path, 2048);
             _picturePath = path;
-            _kind.Value = true;
+            if (choose)
+                _kind.Value = true;
         }
         catch (Exception ex)
         {

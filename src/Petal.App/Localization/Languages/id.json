@@ -3184,6 +3184,7 @@
  "The connection broke off. Try again.": "Koneksi terputus. Coba lagi.",
  "The copy of the document still points at the original files. If they move, relink them to the Links folder.": "Salinan dokumen masih menunjuk ke file asli. Jika file itu dipindahkan, tautkan ulang ke folder Links.",
  "The copy of the project points at the collected files, so it opens anywhere.": "Salinan proyek menunjuk ke file yang dikumpulkan, sehingga dapat dibuka di mana saja.",
+ "The copy opens with the password you typed, not the one readers use.": "Salinan ini dibuka dengan kata sandi yang Anda ketik, bukan yang dipakai pembaca.",
  "The curve as this changes:": "Kurva saat ini berubah:",
  "The description couldn't be saved": "Deskripsi tidak dapat disimpan",
  "The description is in English. Download the model to have it in your language.": "Deskripsinya dalam bahasa Inggris. Unduh modelnya agar tampil dalam bahasa Anda.",

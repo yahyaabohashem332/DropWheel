@@ -3184,6 +3184,7 @@
  "The connection broke off. Try again.": "Se cortó la conexión. Vuelve a intentarlo.",
  "The copy of the document still points at the original files. If they move, relink them to the Links folder.": "La copia del documento sigue apuntando a los archivos originales. Si se mueven, vuelve a vincularlos con la carpeta Links.",
  "The copy of the project points at the collected files, so it opens anywhere.": "La copia del proyecto apunta a los archivos reunidos, así que se abre en cualquier parte.",
+ "The copy opens with the password you typed, not the one readers use.": "La copia se abre con la contraseña que escribiste, no con la que usan los lectores.",
  "The curve as this changes:": "La curva al cambiar esto:",
  "The description couldn't be saved": "No se pudo guardar la descripción",
  "The description is in English. Download the model to have it in your language.": "La descripción está en inglés. Descarga el modelo para tenerla en tu idioma.",

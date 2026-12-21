@@ -170,7 +170,8 @@ public abstract class MediaToolWindow : ToolWindow
     {
         var box = new TextBox { FlowDirection = FlowDirection.LeftToRight, Text = TimeText.Format(seconds), Width = 92, FontFamily = UiFonts.Mono, HorizontalContentAlignment = HorizontalAlignment.Center };
         box.LostKeyboardFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        // Enter sets the time only; the window's own button isn't pressed with it.
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Commit(); e.Handled = true; } };
         void Commit()
         {
             if (TimeText.TryParse(box.Text, out var t)) changed(t);

@@ -4250,5 +4250,6 @@ internal static class Arabic
         ["Sorts the files of “{0}” into folders. Nothing is copied or deleted."] = "يرتّب ملفات «{0}» في مجلدات. لا يُنسخ شيء ولا يُحذف.",
         ["Moving to the Recycle Bin…"] = "جارٍ النقل إلى سلة المحذوفات…",
         ["They can be put back from the Recycle Bin."] = "يمكن إعادتها من سلة المحذوفات.",
+        ["The copy opens with the password you typed, not the one readers use."] = "تُفتح النسخة بكلمة المرور التي كتبتها، لا بالتي يستخدمها القرّاء.",
     };
 }

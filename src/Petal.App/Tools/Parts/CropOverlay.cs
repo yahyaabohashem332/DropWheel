@@ -135,6 +135,17 @@ public sealed class CropOverlay : Grid
     /// <summary>Sets an exact output size, centred on the current crop, honouring the ratio.</summary>
     public void SetSize(double width, double height)
     {
+        if (_ratio is { } ratio)
+        {
+            // The side that was typed leads; the other follows the ratio, both within the picture.
+            if (Math.Abs(width - Math.Round(_crop.Width)) >= 1 || Math.Abs(height - Math.Round(_crop.Height)) < 1)
+                height = width / ratio;
+            else
+                width = height * ratio;
+            if (width > _source.Width) { width = _source.Width; height = width / ratio; }
+            if (height > _source.Height) { height = _source.Height; width = height * ratio; }
+        }
+        // A picture smaller than 8 pixels is cropped within itself.
         width = Math.Clamp(width, Math.Min(8, _source.Width), _source.Width);
         height = Math.Clamp(height, Math.Min(8, _source.Height), _source.Height);
         var c = new Point(_crop.X + _crop.Width / 2, _crop.Y + _crop.Height / 2);

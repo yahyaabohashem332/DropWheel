@@ -26,7 +26,8 @@ public sealed class ReframeWindow : MediaToolWindow
     private readonly Segmented<int> _size;
     private readonly ModelPanel _model = new(ModelCatalog.Background);
     private readonly TextBlock _how = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Grid _preview = new() { Height = 190, Margin = new Thickness(0, 0, 0, 12) };
+    // The video and the tall window drawn over it read left to right in every language; a picture mirrored isn't the video.
+    private readonly Grid _preview = new() { Height = 190, Margin = new Thickness(0, 0, 0, 12), FlowDirection = FlowDirection.LeftToRight };
     private readonly Image _frame = new() { Stretch = Stretch.Uniform };
     private readonly Canvas _overlay = new() { IsHitTestVisible = false };
 

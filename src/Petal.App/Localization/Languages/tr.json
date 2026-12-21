@@ -3184,6 +3184,7 @@
  "The connection broke off. Try again.": "Bağlantı koptu. Yeniden dene.",
  "The copy of the document still points at the original files. If they move, relink them to the Links folder.": "Belgenin kopyası hâlâ orijinal dosyaları gösteriyor. Taşınırlarsa onları Links klasörüne yeniden bağla.",
  "The copy of the project points at the collected files, so it opens anywhere.": "Projenin kopyası toplanan dosyaları gösterir, bu yüzden her yerde açılır.",
+ "The copy opens with the password you typed, not the one readers use.": "Kopya, okuyucuların kullandığı parolayla değil, sizin yazdığınız parolayla açılır.",
  "The curve as this changes:": "Bu değiştikçe eğri:",
  "The description couldn't be saved": "Açıklama kaydedilemedi",
  "The description is in English. Download the model to have it in your language.": "Açıklama İngilizce. Kendi dilinde görmek için modeli indir.",

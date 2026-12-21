@@ -49,6 +49,8 @@ public sealed class QrWindow : ToolWindow
     private readonly DispatcherTimer _redraw;
     private readonly TextBlock _hint;
     private bool[,]? _modules;
+    /// <summary>Shows the text kind, where a link or text handed to the window goes.</summary>
+    private Action? _showText;
 
     /// <param name="text">Text or a link to start from, e.g. a link copied to the clipboard.</param>
     public static void ShowSingle(string? text = null)
@@ -56,7 +58,13 @@ public sealed class QrWindow : ToolWindow
         if (_open is not null)
         {
             if (text is not null)
+            {
+                // Shown where it went, whatever kind of code was being made.
+                _open._showText?.Invoke();
                 _open._text.Text = text;
+            }
+            if (_open.WindowState == WindowState.Minimized)
+                _open.WindowState = WindowState.Normal;
             _open.Activate();
             return;
         }
@@ -104,12 +112,14 @@ public sealed class QrWindow : ToolWindow
         {
             var segments = Segments(Kinds.Select(k => (k.Kind, k.Label)), "text");
             segments.Changed += kind => { _kind = kind; Sync(); };
+            _showText = () => segments.Value = "text";
             kinds = segments;
         }
         else
         {
             var choice = Choice(Kinds.Select(k => (k.Kind, k.Label)), "text");
             choice.SelectionChanged += (_, _) => { _kind = ValueOf<string>(choice); Sync(); };
+            _showText = () => choice.SelectedItem = choice.Items.OfType<ComboBoxItem>().First(i => Equals(i.Tag, "text"));
             kinds = choice;
         }
         var options = new StackPanel();
@@ -358,7 +368,17 @@ public sealed class QrWindow : ToolWindow
     private void Copy()
     {
         if (_modules is null) return;
-        Clipboard.SetImage(Render(_modules, 12));
+        try
+        {
+            Clipboard.SetImage(Render(_modules, 12));
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            // Another program holds the clipboard.
+            Log.Info($"Copying a QR code: {ex.Message}");
+            HudCard.ShowAt(Centre(), "Copied", "").Fail(L.T("Couldn't copy"), L.T("The clipboard is busy. Try again."));
+            return;
+        }
         HudCard.ShowAt(Centre(), "Copied", "").Succeed(L.T("QR code copied"), L.T("Paste it into a document or chat"), null);
     }
 
