@@ -30,12 +30,12 @@ internal abstract class PreviewSurface : UserControl
                 if (PdfPages.Looks(bytes, Math.Min(bytes.Length, 1024)) && PdfPages.Render(bytes, 0, 64, out int pages) is { } first)
                 {
                     first.Dispose();
-                    return new PagesSurface(Math.Min(pages, 500), (page, width) => PdfPages.Render(bytes, page, width), background, text);
+                    return new PagesSurface(Math.Min(pages, 500), (page, width) => PdfPages.RenderWide(bytes, page, width), background, text);
                 }
                 if (Mesh.LooksLikeModel(bytes, Math.Min(bytes.Length, 1024), bytes.Length) && Mesh.Read(bytes) is { } mesh)
                     return new ModelSurface(mesh, background, text);
                 if (Comic(bytes) is { Count: > 1 } comic)
-                    return new PagesSurface(comic.Count, (page, width) => Picture(comic[page], width), background, text);
+                    return new PagesSurface(comic.Count, (page, width) => Picture(bytes, comic[page], width), background, text);
                 using var stream = new MemoryStream(bytes);
                 var picture = Previews.Read(stream, 2000);
                 var layers = bytes[0] == '8' && bytes[1] == 'B' && bytes[2] == 'P' && bytes[3] == 'S' ? PsdLayers.Read(new MemoryStream(bytes)) : [];
@@ -54,8 +54,11 @@ internal abstract class PreviewSurface : UserControl
     {
     }
 
-    /// <summary>A comic book's pages, in their names' order; null when the bytes aren't one.</summary>
-    private static List<byte[]>? Comic(byte[] bytes)
+    /// <summary>
+    /// A comic book's pages: their names, in the order people number pages, folders (chapters) included, as the thumbnail
+    /// has them; null when the bytes aren't one. Each page is unpacked only when it is drawn.
+    /// </summary>
+    internal static List<string>? Comic(byte[] bytes)
     {
         if (bytes[0] != 'P' || bytes[1] != 'K')
             return null;
@@ -64,23 +67,25 @@ internal abstract class PreviewSurface : UserControl
         if (zip.Entries.Any(e => e.FullName.Equals("mimetype", StringComparison.OrdinalIgnoreCase)) || zip.Entries.Count(e => e.Length > 0 && !Picture(e.FullName)) > 3)
             return null;
         return zip.Entries.Where(e => e.Length > 0 && Picture(e.FullName) && !e.FullName.StartsWith("__MACOSX", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(e => e.FullName, StringComparer.OrdinalIgnoreCase).OrderBy(e => Number(e.FullName)).Take(500)
-            .Select(e =>
-            {
-                using var inner = e.Open();
-                using var copy = new MemoryStream();
-                inner.CopyTo(copy);
-                return copy.ToArray();
-            }).ToList();
+            .Select(e => e.FullName).OrderBy(name => name, Previews.NaturalOrder.Instance).Take(500).ToList();
     }
 
-    private static long Number(string name)
+    /// <summary>A comic's page, <paramref name="width"/> pixels wide.</summary>
+    private static Bitmap? Picture(byte[] bytes, string page, int width)
     {
-        var digits = new string(Path.GetFileNameWithoutExtension(name).Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
-        return digits.Length is > 0 and < 18 ? long.Parse(digits) : long.MaxValue;
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+            if (zip.GetEntry(page) is not { } entry)
+                return null;
+            using var inner = entry.Open();
+            return Previews.ReadAtMost(inner, Previews.MostPicture) is { } picture && EmbeddedPreview.Decode(picture) is { } decoded ? EmbeddedPreview.FitWidth(decoded, width) : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or OutOfMemoryException)
+        {
+            return null;
+        }
     }
-
-    private static Bitmap? Picture(byte[] bytes, int width) => EmbeddedPreview.Decode(bytes) is { } picture ? EmbeddedPreview.Fit(picture, width) : null;
 }
 
 /// <summary>Nothing to show: the pane says so quietly.</summary>

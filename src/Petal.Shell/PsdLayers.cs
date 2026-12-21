@@ -85,6 +85,9 @@ public static class PsdLayers
                     bool wide = big && key is "LMsk" or "Lr16" or "Lr32" or "Layr" or "Mt16" or "Mt32" or "Mtrn" or "Alph" or "FMsk" or "lnk2" or "FEid" or "FXid" or "PxSD";
                     long length = wide ? Big64(s) : Big32(s);
                     long next = s.Position + length + (length % 2);
+                    // A damaged length would send the reading back to where it was, for ever.
+                    if (length < 0 || next > end)
+                        break;
                     if (key == "luni" && length >= 4)
                     {
                         int chars = (int)Big32(s);

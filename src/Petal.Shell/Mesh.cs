@@ -80,7 +80,8 @@ public sealed class Mesh
             if (LooksLikeObj(bytes))
                 return Obj(Encoding.UTF8.GetString(bytes));
         }
-        catch (Exception ex) when (ex is FormatException or OverflowException or IndexOutOfRangeException or ArgumentException or InvalidDataException or XmlException or EndOfStreamException)
+        catch (Exception ex) when (ex is FormatException or OverflowException or IndexOutOfRangeException or ArgumentException or InvalidDataException or XmlException or EndOfStreamException
+            or InvalidCastException or NullReferenceException or KeyNotFoundException)
         {
         }
         return null;
@@ -219,6 +220,9 @@ public sealed class Mesh
             else if (p[0] == "property" && elements.Count > 0)
                 elements[elements.Count - 1].Properties.Add(p.Length >= 5 && p[1] == "list" ? (p[3], p[2], p[4]) : (p[1], null, p[p.Length - 1]));
         }
+        // Every element takes at least a byte of the file: counts beyond that, or elements of nothing, are damage that would spin for hours.
+        if (elements.Any(e => e.Count < 0 || e.Count > b.Length || e.Count > 0 && e.Properties.Count == 0))
+            return null;
         var points = new List<float>();
         var triangles = new List<int>();
         if (format == "ascii")
@@ -232,9 +236,13 @@ public sealed class Mesh
                         if (listCount is not null)
                         {
                             int k = int.Parse(words[w++], CultureInfo.InvariantCulture);
-                            var corners = Enumerable.Range(0, k).Select(_ => int.Parse(words[w++], CultureInfo.InvariantCulture)).ToList();
-                            if (name == "face")
-                                Fan(triangles, corners);
+                            if (k < 0 || k > words.Length - w)
+                                return null;
+                            // Only the corners' list makes faces; another (texture places) is numbers to step over.
+                            if (name == "face" && Corners(prop))
+                                Fan(triangles, Enumerable.Range(0, k).Select(_ => int.Parse(words[w++], CultureInfo.InvariantCulture)).ToList());
+                            else
+                                w += k;
                         }
                         else
                         {
@@ -275,10 +283,12 @@ public sealed class Mesh
                         if (listCount is not null)
                         {
                             int k = (int)Read(listCount);
+                            if (k < 0 || k > b.Length - at)
+                                return null;
                             var corners = new List<int>(k);
                             for (int c = 0; c < k; c++)
                                 corners.Add((int)Read(type));
-                            if (name == "face")
+                            if (name == "face" && Corners(prop))
                                 Fan(triangles, corners);
                         }
                         else
@@ -292,8 +302,13 @@ public sealed class Mesh
         return Made(points, triangles, zUp: true);
     }
 
+    /// <summary>The name a PLY gives the list of a face's corners.</summary>
+    private static bool Corners(string property) => property is "vertex_indices" or "vertex_index";
+
     private static void Fan(List<int> triangles, List<int> corners)
     {
+        if (triangles.Count / 3 >= MostTriangles)
+            return;
         for (int k = 1; k + 1 < corners.Count; k++)
         {
             triangles.Add(corners[0]);
@@ -323,6 +338,9 @@ public sealed class Mesh
                     objectStart = points.Count / 3;
                     break;
                 case "vertex":
+                    // A file that is all corners and no triangles would fill the memory of Explorer's process.
+                    if (points.Count / 3 >= 3 * MostTriangles)
+                        return null;
                     points.Add(Number(reader.GetAttribute("x") ?? "0"));
                     points.Add(Number(reader.GetAttribute("y") ?? "0"));
                     points.Add(Number(reader.GetAttribute("z") ?? "0"));
@@ -354,6 +372,9 @@ public sealed class Mesh
         {
             int length = BitConverter.ToInt32(b, at);
             uint type = BitConverter.ToUInt32(b, at + 4);
+            // A damaged length would keep the reading in place for ever.
+            if (length < 0 || at + 8L + length > b.Length)
+                break;
             if (type == 0x4E4F534A)
                 json = Encoding.UTF8.GetString(b, at + 8, length);
             else if (type == 0x004E4942)
@@ -372,10 +393,15 @@ public sealed class Mesh
         float[] Floats(int accessor, out int count)
         {
             var a = (Dictionary<string, object?>)accessors[accessor]!;
+            // Compressed (Draco, meshopt) corners have no plain view, and quantized ones aren't floats: no picture rather than a wrong one.
+            if (!a.ContainsKey("bufferView") || Int(a, "componentType") != 5126)
+                throw new FormatException("Positions that aren't plain floats");
             var view = (Dictionary<string, object?>)views[Int(a, "bufferView")]!;
             count = Int(a, "count");
             int start = binStart + Int(view, "byteOffset") + Int(a, "byteOffset");
             int stride = Int(view, "byteStride") is > 0 and var s ? s : 12;
+            if (count < 0 || count > 0 && start + (long)(count - 1) * stride + 12 > b.Length)
+                throw new FormatException("Positions past the end");
             var values = new float[count * 3];
             for (int i = 0; i < count; i++)
                 for (int k = 0; k < 3; k++)
@@ -388,6 +414,8 @@ public sealed class Mesh
             var a = (Dictionary<string, object?>)accessors[accessor]!;
             var view = (Dictionary<string, object?>)views[Int(a, "bufferView")]!;
             int count = Int(a, "count"), start = binStart + Int(view, "byteOffset") + Int(a, "byteOffset"), kind = Int(a, "componentType");
+            if (count < 0 || start + (long)count * (kind == 5121 ? 1 : kind == 5123 ? 2 : 4) > b.Length)
+                throw new FormatException("Indices past the end");
             var values = new int[count];
             for (int i = 0; i < count; i++)
                 values[i] = kind switch
@@ -423,9 +451,11 @@ public sealed class Mesh
             }
         }
 
+        // Nodes that list the same children again and again would be walked billions of times.
+        int visits = 0;
         void Walk(int nodeIndex, double[] parent, int depth)
         {
-            if (depth > 64)
+            if (depth > 64 || ++visits > 100_000 || triangles.Count / 3 >= MostTriangles)
                 return;
             var node = (Dictionary<string, object?>)nodes[nodeIndex]!;
             var matrix = Multiply(parent, Local(node));
@@ -614,10 +644,13 @@ public sealed class Mesh
 /// <summary>A small JSON reader, for a GLB's description: objects, lists, numbers, strings, true, false and null.</summary>
 internal static class Json
 {
+    /// <summary>Lists and objects inside each other deeper than this are damage: deeper still would end the process.</summary>
+    private const int Deepest = 128;
+
     public static object? Parse(string text)
     {
         int at = 0;
-        var value = Value(text, ref at);
+        var value = Value(text, ref at, 0);
         return value;
     }
 
@@ -627,11 +660,13 @@ internal static class Json
             at++;
     }
 
-    private static object? Value(string s, ref int at)
+    private static object? Value(string s, ref int at, int depth)
     {
         Space(s, ref at);
         if (at >= s.Length)
             throw new FormatException("JSON ended early");
+        if (depth > Deepest)
+            throw new FormatException("JSON too deep");
         switch (s[at])
         {
             case '{':
@@ -646,11 +681,11 @@ internal static class Json
                 while (true)
                 {
                     Space(s, ref at);
-                    var key = (string)Value(s, ref at)!;
+                    var key = (string)Value(s, ref at, depth + 1)!;
                     Space(s, ref at);
                     if (s[at++] != ':')
                         throw new FormatException("Expected :");
-                    obj[key] = Value(s, ref at);
+                    obj[key] = Value(s, ref at, depth + 1);
                     Space(s, ref at);
                     if (s[at] == ',')
                     {
@@ -672,7 +707,7 @@ internal static class Json
                 }
                 while (true)
                 {
-                    list.Add(Value(s, ref at));
+                    list.Add(Value(s, ref at, depth + 1));
                     Space(s, ref at);
                     if (s[at] == ',')
                     {
