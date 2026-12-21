@@ -173,17 +173,30 @@ internal sealed class ScanSession : IDisposable
             return LanApiResponse.Json("{\"ok\":true,\"pages\":[" + string.Join(",", _pages) + "]}");
     }
 
-    /// <summary>The pages so far as one PDF in <see cref="SaveFolder"/>, made searchable when Windows can read the text.</summary>
     private async Task<LanApiResponse> FinishAsync(CancellationToken ct)
     {
-        List<int> pages;
-        lock (_state)
-            pages = _pages.ToList();
-        if (pages.Count == 0)
+        if (await SaveAsync(ct) is not { } saved)
             return Bad();
+        var name = Path.GetFileName(saved.Path).Replace("\\", "\\\\").Replace("\"", "\\\"");
+        return LanApiResponse.Json($"{{\"ok\":true,\"name\":\"{name}\",\"pages\":{saved.Pages},\"searchable\":{(saved.Searchable ? "true" : "false")}}}");
+    }
+
+    /// <summary>
+    /// The pages so far as one PDF in <see cref="SaveFolder"/>, made searchable when Windows can read the text; null when
+    /// there are none. Once begun it goes to the end, even when the phone leaves or the window closes:
+    /// <paramref name="ct"/> only stops the waiting for another save to end.
+    /// </summary>
+    public async Task<(string Path, int Pages, bool Searchable)?> SaveAsync(CancellationToken ct = default)
+    {
         await _heavy.WaitAsync(ct);
         try
         {
+            List<int> pages;
+            lock (_state)
+                pages = _pages.ToList();
+            if (pages.Count == 0)
+                return null;
+            ct = CancellationToken.None;
             Directory.CreateDirectory(SaveFolder);
             // File names stay in English, like the other files Petal makes.
             var final = OutputNaming.Unique(SaveFolder, string.Create(CultureInfo.InvariantCulture, $"Scan {DateTime.Now:yyyy-MM-dd HH.mm}"), "pdf");
@@ -219,8 +232,7 @@ internal sealed class ScanSession : IDisposable
             }
             PagesChanged?.Invoke(left);
             Saved?.Invoke(final);
-            var name = Path.GetFileName(final).Replace("\\", "\\\\").Replace("\"", "\\\"");
-            return LanApiResponse.Json($"{{\"ok\":true,\"name\":\"{name}\",\"pages\":{pages.Count},\"searchable\":{(searchable ? "true" : "false")}}}");
+            return (final, pages.Count, searchable);
         }
         finally
         {
@@ -236,6 +248,23 @@ internal sealed class ScanSession : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>Ends the session once a save under way is over, so closing never cuts one short.</summary>
+    public async Task CloseAsync()
+    {
+        await _heavy.WaitAsync();
+        try
+        {
+            Directory.Delete(_work, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            _heavy.Release();
         }
     }
 
