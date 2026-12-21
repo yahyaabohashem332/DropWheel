@@ -192,7 +192,7 @@ public sealed class FileActionRunner(Jobs.JobRunner jobs)
                 }
             }
             finished.SetResult();
-        }) { IsBackground = true, Name = "File transfer" };
+        }) { IsBackground = true };
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
         await finished.Task;
