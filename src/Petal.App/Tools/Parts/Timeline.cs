@@ -210,8 +210,9 @@ public sealed class TrimTimeline : Grid
 
     public void SetRange(double start, double end)
     {
-        _start = Math.Clamp(start, 0, _duration);
-        _end = Math.Clamp(end, _start + 0.05, _duration);
+        // A start typed at or past the end keeps the shortest range there; Clamp throws when its bounds cross.
+        _start = Math.Clamp(start, 0, Math.Max(0, _duration - 0.05));
+        _end = Math.Clamp(end, Math.Min(_start + 0.05, _duration), _duration);
         Layout();
         RangeChanged?.Invoke(_start, _end);
     }

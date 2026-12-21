@@ -49,7 +49,12 @@ public sealed class RemovePausesWindow : MediaToolWindow
         };
         PrimaryButton.Content = L.T("Remove Pauses");
         PrimaryButton.Click += (_, _) => Apply();
-        Closed += (_, _) => _finding?.Cancel();
+        Closed += (_, _) =>
+        {
+            // A choice changed just before closing starts no more looking.
+            _again.Stop();
+            _finding?.Cancel();
+        };
     }
 
     private RemovePausesOptions Options => new(_quiet.Value, _shortest.Value, _keep.Value) { Settings = Quality };

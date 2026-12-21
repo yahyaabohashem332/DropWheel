@@ -75,9 +75,16 @@ public abstract class VideoToolWindow : MediaToolWindow
         OnPositionChanged(Position);
     }
 
+    /// <summary>The slider that moves through the video, whose arrows step a frame; other sliders keep theirs.</summary>
+    protected Slider? ScrubBar { get; init; }
+
     protected override void OnKeys(object sender, KeyEventArgs e)
     {
         if (e.OriginalSource is TextBox) return;
+        // A focused box or button takes its own Space, and choices and other sliders their own arrows.
+        if (e.Key == Key.Space && e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase) return;
+        if (e.Key is Key.Left or Key.Right && (e.OriginalSource is RadioButton or ComboBox or ComboBoxItem
+            || e.OriginalSource is Slider slider && slider != ScrubBar)) return;
         switch (e.Key)
         {
             case Key.Space: TogglePlay(); e.Handled = true; break;
@@ -179,8 +186,7 @@ public sealed class TrimVideoWindow : VideoToolWindow
     {
         if (_timeline is null) return;
         var options = new TrimVideoOptions(_timeline.Start, _timeline.End, _fast.IsChecked == true) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Trimming video", "Video trimmed", async (p, ct) => [await VideoTools.TrimAsync(File, output, options, p, ct)]);
+        Run("Trimming video", "Video trimmed", async (p, ct) => [await VideoTools.TrimAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }
 
@@ -216,7 +222,8 @@ public sealed class CropVideoWindow : VideoToolWindow
         Body.Children.Add(Row("Size", size, 100, 8));
         foreach (var box in new[] { _w, _h })
         {
-            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) ApplySize(); };
+            // Enter sets the size and leaves the window open to see it, rather than also pressing Apply.
+            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplySize(); e.Handled = true; } };
             box.LostKeyboardFocus += (_, _) => ApplySize();
         }
         _crop.Changed += r =>
@@ -228,6 +235,7 @@ public sealed class CropVideoWindow : VideoToolWindow
         };
 
         Body.Children.Add(_scrub);
+        ScrubBar = _scrub;
         _scrub.ValueChanged += (_, e) => Seek(e.NewValue * Duration);
         Body.Children.Add(Transport);
 
@@ -257,7 +265,7 @@ public sealed class CropVideoWindow : VideoToolWindow
     private void ApplySize()
     {
         if (_syncing) return;
-        if (int.TryParse(_w.Text, out var w) && int.TryParse(_h.Text, out var h))
+        if (int.TryParse(Petal.Core.Util.PlainNumbers.Digits(_w.Text), out var w) && int.TryParse(Petal.Core.Util.PlainNumbers.Digits(_h.Text), out var h))
             _crop.SetSize(w, h);
     }
 
@@ -267,8 +275,7 @@ public sealed class CropVideoWindow : VideoToolWindow
         // H.264 needs even dimensions.
         int w = (int)r.Width / 2 * 2, h = (int)r.Height / 2 * 2;
         var options = new CropVideoOptions((int)r.X, (int)r.Y, w, h) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Cropping video", "Video cropped", async (p, ct) => [await VideoTools.CropAsync(File, output, options, p, ct)]);
+        Run("Cropping video", "Video cropped", async (p, ct) => [await VideoTools.CropAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }
 
@@ -323,8 +330,8 @@ public sealed class ChangeSpeedWindow : VideoToolWindow
     private void Apply()
     {
         var options = new ChangeSpeedOptions(Factor, _pitch.IsChecked == true) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool, VideoTools.SpeedSuffix(Factor));
-        Run("Changing speed", "Speed changed", async (p, ct) => [await VideoTools.ChangeSpeedAsync(File, output, options, p, ct)]);
+        var suffix = VideoTools.SpeedSuffix(Factor);
+        Run("Changing speed", "Speed changed", async (p, ct) => [await VideoTools.ChangeSpeedAsync(File, OutputNaming.ForTool(File, Tool, suffix), options, p, ct)]);
     }
 }
 
@@ -340,6 +347,7 @@ public sealed class VideoSnapshotsWindow : VideoToolWindow
     public VideoSnapshotsWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool, files, jobs, at, 230, showPlay: false)
     {
         Body.Children.Add(_scrub);
+        ScrubBar = _scrub;
         _scrub.ValueChanged += (_, e) => Seek(e.NewValue * Duration);
         Body.Children.Add(Transport);
         Body.Children.Add(Divider().WithMarginT(10));
@@ -374,8 +382,10 @@ public sealed class VideoSnapshotsWindow : VideoToolWindow
         var t = Math.Round(Position, 3);
         if (_times.Any(x => Math.Abs(x - t) < 0.001)) return;
         _times.Add(t);
-        var image = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 112, Height = 64, Stretch = Stretch.UniformToFill, Source = Frame.Image.Source };
+        var image = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 112, Height = 64, Stretch = Stretch.UniformToFill };
         image.Clip = new RectangleGeometry(new Rect(0, 0, 112, 64), 8, 8);
+        // The tile takes its own frame: the preview may still be fetching the one for this time and show the last.
+        _ = TileFrameAsync(image, t);
         var chip = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0, 0, 0)), Child = new TextBlock { Text = TimeText.Format(t), Foreground = Brushes.White, FontSize = 10.5, FontFamily = Petal.App.Visuals.UiFonts.Mono } };
         var remove = IconButton("x", "Remove", 11, filled: true);
         remove.Width = remove.Height = 20;
@@ -397,6 +407,19 @@ public sealed class VideoSnapshotsWindow : VideoToolWindow
         Sync();
     }
 
+    private async Task TileFrameAsync(Image image, double t)
+    {
+        try
+        {
+            var bytes = await MediaPreview.ExtractFrameAsync(File, TimeSpan.FromSeconds(t), 224);
+            if (bytes.Length > 0) image.Source = FrameView.Decode(bytes);
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"Snapshot tile at {t:0.00}s failed: {ex.Message}");
+        }
+    }
+
     private void Sync()
     {
         _count.Text = _times.Count == 0 ? L.T("No frames yet") : L.F("{0} selected", _times.Count);
@@ -406,18 +429,16 @@ public sealed class VideoSnapshotsWindow : VideoToolWindow
 
     private void Apply()
     {
-        var snapshots = new List<VideoSnapshot>();
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in _times.Order())
+        var times = _times.Order().ToList();
+        Run("Saving frames", times.Count == 1 ? "Frame saved" : "Frames saved", (p, ct) =>
         {
-            // "weekend Snapshot.png", "weekend Snapshot 2.png"… without clashing with each other.
-            var dir = Path.GetDirectoryName(Path.GetFullPath(File))!;
-            var path = OutputNaming.Unique(dir, $"{Petal.Core.Formats.Formats.BaseName(File)} Snapshot", "png", p => taken.Contains(p) || System.IO.File.Exists(p));
-            taken.Add(path);
-            snapshots.Add(new VideoSnapshot(t, path));
-        }
-        var options = new VideoSnapshotsOptions(snapshots);
-        Run("Saving frames", snapshots.Count == 1 ? "Frame saved" : "Frames saved", (p, ct) => VideoTools.SaveSnapshotsAsync(File, options, p, ct));
+            // Named as the work starts, so the names stay apart from other work's. "weekend Snapshot.png",
+            // "weekend Snapshot 2.png"… beside the video, or in the copy of a dropped folder.
+            var dir = OutputNaming.DirectoryFor(File);
+            Directory.CreateDirectory(dir);
+            var snapshots = times.Select(t => new VideoSnapshot(t, OutputNaming.Unique(dir, $"{Petal.Core.Formats.Formats.BaseName(File)} Snapshot", "png"))).ToList();
+            return VideoTools.SaveSnapshotsAsync(File, new VideoSnapshotsOptions(snapshots), p, ct);
+        });
     }
 }
 
@@ -427,7 +448,8 @@ public sealed class SplitVideoWindow : VideoToolWindow
 {
     private readonly List<double> _points = [];
     private readonly TextBlock _count = new();
-    private readonly Canvas _markers = new() { IsHitTestVisible = false };
+    // The marks lie over the film strip, which runs left to right in every language.
+    private readonly Canvas _markers = new() { IsHitTestVisible = false, FlowDirection = FlowDirection.LeftToRight };
     private readonly ContentControl _timelineHost = new();
     private readonly TextBox _parts = new() { Text = "2", Width = 48, HorizontalContentAlignment = HorizontalAlignment.Center };
     private TrimTimeline? _timeline;
@@ -528,10 +550,10 @@ public sealed class SplitVideoWindow : VideoToolWindow
 
     private void Apply()
     {
-        var folder = OutputNaming.ForTool(File, Tool);
         var options = new SplitVideoOptions(_points.Order().ToList()) { Settings = Quality };
         Run("Splitting video", "Video split", async (p, ct) =>
         {
+            var folder = OutputNaming.ForTool(File, Tool);
             Directory.CreateDirectory(folder);
             await VideoTools.SplitAsync(File, folder, options, p, ct);
             return [folder];
@@ -549,11 +571,18 @@ public sealed class RedactVideoWindow : VideoToolWindow
     private readonly Segmented<RedactStyle> _style;
     private readonly ColorWell _color = new(Colors.Black);
     private readonly Slider _scrub = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 0) };
+    private ImageSource? _still;
+    private bool _following;
+    private List<Parts.RedactionBox> _shown = [];
 
     public RedactVideoWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool, files, jobs, at, 240)
     {
         PreviewHost.Children.Add(_canvas);
-        Frame.FrameShown += bitmap => _canvas.Source = bitmap;
+        Frame.FrameShown += bitmap =>
+        {
+            _still = bitmap;
+            if (!IsPlaying) _canvas.Source = bitmap;
+        };
         _canvas.Changed += SyncLanes;
 
         _style = Segments([(RedactStyle.Solid, "Solid"), (RedactStyle.Blur, "Blur")], RedactStyle.Solid);
@@ -570,7 +599,9 @@ public sealed class RedactVideoWindow : VideoToolWindow
         Body.Children.Add(Text("Draw a box on the picture. Each box gets a lane: drag its ends to choose when it's visible.", "Petal.Caption"));
         Body.Children.Add(new ScrollViewer { Content = _lanes, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 0) });
         Body.Children.Add(_scrub);
-        _scrub.ValueChanged += (_, e) => Seek(e.NewValue * Duration);
+        ScrubBar = _scrub;
+        // The bar follows playback without seeking, which would stop it.
+        _scrub.ValueChanged += (_, e) => { if (!_following) Seek(e.NewValue * Duration); };
         Body.Children.Add(Transport);
         PrimaryButton.Content = L.T("Save Redacted Copy");
         PrimaryButton.Click += (_, _) => Apply();
@@ -586,9 +617,23 @@ public sealed class RedactVideoWindow : VideoToolWindow
         return Task.CompletedTask;
     }
 
+    internal RedactionCanvas Canvas => _canvas;
+
+    /// <summary>The rows of the boxes' lanes, or the line that says there are none.</summary>
+    internal Panel Lanes => _lanes;
+
     protected override void OnPositionChanged(double seconds)
     {
+        _following = true;
         if (Math.Abs(_scrub.Value * Duration - seconds) > 0.01) _scrub.Value = seconds / Duration;
+        _following = false;
+    }
+
+    protected override void PlaybackStateChanged(bool playing)
+    {
+        // The boxes stay over the playing video; only the still picture under them makes way for it.
+        _canvas.Source = playing ? null : _still;
+        base.PlaybackStateChanged(playing);
     }
 
     private void SyncFill()
@@ -603,6 +648,10 @@ public sealed class RedactVideoWindow : VideoToolWindow
     private void SyncLanes()
     {
         var boxes = _canvas.Boxes;
+        // A box being drawn or moved changes nothing here; its lane keeps its place and what was dragged on it.
+        if (boxes.SequenceEqual(_shown) && (boxes.Count > 0 || _lanes.Children.Count > 0))
+            return;
+        _shown = [.. boxes];
         foreach (var gone in _laneFor.Keys.Except(boxes).ToList())
             _laneFor.Remove(gone);
         foreach (var box in boxes.Where(b => !_laneFor.ContainsKey(b)))
@@ -619,9 +668,9 @@ public sealed class RedactVideoWindow : VideoToolWindow
             label.Width = 18;
             DockPanel.SetDock(label, Dock.Left);
             row.Children.Add(label);
-            var border = new RoundedFrame { CornerRadius = new CornerRadius(7), Child = _laneFor[box] };
+            // A lane is taken from its old frame before it goes in a new one: WPF refuses an element two parents.
             if (_laneFor[box].Parent is Border old) old.Child = null;
-            border.Child = _laneFor[box];
+            var border = new RoundedFrame { CornerRadius = new CornerRadius(7), Child = _laneFor[box] };
             row.Children.Add(border);
             _lanes.Children.Add(row);
         }
@@ -638,8 +687,7 @@ public sealed class RedactVideoWindow : VideoToolWindow
             return new Petal.Engines.Media.RedactionBox((int)b.Rect.X, (int)b.Rect.Y, (int)Math.Max(2, b.Rect.Width), (int)Math.Max(2, b.Rect.Height), range?.Start ?? 0, range?.End ?? 0);
         }).ToList();
         var options = new RedactVideoOptions(boxes, _style.Value, ColorWell.Hex(_color.Color)) { Settings = Quality };
-        var output = OutputNaming.ForTool(File, Tool);
-        Run("Redacting video", "Video redacted", async (p, ct) => [await VideoTools.RedactAsync(File, output, options, p, ct)]);
+        Run("Redacting video", "Video redacted", async (p, ct) => [await VideoTools.RedactAsync(File, OutputNaming.ForTool(File, Tool), options, p, ct)]);
     }
 }
 
@@ -655,13 +703,15 @@ public sealed class OrderedFilesWindow : ToolWindow
         Body.Children.Add(SectionTitle(heading));
         Body.Children.Add(new ScrollViewer { Content = order, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         PrimaryButton.Content = action;
-        FooterNote = Path.GetFileName(OutputNaming.ForTool(files[0], tool));
+        // The result is named after the file on top, whichever that is by now.
+        void Name() => FooterNote = Path.GetFileName(OutputNaming.ForTool(order.Items.First(), tool));
+        Name();
+        order.Changed += Name;
         PrimaryButton.Click += (_, _) =>
         {
             var items = order.Items.ToList();
-            var output = OutputNaming.ForTool(items[0], tool);
             Close();
-            _ = jobs.RunAsync(running, done, [new WorkItem(items[0], L.P(items.Count, "{0} file", "{0} files"), async (p, ct) => [await run(items, output, p, ct)])], at);
+            _ = jobs.RunAsync(running, done, [new WorkItem(items[0], L.P(items.Count, "{0} file", "{0} files"), async (p, ct) => [await run(items, OutputNaming.ForTool(items[0], tool), p, ct)])], at);
         };
     }
 }

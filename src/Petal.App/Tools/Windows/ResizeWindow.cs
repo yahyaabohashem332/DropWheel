@@ -150,10 +150,22 @@ public sealed class ResizeImageWindow : ToolWindow
         Sync();
     }
 
+    /// <summary>
+    /// The preview turns and mirrors like the result will: as the engine does, turned first and mirrored after, so
+    /// after a quarter turn "flip horizontally" mirrors what is seen left to right.
+    /// </summary>
+    internal static System.Windows.Media.Transform PreviewTurn(int rotation, bool flipH, bool flipV)
+    {
+        var transform = new TransformGroup();
+        transform.Children.Add(new RotateTransform(rotation));
+        transform.Children.Add(new ScaleTransform(flipH ? -1 : 1, flipV ? -1 : 1));
+        return transform;
+    }
+
     private ImageTransform Transform()
     {
-        int.TryParse(_width.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var w);
-        int.TryParse(_height.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var h);
+        int.TryParse(Petal.Core.Util.PlainNumbers.Digits(_width.Text), NumberStyles.Integer, CultureInfo.CurrentCulture, out var w);
+        int.TryParse(Petal.Core.Util.PlainNumbers.Digits(_height.Text), NumberStyles.Integer, CultureInfo.CurrentCulture, out var h);
         return new ImageTransform
         {
             Mode = _mode.Value,
@@ -186,11 +198,7 @@ public sealed class ResizeImageWindow : ToolWindow
             _flipV ? L.T("upside down") : null,
         }.Where(s => s is not null));
 
-        // The preview turns and mirrors like the result will.
-        var transform = new TransformGroup();
-        transform.Children.Add(new ScaleTransform(_flipH ? -1 : 1, _flipV ? -1 : 1));
-        transform.Children.Add(new RotateTransform(_rotation));
-        _preview.LayoutTransform = transform;
+        _preview.LayoutTransform = PreviewTurn(_rotation, _flipH, _flipV);
 
         var t = Transform();
         bool ready = mode switch

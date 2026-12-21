@@ -40,6 +40,7 @@ public sealed class PdfPasswordWindow : ToolWindow
     private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private bool _unlocking;
     private IReadOnlyList<string> _targets = [];
+    private bool _closed;
 
     public PdfPasswordWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool.Name, 420)
     {
@@ -58,6 +59,7 @@ public sealed class PdfPasswordWindow : ToolWindow
         PrimaryButton.Click += async (_, _) => await ApplyAsync();
         FooterNote = FileLabel(files);
         Loaded += async (_, _) => await DetectAsync();
+        Closed += (_, _) => _closed = true;
     }
 
     private async Task DetectAsync()
@@ -125,6 +127,9 @@ public sealed class PdfPasswordWindow : ToolWindow
         {
             PrimaryButton.IsEnabled = false;
             var wrong = await Task.Run(() => targets.FirstOrDefault(f => !PdfSecurityTools.CanOpen(f, password)));
+            // Closed while the password was being checked: nothing is done.
+            if (_closed)
+                return;
             if (wrong is not null)
             {
                 Show(targets.Count == 1 ? "That password doesn't open this PDF." : L.F("That password doesn't open “{0}”.", Path.GetFileName(wrong)));
@@ -217,7 +222,7 @@ public sealed class PageNumbersWindow : ToolWindow
         _ => PageNumberPlace.BottomRight,
     };
 
-    private int Start => int.TryParse(_start.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var s) ? s : 1;
+    private int Start => int.TryParse(Petal.Core.Util.PlainNumbers.Digits(_start.Text), NumberStyles.Integer, CultureInfo.CurrentCulture, out var s) ? s : 1;
 
     private async Task LoadPageAsync()
     {

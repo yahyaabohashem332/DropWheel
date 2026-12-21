@@ -53,6 +53,8 @@ public sealed class OrganizePdfWindow : ToolWindow
         _grid.Changed += Sync;
         _resetOrder.Click += (_, _) => _grid.Load(_pageCount);
         PrimaryButton.Content = L.T("Save Organized PDF");
+        // Nothing to save until the pages are there.
+        PrimaryButton.IsEnabled = false;
         PrimaryButton.Click += (_, _) => Save();
         FooterNote = Path.GetFileName(OutputNaming.ForTool(file, tool));
         Closed += (_, _) => _view?.Dispose();
@@ -69,7 +71,7 @@ public sealed class OrganizePdfWindow : ToolWindow
             catch (Exception ex)
             {
                 Log.Error(ex, "Opening PDF to organize");
-                FooterNote = "Couldn't open this PDF.";
+                FooterNote = ex is PdfOpenException { NeedsPassword: true } ? "Remove the PDF's password first." : "Couldn't open this PDF.";
                 PrimaryButton.IsEnabled = false;
             }
         };
@@ -107,10 +109,10 @@ public sealed class OrganizePdfWindow : ToolWindow
     {
         var ops = _grid.Pages.Select(p => new PdfPageOperation(p.SourceIndex, p.Rotation)).ToList();
         var options = new PdfOrganizeOptions(_uniform.IsChecked == true);
-        var output = OutputNaming.ForTool(_file, _tool);
         Close();
         _ = _jobs.RunAsync("Organizing PDF", "PDF saved", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
         {
+            var output = OutputNaming.ForTool(_file, _tool);
             await PdfPageTools.OrganizeAsync(_file, output, ops, options, p, ct);
             return (IReadOnlyList<string>)[output];
         })], _at);

@@ -27,6 +27,19 @@ public static class PlainNumbers
     }
 
     /// <summary>
+    /// The digits 0–9 for any others typed (Arabic ٣, Persian ۳, Devanagari…), which .NET's parsing refuses
+    /// whatever the culture. Everything else stays as it is.
+    /// </summary>
+    public static string Digits(string text)
+    {
+        var chars = text.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] is < '0' or > '9' && CharUnicodeInfo.GetDecimalDigitValue(chars[i]) is >= 0 and var digit)
+                chars[i] = (char)('0' + digit);
+        return new string(chars);
+    }
+
+    /// <summary>
     /// Makes the PC's culture write plain numbers for this thread and every thread started after it.
     /// Called first thing at start-up.
     /// </summary>

@@ -143,9 +143,12 @@ public sealed class PdfEditorWindow : ToolWindow
     // ---------- the edit: what undo and redo keep ----------
     private List<PdfPageItem> _items = [];
     private Dictionary<string, string> _values = [];
-    private readonly Stack<(List<PdfPageItem> Items, Dictionary<string, string> Values)> _undoStack = new();
-    private readonly Stack<(List<PdfPageItem> Items, Dictionary<string, string> Values)> _redoStack = new();
-    private readonly HashSet<string> _secrets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Stack<(List<PdfPageItem> Items, Dictionary<string, string> Values, HashSet<string> Secrets)> _undoStack = new();
+    private readonly Stack<(List<PdfPageItem> Items, Dictionary<string, string> Values, HashSet<string> Secrets)> _redoStack = new();
+    /// <summary>Words found and marked; part of each undo step, so marks taken back take their words with them.</summary>
+    private HashSet<string> _secrets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource _life = new();
+    private bool _opening, _closed, _saving;
     private string? _editingField;
     private bool _syncing;
 
@@ -255,10 +258,17 @@ public sealed class PdfEditorWindow : ToolWindow
         Loaded += async (_, _) => await OpenAsync(null);
         Closing += (_, e) =>
         {
+            // Words still in their box count as a change.
+            CommitEditor();
             if (ConfirmClose && IsDirty && !AskToDiscard())
                 e.Cancel = true;
         };
-        Closed += (_, _) => _session?.Dispose();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _life.Cancel();
+            _session?.Dispose();
+        };
     }
 
     // ---------- for tests and snapshots ----------
@@ -345,10 +355,19 @@ public sealed class PdfEditorWindow : ToolWindow
                 var glyph = ThemedIcon(icon, 17);
                 glyph.HorizontalAlignment = HorizontalAlignment.Center;
                 glyph.VerticalAlignment = VerticalAlignment.Center;
-                var tile = new Border { Width = 34, Height = 32, CornerRadius = new CornerRadius(8), Margin = new Thickness(1), Cursor = Cursors.Hand, ToolTip = L.T(tip), Child = glyph, Background = Brushes.Transparent };
+                var tile = new Border { Width = 34, Height = 32, CornerRadius = new CornerRadius(8), Margin = new Thickness(1), Cursor = Cursors.Hand, ToolTip = L.T(tip), Child = glyph, Background = Brushes.Transparent, Focusable = true };
                 System.Windows.Automation.AutomationProperties.SetName(tile, L.T(tip));
                 var chosen = tool;
                 tile.MouseLeftButtonUp += async (_, _) => await ChooseToolAsync(chosen);
+                // Reached with Tab and chosen with Enter or Space, as a button is.
+                tile.KeyDown += async (_, e) =>
+                {
+                    if (e.Key is Key.Enter or Key.Space)
+                    {
+                        e.Handled = true;
+                        await ChooseToolAsync(chosen);
+                    }
+                };
                 _tiles[tool] = tile;
                 row.Children.Add(tile);
             }
@@ -440,10 +459,19 @@ public sealed class PdfEditorWindow : ToolWindow
 
     private async Task OpenAsync(string? password)
     {
+        // A second press of Open while the file opens, or a window closed meanwhile, opens nothing more.
+        if (_opening || _session is not null || _closed)
+            return;
+        _opening = true;
         try
         {
             var file = _file;
             var session = await Task.Run(() => PdfEditSession.Open(file, password));
+            if (_closed)
+            {
+                session.Dispose();
+                return;
+            }
             _session = session;
             _fields = session.Fields.ToList();
             foreach (var field in _fields)
@@ -462,7 +490,11 @@ public sealed class PdfEditorWindow : ToolWindow
             Log.Error(ex, "Opening PDF to edit");
             ShowMessage(L.T("Couldn't open this PDF."));
         }
-        _opened.TrySetResult();
+        finally
+        {
+            _opening = false;
+            _opened.TrySetResult();
+        }
     }
 
     private void AskPassword(bool wrong)
@@ -945,7 +977,7 @@ public sealed class PdfEditorWindow : ToolWindow
 
     private void Remember()
     {
-        _undoStack.Push((_items.ToList(), new Dictionary<string, string>(_values)));
+        _undoStack.Push((_items.ToList(), new Dictionary<string, string>(_values), new HashSet<string>(_secrets, _secrets.Comparer)));
         _redoStack.Clear();
         _editingField = null;
     }
@@ -955,8 +987,8 @@ public sealed class PdfEditorWindow : ToolWindow
         CommitEditor();
         if (_undoStack.Count == 0)
             return;
-        _redoStack.Push((_items, _values));
-        (_items, _values) = _undoStack.Pop();
+        _redoStack.Push((_items, _values, _secrets));
+        (_items, _values, _secrets) = _undoStack.Pop();
         AfterHistory();
     }
 
@@ -965,8 +997,8 @@ public sealed class PdfEditorWindow : ToolWindow
         CommitEditor();
         if (_redoStack.Count == 0)
             return;
-        _undoStack.Push((_items, _values));
-        (_items, _values) = _redoStack.Pop();
+        _undoStack.Push((_items, _values, _secrets));
+        (_items, _values, _secrets) = _redoStack.Pop();
         AfterHistory();
     }
 
@@ -1036,7 +1068,11 @@ public sealed class PdfEditorWindow : ToolWindow
     /// <summary>The window's keys. True when one was used here.</summary>
     internal bool HandleKey(Key key, ModifierKeys modifiers, object? focused)
     {
-        bool control = modifiers.HasFlag(ModifierKeys.Control);
+        // AltGr arrives as Ctrl+Alt: with it, keys write letters (ś, ż on a Polish keyboard) and are no shortcuts.
+        bool control = modifiers.HasFlag(ModifierKeys.Control) && !modifiers.HasFlag(ModifierKeys.Alt);
+        // While it saves nothing changes, so what is saved is all there is.
+        if (_saving)
+            return control && key is Key.S or Key.Z or Key.Y || key == Key.Delete;
         // Words being typed on a page keep their own keys, except the ones that end it.
         bool typing = _editor is not null && ReferenceEquals(focused, _editor);
         if (control && key == Key.S)
@@ -1050,6 +1086,14 @@ public sealed class PdfEditorWindow : ToolWindow
             return true;
         if (typing)
             return false;
+        // A box of the window's own, such as Find's, undoes its own typing.
+        if (control && key is Key.Z or Key.Y && focused is TextBox box && !_fieldControls.Values.Any(c => c.Contains(box)))
+            return false;
+        if (control && key == Key.Z && modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            Redo();
+            return true;
+        }
         if (control && key == Key.Z)
         {
             Undo();
@@ -1284,10 +1328,10 @@ public sealed class PdfEditorWindow : ToolWindow
                 break;
             case PdfReplaceItem retyped:
                 OpenEditor(page, new PdfArea(retyped.Area.Left, retyped.Area.Top, Math.Max(retyped.Area.Width + 40, 80), retyped.Area.Height), retyped.Text, retyped.Size, retyped.Colour, retyped.Bold, false,
-                    value => Replace(retyped, retyped with { Text = value }));
+                    value => { if (value != retyped.Text) Replace(retyped, retyped with { Text = value }); });
                 break;
             case PdfNoteItem note:
-                OpenNoteEditor(note.Page, note.Area, note.Text, value => { if (value.Length == 0) { _selected = note; DeleteSelected(); } else Replace(note, note with { Text = value }); });
+                OpenNoteEditor(note.Page, note.Area, note.Text, value => { if (value.Length == 0) { _selected = note; DeleteSelected(); } else if (value != note.Text) Replace(note, note with { Text = value }); });
                 break;
         }
     }
@@ -1300,21 +1344,33 @@ public sealed class PdfEditorWindow : ToolWindow
             DeleteSelected();
             return;
         }
+        // Looked at and left as it was: no undo step, and Redo stays.
+        if (value == item.Text)
+            return;
         Replace(item, item with { Text = value, Area = item.Area with { Height = Math.Max(item.Area.Height, HeightOf(value, item.Size, item.Bold, item.Area.Width)) } });
     }
 
     private void BeginNewText(int index, Point p)
     {
-        double width = Math.Clamp(_pages[index].WidthInPoints - p.X - 6, 40, 280);
         double top = Math.Max(0, p.Y - _size * 0.7);
-        var area = new PdfArea(p.X, top, width, _size * PdfEditorDrawing.LineStep + 2);
         int colour = ColourNow();
         bool bold = _boldNow;
         double size = _size;
-        OpenEditor(index, area, "", size, colour, bold, true, value =>
+        double pageWidth = _pages[index].WidthInPoints;
+        // A line begins at the click: the box spreads to its right, or to its left for Arabic, Persian or Urdu, whose
+        // lines begin on the right. The interface's direction guesses; the words typed decide.
+        PdfArea Box(FlowDirection direction)
         {
-            if (value.Trim().Length > 0)
-                Add(new PdfTextItem(index, area with { Height = HeightOf(value, size, bold, width) }, value, size, colour, bold));
+            bool rtl = direction == FlowDirection.RightToLeft;
+            double width = Math.Clamp((rtl ? p.X : pageWidth - p.X) - 6, 40, 280);
+            return new PdfArea(rtl ? Math.Max(0, p.X - width) : p.X, top, width, size * PdfEditorDrawing.LineStep + 2);
+        }
+        OpenEditor(index, Box(L.Direction), "", size, colour, bold, true, value =>
+        {
+            if (value.Trim().Length == 0)
+                return;
+            var area = Box(DirectionOf(value));
+            Add(new PdfTextItem(index, area with { Height = HeightOf(value, size, bold, area.Width) }, value, size, colour, bold));
         });
     }
 
@@ -1626,6 +1682,8 @@ public sealed class PdfEditorWindow : ToolWindow
 
     private void OpenEditor(int index, PdfArea area, string text, double size, int colour, bool bold, bool multiLine, Action<string> commit)
     {
+        // One box at a time: a double click opens on its press and again on its release.
+        CommitEditor();
         var view = _pages[index];
         view.Build();
         var box = new TextBox
@@ -1673,6 +1731,7 @@ public sealed class PdfEditorWindow : ToolWindow
 
     private void OpenNoteEditor(int index, PdfArea area, string text, Action<string> commit)
     {
+        CommitEditor();
         var view = _pages[index];
         view.Build();
         var box = new TextBox
@@ -2013,8 +2072,13 @@ public sealed class PdfEditorWindow : ToolWindow
             for (var parent = VisualTreeHelper.GetParent(inner); parent is not null && at < 0; parent = VisualTreeHelper.GetParent(parent))
                 if (parent is FrameworkElement { Tag: ValueTuple<PdfFormField, int> upper })
                     at = _tabOrder.IndexOf(upper);
+        // Tab goes into the form from the pages, and on from its last field to the window's tools and buttons.
+        if (at < 0 && focused is not (null or ScrollViewer or Window))
+            return false;
         for (int step = 1; step <= _tabOrder.Count; step++)
         {
+            if (at >= 0 && (back ? at - step < 0 : at + step >= _tabOrder.Count))
+                return false;
             int next = ((at + (back ? -step : step)) % _tabOrder.Count + _tabOrder.Count) % _tabOrder.Count;
             if (at < 0 && back)
                 next = _tabOrder.Count - step;
@@ -2058,13 +2122,19 @@ public sealed class PdfEditorWindow : ToolWindow
         _findButton.IsEnabled = false;
         try
         {
-            var found = await _session.FindAsync(phrase);
+            // Read away from the window, which stays alive meanwhile; closing stops the reading.
+            var session = _session;
+            var found = await Task.Run(() => session.FindAsync(phrase, null, _life.Token));
+            if (_closed)
+                return;
             MarkFound(found);
             if (found.Count > 0)
                 _secrets.Add(phrase);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (ex is OperationCanceledException)
+                return;
             Log.Error(ex, "Finding words in a PDF");
             ShowStatus(L.T("Couldn't search this PDF."));
         }
@@ -2079,13 +2149,18 @@ public sealed class PdfEditorWindow : ToolWindow
         _privateButton.IsEnabled = false;
         try
         {
-            var found = await _session.FindPrivateAsync();
+            var session = _session;
+            var found = await Task.Run(() => session.FindPrivateAsync(null, _life.Token));
+            if (_closed)
+                return;
             MarkFound(found);
             foreach (var one in found)
                 _secrets.Add(one.Text);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (ex is OperationCanceledException)
+                return;
             Log.Error(ex, "Finding private details in a PDF");
             ShowStatus(L.T("Couldn't search this PDF."));
         }
@@ -2131,14 +2206,26 @@ public sealed class PdfEditorWindow : ToolWindow
         if (_session is not { } session)
             return;
         var request = BuildRequest();
-        var output = OutputNaming.ForTool(_file, _tool);
         PdfEditResult? result = null;
         PrimaryButton.IsEnabled = false;
-        await _jobs.RunAsync("Saving PDF", "PDF saved", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+        // Nothing can be changed while it saves: the window closes after, and a change made meanwhile would be lost.
+        _saving = true;
+        _root.IsEnabled = false;
+        try
         {
-            result = await session.SaveAsync(request, output, p, ct);
-            return (IReadOnlyList<string>)[output];
-        })], _at, _ => Outcome(result));
+            await _jobs.RunAsync("Saving PDF", "PDF saved", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+            {
+                // Named as the work starts, so the name stays apart from other work's.
+                var output = OutputNaming.ForTool(_file, _tool);
+                result = await session.SaveAsync(request, output, p, ct);
+                return (IReadOnlyList<string>)[output];
+            })], _at, _ => Outcome(result));
+        }
+        finally
+        {
+            _saving = false;
+            _root.IsEnabled = true;
+        }
         PrimaryButton.IsEnabled = true;
         // Kept open if it didn't work, so nothing typed is lost.
         if (result is not null)

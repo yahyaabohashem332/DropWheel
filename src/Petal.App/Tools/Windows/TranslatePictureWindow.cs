@@ -47,6 +47,7 @@ public sealed class TranslatePictureWindow : ToolWindow
     private string _readHint = "";
     private bool _translated;
     private bool _busy;
+    private bool _saved;
 
     public TranslatePictureWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : this(tool, files, jobs, at, null, null)
     {
@@ -87,7 +88,13 @@ public sealed class TranslatePictureWindow : ToolWindow
         _into.Changed += _ => Choose();
         _model.Ready += Sync;
         _model.Switched += Sync;
-        _eraser.Ready += Sync;
+        // Lines waiting for the eraser come off as soon as it is here.
+        _eraser.Ready += () =>
+        {
+            Sync();
+            if (_translated)
+                Later();
+        };
         _original.Checked += (_, _) => ShowCurrent();
         _original.Unchecked += (_, _) => ShowCurrent();
         _redraw.Tick += (_, _) =>
@@ -129,6 +136,9 @@ public sealed class TranslatePictureWindow : ToolWindow
     }
 
     private string From => _from.Value == "auto" ? _guessed : _from.Value;
+
+    /// <summary>A translated picture, perhaps corrected by hand, that closing would lose.</summary>
+    internal override bool HasUnsavedWork => _translated && !_saved && _files.Count == 1;
 
     private bool RightToLeft => _into.Value is "ar" or "fa" or "ur";
 
@@ -215,8 +225,12 @@ public sealed class TranslatePictureWindow : ToolWindow
         _where.Text = same ? L.T("The file is already in this language.")
             : CloudAi.CanTranslate ? L.F("The text goes to {0}, on your own API key.", CloudAi.Name(CloudAi.Translating!.Provider))
             : L.T("It runs on this PC: the file doesn't leave it.");
-        bool can = !_busy && !same && (_translated || (_model.IsReady && (!_eraser.Wanted || _eraser.IsReady)));
+        // A line no longer kept that is still on the picture: saving now would print the translation over it.
+        bool waiting = _translated && _work is { } work && work.Blocks.Any(b => !b.Keep && !_erased.Contains(b));
+        bool can = !_busy && !same && !waiting && (_translated || (_model.IsReady && (!_eraser.Wanted || _eraser.IsReady)));
         PrimaryButton.IsEnabled = can && (_files.Count > 1 || _work is { Blocks.Count: > 0 });
+        // The languages stay as they are while a picture is read or translated, so what is shown is in the one named.
+        _from.IsEnabled = _into.IsEnabled = !_busy;
         FooterNote = _files.Count == 1 ? Path.GetFileName(OutputFor(_files[0], _into.Value)) : L.P(_files.Count, "{0} file", "{0} files");
     }
 
@@ -329,6 +343,7 @@ public sealed class TranslatePictureWindow : ToolWindow
     {
         _redraw.Stop();
         _redraw.Start();
+        Sync();
     }
 
     /// <summary>After a correction. Text that was kept until now has to come off the picture first.</summary>
@@ -372,6 +387,7 @@ public sealed class TranslatePictureWindow : ToolWindow
         }
         Compose(work);
         Report(work);
+        Sync();
     }
 
     private void Save()
@@ -379,10 +395,12 @@ public sealed class TranslatePictureWindow : ToolWindow
         if (_work is not { } work)
             return;
         var pixels = PictureTranslation.Compose(work, _into.Value);
-        var output = OutputFor(_files[0], _into.Value);
+        var into = _into.Value;
+        _saved = true;
         Close();
         _ = _jobs.RunAsync("Saving", "Translated", [new WorkItem(_files[0], Path.GetFileName(_files[0]), async (_, ct) =>
         {
+            var output = OutputFor(_files[0], into);
             await PictureTranslation.SaveAsync(work, pixels, output, ct);
             return (IReadOnlyList<string>)[output];
         })], _at);

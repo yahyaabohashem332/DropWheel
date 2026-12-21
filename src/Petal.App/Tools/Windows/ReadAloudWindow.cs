@@ -106,8 +106,13 @@ public sealed class ReadAloudWindow : ToolWindow
     {
         try
         {
-            var culture = CultureInfo.GetCultureInfo(tag);
-            return L.IsArabic ? culture.Parent.NativeName is { Length: > 0 } native && culture.TwoLetterISOLanguageName == "ar" ? native : culture.Parent.DisplayName : culture.Parent.EnglishName;
+            // Each language by its own name, as the language lists elsewhere show them: the same in every interface.
+            var language = CultureInfo.GetCultureInfo(tag).Parent;
+            var code = language.TwoLetterISOLanguageName;
+            if (LanguageChoice.NameOf(code) is var known && known != code)
+                return known;
+            var native = language.NativeName;
+            return native.Length == 0 ? tag : char.ToUpper(native[0], language) + native[1..];
         }
         catch (CultureNotFoundException)
         {
@@ -173,6 +178,7 @@ public sealed class ReadAloudWindow : ToolWindow
         var wav = Path.Combine(Path.GetTempPath(), "Petal", $"preview-{Guid.NewGuid():N}.wav");
         _preview = new CancellationTokenSource();
         _listen.Content = L.T("Stop");
+        bool failed = false;
         try
         {
             await Task.Run(() => Speech.SpeakToFileAsync(sample, voice, _rate.Value, wav, null, null, _preview.Token));
@@ -195,7 +201,7 @@ public sealed class ReadAloudWindow : ToolWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error(ex, "Previewing a voice");
-            FooterNote = L.T("That voice didn't work.");
+            failed = true;
         }
         finally
         {
@@ -205,6 +211,9 @@ public sealed class ReadAloudWindow : ToolWindow
             try { File.Delete(wav); } catch (IOException) { }
             Sync();
         }
+        // After Sync, which would put the file's name back over it.
+        if (failed)
+            FooterNote = L.T("That voice didn't work.");
     }
 
     private void Save()
