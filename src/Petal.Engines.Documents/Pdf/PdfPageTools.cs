@@ -43,6 +43,7 @@ public static class PdfPageTools
         Task.Run<IReadOnlyList<string>>(() =>
         {
             using var source = PdfSharpIO.Open(input, PdfDocumentOpenMode.Import, password);
+            var importer = new PdfPageImporter(source);
             var stem = Petal.Core.Formats.Formats.BaseName(input);
             var count = source.PageCount;
             var existing = Directory.Exists(outputFolder);
@@ -61,7 +62,10 @@ public static class PdfPageTools
                     using var single = new PdfDocument();
                     single.Version = Math.Max(single.Version, source.Version);
                     CopyInfo(source, single);
-                    single.AddPage(source.Pages[i]);
+                    var pages = importer.Into(single);
+                    pages.Add(i);
+                    pages.Finish();
+                    PdfLeftovers.DropUnused(single);
                     var name = Petal.Core.Jobs.OutputNaming.Unique(target, $"{stem} {i + 1}", "pdf");
                     SafeOutput.Write(name, temp => PdfSharpIO.Save(single, temp));
                     names.Add(Path.GetFileName(name));
@@ -97,8 +101,10 @@ public static class PdfPageTools
                     CopyInfo(source, merged);
                 merged.Version = Math.Max(merged.Version, source.Version);
                 var map = new Dictionary<PdfPage, PdfPage>(ReferenceEqualityComparer.Instance);
+                var pages = new PdfPageImporter(source).Into(merged);
                 for (var i = 0; i < source.PageCount; i++)
-                    map[source.Pages[i]] = merged.AddPage(source.Pages[i]);
+                    map[source.Pages[i]] = pages.Add(i);
+                pages.Finish();
 
                 if (source.PageCount > 0)
                 {
@@ -168,6 +174,7 @@ public static class PdfPageTools
             result.Version = Math.Max(result.Version, source.Version);
             CopyInfo(source, result);
             var map = new Dictionary<PdfPage, PdfPage>(ReferenceEqualityComparer.Instance);
+            var kept = new PdfPageImporter(source, attachments: true).Into(result);
             for (var i = 0; i < pages.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -177,11 +184,14 @@ public static class PdfPageTools
                 if (op.Rotation % 90 != 0)
                     throw new ArgumentException("Rotation must be a multiple of 90 degrees.", nameof(pages));
                 var sourcePage = source.Pages[op.SourcePageIndex];
-                var page = result.AddPage(sourcePage);
+                var page = kept.Add(op.SourcePageIndex);
                 map.TryAdd(sourcePage, page);
                 page.Rotate = (((page.Rotate + op.Rotation) % 360) + 360) % 360;
                 progress?.Report(0.8 * (i + 1) / pages.Count);
             }
+            kept.Finish();
+            if (pages.Select(p => p.SourcePageIndex).Distinct().Count() < source.PageCount)
+                PdfLeftovers.DropUnused(result);
             if (options.UniformWidth)
                 MakeUniformWidth(result);
             CopyOutlines(source.Outlines, () => result.Outlines, map);
@@ -195,7 +205,7 @@ public static class PdfPageTools
         static double DisplayedWidth(PdfPage p)
         {
             var box = PdfSharpIO.VisibleBox(p);
-            return p.Rotate is 90 or 270 ? box.Height : box.Width;
+            return OnItsSide(p) ? box.Height : box.Width;
         }
         var target = document.Pages.Cast<PdfPage>().Min(DisplayedWidth);
         foreach (PdfPage page in document.Pages)
@@ -228,14 +238,17 @@ public static class PdfPageTools
             var (width, height) = w > h ? (longSide, shortSide) : (shortSide, longSide);
             if (Math.Abs(w - width) < 0.5 && Math.Abs(h - height) < 0.5)
                 continue;
-            FitPage(page, page.Rotate is 90 or 270 ? (height, width) : (width, height));
+            FitPage(page, OnItsSide(page) ? (height, width) : (width, height));
         }
     }
+
+    /// <summary>Turned a quarter either way, which a file may also write as -90 or 450.</summary>
+    private static bool OnItsSide(PdfPage page) => PdfStamper.Normal(page.Rotate) is 90 or 270;
 
     private static (double Width, double Height) Displayed(PdfPage page)
     {
         var box = PdfSharpIO.VisibleBox(page);
-        return page.Rotate is 90 or 270 ? (box.Height, box.Width) : (box.Width, box.Height);
+        return OnItsSide(page) ? (box.Height, box.Width) : (box.Width, box.Height);
     }
 
     private static (double, double) ShortLong((double W, double H) s) => s.W < s.H ? (s.W, s.H) : (s.H, s.W);

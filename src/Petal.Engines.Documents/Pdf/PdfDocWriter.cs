@@ -251,6 +251,15 @@ internal sealed class PdfDocWriter
         var (rows, columns) = TableLayout.Layout(model);
         if (rows.Count == 0 || columns == 0)
             return;
+        // A table of one column, or with something in one cell only, is a frame round what it holds (a saved e-mail's, an old
+        // web page's): that goes on the page as it is, free to run over pages, which a table's row can't.
+        var filled = rows.SelectMany(r => r).Where(s => !s.IsContinuation && s.Cell.Blocks.Count > 0).ToList();
+        if (columns == 1 || filled.Count == 1)
+        {
+            foreach (var block in filled.SelectMany(s => s.Cell.Blocks))
+                AddBlock(target, block, indent, null);
+            return;
+        }
         var available = _contentWidth - indent;
         var widths = ColumnWidths(model, rows, columns, available);
 
@@ -263,31 +272,42 @@ internal sealed class PdfDocWriter
         table.RightPadding = 4;
         table.Rows.LeftIndent = Unit.FromPoint(indent);
         table.Style = "TableText";
-        foreach (var w in widths)
+        // A right-to-left table starts at the right: its first column is drawn last.
+        var rtl = model.RightToLeft;
+        foreach (var w in rtl ? widths.AsEnumerable().Reverse() : widths)
             table.AddColumn(Unit.FromPoint(w));
 
+        int Span(GridCell slot) => Math.Min(slot.ColSpan, columns - slot.Column);
+        double CellWidth(GridCell slot) => Enumerable.Range(slot.Column, Span(slot)).Sum(i => widths[i]) - 8;
         for (var r = 0; r < rows.Count; r++)
         {
-            var row = table.AddRow();
             var header = model.Rows[r].IsHeader;
-            if (header)
+            // A row can't break across pages, and one taller than a page runs off its foot: a row with a cell that long goes
+            // over several rows, its cells' contents shared out between them. Rows joined to others by a merged cell stay whole.
+            var slots = rows[r].Where(s => !s.IsContinuation && s.Column < columns).ToList();
+            bool spanned = rows[r].Any(s => s.IsContinuation || s.Cell.RowSpan > 1);
+            var parts = slots.ToDictionary(s => s, s => spanned ? [s.Cell.Blocks.ToList()] : Shares(s.Cell.Blocks, CellWidth(s)));
+            int count = parts.Values.Select(p => p.Count).DefaultIfEmpty(1).Max();
+            for (var part = 0; part < count; part++)
             {
-                row.HeadingFormat = true;
-                row.Shading.Color = MDoc.Color.FromRgb(0xF2, 0xF2, 0xF2);
-                row.Format.Font.Bold = true;
-            }
-            foreach (var slot in rows[r])
-            {
-                if (slot.IsContinuation || slot.Column >= columns)
-                    continue;
-                var cell = row.Cells[slot.Column];
-                if (slot.ColSpan > 1)
-                    cell.MergeRight = Math.Min(slot.ColSpan, columns - slot.Column) - 1;
-                if (slot.Cell.RowSpan > 1)
-                    cell.MergeDown = Math.Min(slot.Cell.RowSpan, rows.Count - r) - 1;
-                var cellWidth = Enumerable.Range(slot.Column, Math.Min(slot.ColSpan, columns - slot.Column)).Sum(i => widths[i]) - 8;
-                foreach (var block in slot.Cell.Blocks)
-                    AddCellBlock(cell, block, cellWidth, header);
+                var row = table.AddRow();
+                if (header)
+                {
+                    row.HeadingFormat = true;
+                    row.Shading.Color = MDoc.Color.FromRgb(0xF2, 0xF2, 0xF2);
+                    row.Format.Font.Bold = true;
+                }
+                foreach (var slot in slots)
+                {
+                    var cell = row.Cells[rtl ? columns - slot.Column - Span(slot) : slot.Column];
+                    if (slot.ColSpan > 1)
+                        cell.MergeRight = Span(slot) - 1;
+                    if (slot.Cell.RowSpan > 1)
+                        cell.MergeDown = Math.Min(slot.Cell.RowSpan, rows.Count - r) - 1;
+                    if (part < parts[slot].Count)
+                        foreach (var block in parts[slot][part])
+                            AddCellBlock(cell, block, CellWidth(slot), header);
+                }
             }
         }
         // Space after the table, which MigraDoc does not add on its own.
@@ -332,6 +352,44 @@ internal sealed class PdfDocWriter
                     AddCellBlock(cell, inner, width, header);
                 break;
         }
+    }
+
+    /// <summary>A cell's contents in shares that each fit well within a page, by a rough measure of their height.</summary>
+    private static List<List<Block>> Shares(List<Block> blocks, double width)
+    {
+        double share = Paper.ContentHeightPt * 0.5;
+        var shares = new List<List<Block>> { new() };
+        double tall = 0;
+        foreach (var block in blocks)
+        {
+            var height = Tall(block, width);
+            if (shares[^1].Count > 0 && tall + height > share)
+            {
+                shares.Add([]);
+                tall = 0;
+            }
+            shares[^1].Add(block);
+            tall += height;
+        }
+        return shares;
+    }
+
+    /// <summary>About how tall a block is in a table's cell: lines of 10-point text, a picture at the size it is drawn.</summary>
+    private static double Tall(Block block, double width)
+    {
+        static double Lines(string text, double width) =>
+            text.Split('\n').Sum(line => Math.Max(1, Math.Ceiling(line.Length * 5.0 / Math.Max(20, width)))) * 12 + 2;
+        return block switch
+        {
+            M.Paragraph p => Lines(p.Inlines.PlainText(), width),
+            Heading h => Lines(h.Inlines.PlainText(), width),
+            ImageBlock image => image.Image.FitSize(width, Paper.ContentHeightPt - 20).Item2 + 4,
+            M.ListBlock list => list.Items.Sum(item => item.Blocks.Sum(b => Tall(b, width))),
+            M.Table nested => nested.Rows.Count * 12,
+            M.CodeBlock code => (code.Text.Count(c => c == '\n') + 1) * 12,
+            Quote quote => quote.Blocks.Sum(b => Tall(b, width)),
+            _ => 12,
+        };
     }
 
     /// <summary>Column widths proportional to content length, each at least a readable minimum.</summary>
@@ -382,10 +440,14 @@ internal sealed class PdfDocWriter
             for (var i = 0; i < lines.Count; i++)
             {
                 if (i > 0) p.AddLineBreak();
-                var ft = p.AddFormattedText(lines[i]);
-                ft.Font.Name = PdfFonts.Arabic;
-                if (allBold) ft.Bold = true;
-                if (allItalic) ft.Italic = true;
+                // Emoji, Chinese or Japanese inside an Arabic line need a font that has them; the rest is drawn in the Arabic one.
+                foreach (var (segment, font) in PdfFonts.SplitByFont(lines[i]))
+                {
+                    var ft = p.AddFormattedText(segment);
+                    ft.Font.Name = font ?? PdfFonts.Arabic;
+                    if (allBold) ft.Bold = true;
+                    if (allItalic) ft.Italic = true;
+                }
             }
             return;
         }

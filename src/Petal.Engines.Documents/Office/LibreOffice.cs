@@ -29,6 +29,8 @@ internal static class LibreOffice
         var ext = Path.GetExtension(input);
         var source = scratch.File("input" + ext);
         File.Copy(input, source);
+        // A read-only copy would keep the scratch folder, with the document in it, from being cleared away.
+        File.SetAttributes(source, FileAttributes.Normal);
 
         await Gate.WaitAsync(ct).ConfigureAwait(false);
         try

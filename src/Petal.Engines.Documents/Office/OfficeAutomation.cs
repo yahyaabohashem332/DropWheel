@@ -14,8 +14,9 @@ internal enum OfficeApp
 /// <summary>
 /// Drives Word, Excel and PowerPoint through late-bound COM for exact-layout PDF export.
 /// Each job runs on its own STA thread, invisibly, with alerts and macros off. The Office
-/// process Petal started is always quit, and killed if it hangs past the timeout or the job is
-/// cancelled; an instance the user already had open (PowerPoint shares one) is never quit.
+/// process Petal started is quit, and killed if it hangs past the timeout or the job is
+/// cancelled; an instance the user already had open (PowerPoint shares one) is never quit, and
+/// one the user has opened a document of their own in meanwhile is shown to them instead.
 /// </summary>
 internal static partial class OfficeAutomation
 {
@@ -86,7 +87,7 @@ internal static partial class OfficeAutomation
 
     /// <summary>Opens <paramref name="input"/> read-only in the Office app and exports it as PDF.</summary>
     public static Task ExportPdfAsync(OfficeApp app, string input, string outputPdf, TimeSpan timeout, CancellationToken ct) =>
-        RunAsync(app, timeout, ct, (application, _) =>
+        RunAsync(app, input, timeout, ct, (application, _) =>
         {
             switch (app)
             {
@@ -98,7 +99,7 @@ internal static partial class OfficeAutomation
 
     /// <summary>Saves a copy in another Office format (used to make legacy .ppt/.xls/.doc copies).</summary>
     public static Task SaveAsAsync(OfficeApp app, string input, string output, int fileFormat, TimeSpan timeout, CancellationToken ct) =>
-        RunAsync(app, timeout, ct, (application, _) =>
+        RunAsync(app, input, timeout, ct, (application, _) =>
         {
             switch (app)
             {
@@ -126,20 +127,96 @@ internal static partial class OfficeAutomation
             }
         });
 
-    private static async Task RunAsync(OfficeApp app, TimeSpan timeout, CancellationToken ct, Action<dynamic, int?> work)
+    /// <summary>What becomes of the Office instance once our document is closed.</summary>
+    internal enum Release { Quit, HandOver, Leave }
+
+    /// <summary>
+    /// Ours with nothing else open is quit. Ours with a document the user opened in it meanwhile (Office opens a double-clicked
+    /// file in a running instance) is shown to them and left running. One that was already running is the user's, and is left.
+    /// </summary>
+    internal static Release ReleaseOf(OfficeApp app, bool owned, int openDocuments)
     {
+        if (!owned && app == OfficeApp.PowerPoint)
+            return Release.Leave;
+        return openDocuments == 0 ? Release.Quit : Release.HandOver;
+    }
+
+    /// <summary>The documents open in the instance, or -1 when it can't say (taken as someone's).</summary>
+    private static int OpenDocuments(OfficeApp app, dynamic application)
+    {
+        try
+        {
+            return app switch
+            {
+                OfficeApp.Word => (int)application.Documents.Count,
+                OfficeApp.Excel => (int)application.Workbooks.Count,
+                _ => (int)application.Presentations.Count,
+            };
+        }
+        catch (Exception)
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>The instance as the user would have it: visible and asking its usual questions.</summary>
+    private static void HandOver(OfficeApp app, dynamic application)
+    {
+        switch (app)
+        {
+            case OfficeApp.Word:
+                TrySet(() => application.ScreenUpdating = true);
+                TrySet(() => application.DisplayAlerts = -1); // wdAlertsAll
+                break;
+            case OfficeApp.Excel:
+                TrySet(() => application.Interactive = true);
+                TrySet(() => application.ScreenUpdating = true);
+                TrySet(() => application.DisplayAlerts = true);
+                TrySet(() => application.EnableEvents = true);
+                break;
+            default:
+                TrySet(() => application.DisplayAlerts = 2); // ppAlertsAll
+                break;
+        }
+        if (app == OfficeApp.PowerPoint)
+            TrySet(() => application.Visible = -1); // msoTrue
+        else
+            TrySet(() => application.Visible = true);
+        TrySet(() => application.UserControl = true);
+    }
+
+    /// <summary>What one run knows about the Office process it started, shared with whoever waits for it.</summary>
+    private sealed class Job
+    {
+        public volatile bool Cancelled;
+        private int _pid;
+
+        public int? OwnedPid
+        {
+            get => Volatile.Read(ref _pid) is var pid and > 0 ? pid : null;
+            set => Volatile.Write(ref _pid, value ?? 0);
+        }
+    }
+
+    private static async Task RunAsync(OfficeApp app, string input, TimeSpan timeout, CancellationToken ct, Action<dynamic, int?> work)
+    {
+        if (app == OfficeApp.PowerPoint)
+            RefuseEncrypted(input);
         var gate = Gates[app];
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var name = ProcessName(app);
             var before = ProcessIds(name);
-            var ownedPid = new int?[1];
+            var job = new Job();
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Set once Office has been quit or handed back, which comes after the work's outcome.
+            var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var thread = new Thread(() =>
             {
                 dynamic? application = null;
+                bool owned = false;
                 try
                 {
                     var type = Type.GetTypeFromProgID(ProgId(app), throwOnError: true)!;
@@ -147,8 +224,14 @@ internal static partial class OfficeAutomation
                     int? pid = ProcessIdOf(app, (object)application, before);
                     // PowerPoint is single-instance: a pid that existed before belongs to the user.
                     if (pid is { } p && !before.Contains(p))
-                        ownedPid[0] = p;
-                    work(application, ownedPid[0]);
+                    {
+                        job.OwnedPid = p;
+                        owned = true;
+                    }
+                    // Cancelled while Office was starting: don't begin the work.
+                    if (job.Cancelled)
+                        throw new OperationCanceledException();
+                    work(application, job.OwnedPid);
                     done.TrySetResult();
                 }
                 catch (Exception ex)
@@ -161,10 +244,19 @@ internal static partial class OfficeAutomation
                     {
                         try
                         {
-                            if (ownedPid[0] is not null || app != OfficeApp.PowerPoint)
+                            switch (ReleaseOf(app, owned, OpenDocuments(app, (object)application)))
                             {
-                                if (app == OfficeApp.Word) application.Quit(SaveChanges: 0);
-                                else application.Quit();
+                                case Release.Quit when app == OfficeApp.Word:
+                                    application.Quit(SaveChanges: 0);
+                                    break;
+                                case Release.Quit:
+                                    application.Quit();
+                                    break;
+                                case Release.HandOver:
+                                    // Not ours to end any more: nothing may kill it now.
+                                    job.OwnedPid = null;
+                                    HandOver(app, (object)application);
+                                    break;
                             }
                         }
                         catch (Exception)
@@ -177,6 +269,7 @@ internal static partial class OfficeAutomation
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
                     GC.Collect();
+                    released.TrySetResult();
                 }
             })
             {
@@ -189,14 +282,20 @@ internal static partial class OfficeAutomation
             var finished = await Task.WhenAny(done.Task, Task.Delay(timeout, ct)).ConfigureAwait(false) == done.Task;
             if (!finished)
             {
+                job.Cancelled = true;
+                // Office may still be starting: wait to learn which process is ours, as any other may be the user's.
+                for (int waited = 0; job.OwnedPid is null && !released.Task.IsCompleted && waited < 15_000; waited += 200)
+                    await Task.Delay(200, CancellationToken.None).ConfigureAwait(false);
                 // Hung or cancelled: killing our Office process makes the pending COM call fail and the thread exit.
-                KillOwned(ownedPid[0], before, name);
-                await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None)).ConfigureAwait(false);
+                KillOwned(job.OwnedPid);
+                // An Office that was still starting quits itself once it sees the job was cancelled; make sure it went.
+                await Task.WhenAny(released.Task, Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None)).ConfigureAwait(false);
+                EnsureExited(job.OwnedPid);
                 ct.ThrowIfCancellationRequested();
                 throw new TimeoutException($"{app} did not finish within {timeout.TotalSeconds:0} seconds.");
             }
             thread.Join(TimeSpan.FromSeconds(10));
-            EnsureExited(ownedPid[0], before, name);
+            EnsureExited(job.OwnedPid);
             await done.Task.ConfigureAwait(false);
         }
         finally
@@ -254,47 +353,52 @@ internal static partial class OfficeAutomation
         return existing.Count == 1 ? existing.First() : null;
     }
 
-    private static void KillOwned(int? pid, HashSet<int> before, string name)
+    /// <summary>
+    /// Ends our Office process. Only one known to be ours, and not while it shows a window: then the user has it in front of
+    /// them, with their own work in it.
+    /// </summary>
+    private static void KillOwned(int? pid)
     {
-        var targets = pid is { } p ? [p] : ProcessIds(name).Except(before).ToList();
-        foreach (var id in targets)
+        if (pid is not { } id)
+            return;
+        try
         {
-            if (before.Contains(id))
-                continue;
-            try
-            {
-                using var process = Process.GetProcessById(id);
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit(5000);
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // Already exited.
-            }
+            using var process = Process.GetProcessById(id);
+            if (ShowsWindow(process))
+                return;
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Already exited.
         }
     }
 
-    /// <summary>After Quit the process should end on its own; if it lingers, end it.</summary>
-    private static void EnsureExited(int? pid, HashSet<int> before, string name)
+    private static bool ShowsWindow(Process process)
     {
-        var targets = pid is { } p ? [p] : ProcessIds(name).Except(before).ToList();
-        foreach (var id in targets)
+        process.Refresh();
+        var window = process.MainWindowHandle;
+        return window != 0 && IsWindowVisible(window);
+    }
+
+    /// <summary>After Quit our process should end on its own; if it lingers, end it.</summary>
+    private static void EnsureExited(int? pid)
+    {
+        if (pid is not { } id)
+            return;
+        try
         {
-            if (before.Contains(id))
-                continue;
-            try
+            using var process = Process.GetProcessById(id);
+            if (!process.WaitForExit(10_000) && !ShowsWindow(process))
             {
-                using var process = Process.GetProcessById(id);
-                if (!process.WaitForExit(10_000))
-                {
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit(5000);
-                }
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // Already exited.
-            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Already exited.
         }
     }
 
@@ -305,10 +409,9 @@ internal static partial class OfficeAutomation
         app.Visible = false;
         app.DisplayAlerts = 0; // wdAlertsNone
         TrySet(() => app.ScreenUpdating = false);
+        // ConfirmConversions and the dummy password below keep this file from asking anything; the matching Options are the
+        // user's own settings, which Office would keep after we quit.
         TrySet(() => app.AutomationSecurity = 3); // msoAutomationSecurityForceDisable
-        TrySet(() => app.Options.DoNotPromptForConvert = true);
-        TrySet(() => app.Options.ConfirmConversions = false);
-        TrySet(() => app.Options.SaveNormalPrompt = false);
         dynamic documents = app.Documents;
         try
         {
@@ -351,8 +454,8 @@ internal static partial class OfficeAutomation
         app.Visible = false;
         app.DisplayAlerts = false;
         TrySet(() => app.ScreenUpdating = false);
+        // UpdateLinks: 0 below stops the question about links; AskToUpdateLinks is the user's own setting, which Excel keeps.
         TrySet(() => app.Interactive = false);
-        TrySet(() => app.AskToUpdateLinks = false);
         TrySet(() => app.EnableEvents = false);
         TrySet(() => app.AutomationSecurity = 3);
         dynamic workbooks = app.Workbooks;
@@ -388,6 +491,30 @@ internal static partial class OfficeAutomation
     }
 
     // ───────────────────────────── PowerPoint ─────────────────────────────
+
+    /// <summary>
+    /// A presentation with a password to open would have PowerPoint wait on its own password box until the time runs out.
+    /// A new one is then a compound file and not a zip.
+    /// </summary>
+    internal static void RefuseEncrypted(string input)
+    {
+        var ext = Path.GetExtension(input).ToLowerInvariant();
+        if (ext is not (".pptx" or ".pptm" or ".ppsx" or ".ppsm" or ".potx" or ".potm"))
+            return;
+        Span<byte> head = stackalloc byte[8];
+        try
+        {
+            using var stream = File.OpenRead(input);
+            if (stream.ReadAtLeast(head, 8, throwOnEndOfStream: false) < 8)
+                return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+        if (head.SequenceEqual((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
+            throw new NotSupportedException("This presentation is protected by a password.");
+    }
 
     private static dynamic OpenPowerPoint(dynamic app, string input)
     {
@@ -442,4 +569,8 @@ internal static partial class OfficeAutomation
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint hwnd);
 }

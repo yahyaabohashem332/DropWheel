@@ -132,4 +132,24 @@ public sealed class OfficeCleaningTests
         using var original = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(input, false);
         Assert.Equal("Yahya", original.PackageProperties.Creator);
     }
+
+    [Fact]
+    public async Task A_read_only_office_file_is_cleaned_and_leaves_nothing_beside_it()
+    {
+        var dir = Fixtures.Instance.NewOutputDir("clean-read-only");
+        var input = Path.Combine(dir, "report.docx");
+        File.Copy(Fixtures.Instance.Get("docx"), input);
+        File.SetAttributes(input, FileAttributes.ReadOnly);
+        try
+        {
+            var output = Path.Combine(dir, "report Clean.docx");
+            await Petal.Engines.Documents.Office.OfficeMetadata.CleanAsync(input, output);
+            Assert.True(File.Exists(output));
+            Assert.Equal(["report Clean.docx", "report.docx"], Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray());
+        }
+        finally
+        {
+            File.SetAttributes(input, FileAttributes.Normal);
+        }
+    }
 }

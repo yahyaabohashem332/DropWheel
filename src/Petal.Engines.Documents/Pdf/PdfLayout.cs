@@ -21,8 +21,8 @@ internal sealed class PdfLine
         FontSize = WeightedMedian(words.Select(w => (w.FontSize, (double)w.Text.Length)));
         Bold = words.Where(w => w.Bold).Sum(w => w.Text.Length) >= 0.9 * chars;
         Italic = words.Where(w => w.Italic).Sum(w => w.Text.Length) >= 0.9 * chars;
-        Rtl = words.Count(w => w.IsRtl) * 2 > words.Count;
-        Ordered = Rtl ? words.OrderByDescending(w => w.Right).ToList() : words.OrderBy(w => w.Left).ToList();
+        Rtl = PdfReadingOrder.IsRightToLeft(words);
+        Ordered = PdfReadingOrder.Order(words, Rtl);
         Text = PdfLayout.JoinWords(Ordered);
     }
 
@@ -159,22 +159,25 @@ internal static partial class PdfLayout
         var sb = new StringBuilder();
         for (var i = 0; i < words.Count; i++)
         {
-            if (i > 0)
-            {
-                var a = words[i - 1];
-                var b = words[i];
-                var gap = a.IsRtl && b.IsRtl ? a.Left - b.Right : b.Left - a.Right;
-                if (gap > 0.1 * Math.Min(a.FontSize, b.FontSize))
-                    sb.Append(' ');
-            }
+            if (i > 0 && Spaced(words[i - 1], words[i]))
+                sb.Append(' ');
             sb.Append(words[i].Text);
         }
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Whether a space comes between two words read one after the other: as the line's reading order worked it out, else by the
+    /// gap between them on the page, whichever side of the first the second lies on.
+    /// </summary>
+    internal static bool Spaced(PdfWord a, PdfWord b) =>
+        b.SpaceBefore ?? Math.Max(b.Left - a.Right, a.Left - b.Right) > 0.1 * Math.Min(a.FontSize, b.FontSize);
+
     // ───────────────────────────── document analysis ─────────────────────────────
 
     private enum RawKind { Paragraph, ListItem, Table, Picture }
+
+    private enum MarkerKind { Number, Letter, Roman }
 
     private sealed class RawBlock
     {
@@ -183,6 +186,7 @@ internal static partial class PdfLayout
         public double MarkerX, ColumnLeft, ColumnRight;
         public bool Ordered;
         public int Number = 1;
+        public MarkerKind MarkerKind;
         public M.Table? Table;
         public PdfPicture? Picture;
         public int Page;
@@ -247,8 +251,15 @@ internal static partial class PdfLayout
         for (var p = 0; p < pages.Count; p++)
         {
             foreach (var row in pageRows[p])
-                row.Segments.RemoveAll(seg => Zone(pages[p], seg) is { } top &&
-                                              (counts.GetValueOrDefault((top, Key(seg))) >= threshold || PageNumber().IsMatch(Key(seg))));
+            {
+                var running = row.Segments.Where(seg => Zone(pages[p], seg) is { } top && counts.GetValueOrDefault((top, Key(seg))) >= threshold).ToHashSet();
+                // Numbers alone (a page number, or one that only looks like the same line on other pages) go only with the rest of
+                // their row: beside cells that stay they are values in a table.
+                bool rest(PdfLine seg) => row.Segments.All(other => other == seg || running.Contains(other));
+                var gone = row.Segments.Where(seg => running.Contains(seg) && (Key(seg).Any(char.IsLetter) || rest(seg))
+                                                     || Zone(pages[p], seg) is not null && PageNumber().IsMatch(Key(seg)) && rest(seg)).ToHashSet();
+                row.Segments.RemoveAll(gone.Contains);
+            }
             pageRows[p].RemoveAll(r => r.Segments.Count == 0);
         }
     }
@@ -350,8 +361,9 @@ internal static partial class PdfLayout
             for (var x = Math.Max(0, (int)s.Left); x < Math.Min(width, (int)Math.Ceiling(s.Right)); x++)
                 coverage[x]++;
         var max = coverage.Max();
-        var minX = (int)text.Min(s => s.Left) + 10;
-        var maxX = (int)text.Max(s => s.Right) - 10;
+        // Words can lie off the visible page (a crop box cuts into the page's text): only the page is looked at.
+        var minX = Math.Max(0, (int)text.Min(s => s.Left) + 10);
+        var maxX = Math.Min(width - 1, (int)text.Max(s => s.Right) - 10);
         var fs = text.Select(s => s.FontSize).Order().ElementAt(text.Count / 2);
 
         var gutters = new List<(double Left, double Right)>();
@@ -421,13 +433,13 @@ internal static partial class PdfLayout
 
             // Several segments that are not a table: read them in order as one line.
             var line = row.Count == 1 ? row[0] : new PdfLine(row.Where(s => s.Picture is null).SelectMany(s => s.Words).ToList());
-            if (MarkerOf(line) is { } marker)
+            if (MarkerOf(line, current) is { } marker)
             {
                 Close();
                 current = new RawBlock
                 {
                     Kind = RawKind.ListItem, Lines = [line], MarkerX = line.Rtl ? colRight - line.Right : line.Left,
-                    Ordered = marker.Ordered, Number = marker.Number, ColumnLeft = colLeft, ColumnRight = colRight,
+                    Ordered = marker.Ordered, Number = marker.Number, MarkerKind = marker.Kind, ColumnLeft = colLeft, ColumnRight = colRight,
                 };
                 continue;
             }
@@ -473,9 +485,10 @@ internal static partial class PdfLayout
         return true;
     }
 
-    private readonly record struct Marker(bool Ordered, int Number);
+    /// <summary>A list's marker: its number, and whether it is a bullet, a number, a letter or a Roman numeral.</summary>
+    private readonly record struct Marker(bool Ordered, int Number, MarkerKind Kind = MarkerKind.Number);
 
-    private static Marker? MarkerOf(PdfLine line)
+    private static Marker? MarkerOf(PdfLine line, RawBlock? before)
     {
         if (line.Ordered.Count < 2)
             return null;
@@ -489,12 +502,43 @@ internal static partial class PdfLayout
         if (m.Success)
         {
             var token = m.Groups[1].Value;
-            var number = int.TryParse(token, out var n) ? n : token.Length == 1 && char.IsLetter(token[0]) ? char.ToLowerInvariant(token[0]) - 'a' + 1 : 1;
             // "1." followed by text is a list; "2019." alone is a year, so cap the number.
-            if (number is >= 0 and <= 999)
-                return new Marker(true, number);
+            if (int.TryParse(token, out var number))
+                return number is >= 0 and <= 999 ? new Marker(true, number) : null;
+            // A letter or a Roman numeral is just as often an initial ("J. Smith") or the end of a word ("mix."): it is a marker
+            // only as the first of a list where a paragraph has ended, or as the next after the item before.
+            bool next(MarkerKind kind, int value) => before is { Kind: RawKind.ListItem } item && item.MarkerKind == kind && item.Number == value - 1;
+            bool opens = before is null or { Kind: not RawKind.Paragraph } || EndsParagraph(before.Lines[^1]);
+            int? letter = token.Length == 1 ? char.ToLowerInvariant(token[0]) - 'a' + 1 : null;
+            int? roman = RomanValue(token);
+            if (roman is { } r && (next(MarkerKind.Roman, r) || r == 1 && opens))
+                return new Marker(true, r, MarkerKind.Roman);
+            if (letter is { } l && (next(MarkerKind.Letter, l) || l == 1 && opens))
+                return new Marker(true, l, MarkerKind.Letter);
         }
         return null;
+    }
+
+    private static bool EndsParagraph(PdfLine line)
+    {
+        var text = line.Text.TrimEnd();
+        return text.Length == 0 || ".!?:;)".Contains(text[^1]);
+    }
+
+    /// <summary>The value of a Roman numeral written properly, or null.</summary>
+    private static int? RomanValue(string token)
+    {
+        var t = token.ToLowerInvariant();
+        if (t.Length == 0 || !RomanNumeral().IsMatch(t))
+            return null;
+        int total = 0;
+        for (int i = 0; i < t.Length; i++)
+        {
+            int value = Roman(t[i]), after = i + 1 < t.Length ? Roman(t[i + 1]) : 0;
+            total += value < after ? -value : value;
+        }
+        return total;
+        static int Roman(char c) => c switch { 'i' => 1, 'v' => 5, 'x' => 10, 'l' => 50, 'c' => 100, 'd' => 500, _ => 1000 };
     }
 
     // ───────────────────────────── tables ─────────────────────────────
@@ -816,8 +860,7 @@ internal static partial class PdfLayout
                 }
                 else
                 {
-                    var gap = prev.IsRtl && w.IsRtl ? prev.Left - w.Right : w.Left - prev.Right;
-                    separator = gap > 0.1 * Math.Min(prev.FontSize, w.FontSize) ? " " : "";
+                    separator = Spaced(prev, w) ? " " : "";
                 }
             }
 
@@ -845,4 +888,7 @@ internal static partial class PdfLayout
 
     [GeneratedRegex(@"^\(?(\d{1,3}|[a-zA-Z]|[ivxlcdm]{1,6}|[IVXLCDM]{1,6})[.)]$")]
     private static partial Regex NumberMarker();
+
+    [GeneratedRegex(@"^m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")]
+    private static partial Regex RomanNumeral();
 }
