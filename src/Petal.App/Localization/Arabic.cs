@@ -2679,7 +2679,6 @@ internal static class Arabic
         ["The table is copied. Paste it into a spreadsheet."] = "نُسخ الجدول. ألصقه في جدول بيانات.",
         ["Table copied"] = "نُسخ الجدول",
         ["Table"] = "جدول",
-        ["The table is saved in Documents."] = "حُفظ الجدول في المستندات.",
         ["Table saved"] = "حُفظ الجدول",
         ["The table couldn't be read."] = "تعذّرت قراءة الجدول.",
         ["Reading the table"] = "قراءة الجدول",
@@ -4226,5 +4225,11 @@ internal static class Arabic
         ["Couldn't paste"] = "تعذّر اللصق",
         ["What was copied isn't there any more."] = "ما نُسخ لم يعد موجودًا.",
         ["It is on the clipboard, but not in the screenshots folder: {0}"] = "إنها في الحافظة، لكن ليست في مجلد لقطات الشاشة: {0}",
+        ["The finished video couldn't be saved. Check that the folder for recordings can be written and has room."] = "تعذّر حفظ الفيديو الجاهز. تأكّد أن مجلد التسجيلات يقبل الكتابة وفيه مساحة كافية.",
+        ["Save the guide before closing? If you don't, its steps and pictures are lost."] = "هل تحفظ الدليل قبل الإغلاق؟ إن لم تفعل، تضيع خطواته وصوره.",
+        ["The steps' pictures can't be saved"] = "تعذّر حفظ صور الخطوات",
+        ["The disk may be full. The steps' words are still recorded."] = "ربما امتلأ القرص. ما زالت كلمات الخطوات تُسجَّل.",
+        ["It is on the clipboard, ready to paste."] = "إنها في الحافظة، جاهزة للصق.",
+        ["Check that the folder for screenshots can be written and has room."] = "تأكّد أن مجلد اللقطات يقبل الكتابة وفيه مساحة كافية.",
     };
 }
