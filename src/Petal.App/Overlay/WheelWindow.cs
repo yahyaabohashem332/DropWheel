@@ -1243,6 +1243,8 @@ public sealed partial class WheelWindow : Window
         Shell.LinkDownloadProblem.TooLarge => L.F("It is larger than {0}. Save it from the browser, then drag the file.", Util.Sizes.Format(Shell.LinkDownload.MostBytes)),
         Shell.LinkDownloadProblem.Stalled => L.T("Nothing came for 30 seconds."),
         Shell.LinkDownloadProblem.Cut => L.T("The download broke off before the end."),
+        Shell.LinkDownloadProblem.DiskFull => L.T("The disk is full."),
+        Shell.LinkDownloadProblem.NotAllowed => L.T("DropWheel is not allowed to save in that folder."),
         _ => L.T("Couldn't reach the site. Check the connection."),
     };
 

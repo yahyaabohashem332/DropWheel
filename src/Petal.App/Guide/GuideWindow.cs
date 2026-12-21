@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -10,6 +11,7 @@ using Petal.App.Tools;
 using Petal.App.Tools.Parts;
 using Petal.App.Visuals;
 using Petal.Recipes;
+using Petal.Recipes.Cloud;
 
 namespace Petal.App.Guide;
 
@@ -36,6 +38,10 @@ public sealed partial class GuideWindow : ToolWindow
     private string? _expanded;
     private bool _searching;
     private CancellationTokenSource? _asking;
+
+    /// <summary>A question about the open entry, apart from the request at the top: one doesn't cancel the other.</summary>
+    private CancellationTokenSource? _askingAbout;
+    private StackPanel? _aboutReply;
 
     /// <summary>Opens the guide, a page of the main window, at an entry or with a request asked.</summary>
     public static void ShowSingle(string? key = null, string? request = null) => SettingsWindow.ShowGuide(key, request);
@@ -141,13 +147,16 @@ public sealed partial class GuideWindow : ToolWindow
                 await AskAsync();
             }
         };
-        Closed += (_, _) => { _typing.Stop(); _asking?.Cancel(); };
+        Closed += (_, _) => { _typing.Stop(); _asking?.Cancel(); _askingAbout?.Cancel(); };
         PrimaryButton.Content = L.T("Done");
         PrimaryButton.IsDefault = false;
         PrimaryButton.Click += (_, _) => Close();
         if (asPage)
             PrimaryButton.Visibility = Visibility.Collapsed;
-        FooterNote = "Answers come from DropWheel's own guide, worked out on this PC.";
+        // A question goes to the cloud when the user chose their own key for writing: the window says so.
+        FooterNote = CloudAi.CanWrite
+            ? L.F("Answers come from DropWheel's own guide, worked out by {0}, on your own key.", CloudAi.Name(CloudAi.Writing!.Provider))
+            : "Answers come from DropWheel's own guide, worked out on this PC.";
         ShowSection(_section);
     }
 
@@ -369,12 +378,13 @@ public sealed partial class GuideWindow : ToolWindow
             return;
         }
         reply.Children.Add(Text("Thinking…", "Petal.Caption").WithMargin(0, 6, 0, 0));
-        _asking?.Cancel();
-        var asking = _asking = new CancellationTokenSource();
+        _askingAbout?.Cancel();
+        var asking = _askingAbout = new CancellationTokenSource();
+        _aboutReply = reply;
         try
         {
             var answer = await GuideAnswer.AboutAsync(key, question, asking.Token);
-            if (asking != _asking)
+            if (asking != _askingAbout)
                 return;
             reply.Children.Clear();
             reply.Children.Add(answer.Found
@@ -382,16 +392,24 @@ public sealed partial class GuideWindow : ToolWindow
                 : Text("The guide doesn't say. Read how to use it above, or try it.", "Petal.Caption").WithMargin(0, 6, 0, 0));
             reply.Children.Add(AnotherChoiceFor(key, question, reply));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (asking.IsCancellationRequested)
         {
+            // Replaced by a question about another entry: this one's "Thinking…" goes.
+            if (!ReferenceEquals(_aboutReply, reply))
+                reply.Children.Clear();
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException)
         {
             Log.Error(ex, "Asking about a tool");
+            if (asking != _askingAbout)
+                return;
             reply.Children.Clear();
-            reply.Children.Add(Text("The question couldn't be answered.", "Petal.Caption").WithMargin(0, 6, 0, 0));
+            reply.Children.Add(Text(Unanswered(ex, "The question couldn't be answered."), "Petal.Caption").WithMargin(0, 6, 0, 0));
         }
     }
+
+    /// <summary>The cloud's own problems (no connection, a refused key) in plain words; anything else as it was.</summary>
+    private static string Unanswered(Exception ex, string otherwise) => ex is CloudException or TextTooLongException ? ex.Message : otherwise;
 
     // ---------- a request at the top ----------
 
@@ -475,14 +493,16 @@ public sealed partial class GuideWindow : ToolWindow
             else
                 _answer.Children.Add(Text("DropWheel has no tool for exactly that. These come closest:", "Petal.Caption"));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (asking.IsCancellationRequested)
         {
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException)
         {
             Log.Error(ex, "Asking the guide");
+            if (asking != _asking)
+                return;
             _answer.Children.Clear();
-            _answer.Children.Add(Text("The question couldn't be answered. The closest tools are below.", "Petal.Caption"));
+            _answer.Children.Add(Text(Unanswered(ex, "The question couldn't be answered. The closest tools are below."), "Petal.Caption"));
         }
         finally
         {
@@ -529,7 +549,8 @@ public sealed partial class GuideWindow : ToolWindow
             text.FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(reply.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             inside.Children.Add(text);
         }
-        inside.Children.Add(Text("From DropWheel's guide, by the AI model on this PC.", "Petal.Caption").WithMargin(0, 6, 0, 0));
+        // Says which model wrote it: the one on this PC, or the cloud's on the user's own key.
+        inside.Children.Add(Text(Petal.App.Settings.AiSetup.WorkedOut(CloudAi.CanWrite ? CloudAi.Writing : null), "Petal.Caption").WithMargin(0, 6, 0, 0));
         return card;
     }
 }

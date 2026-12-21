@@ -235,6 +235,11 @@ public partial class App : Application
             _tray?.SetBadge(true, Theme.Current.Accent);
             BuildTrayMenu();
         });
+        Shell.UpdateService.Withdrawn += () => Dispatcher.BeginInvoke(() =>
+        {
+            _tray?.SetBadge(false, Theme.Current.Accent);
+            BuildTrayMenu();
+        });
         StartupParts.Run("Settings", () => SettingsStore.Watch(Dispatcher));
         SettingsStore.Reloaded += ApplyReloaded;
         SettingsStore.Saved += _ => Dispatcher.BeginInvoke(BuildTrayMenu);
@@ -302,15 +307,11 @@ public partial class App : Application
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShowSettings);
         StartupParts.Run("Updates", () => _ = UpdateService.CheckInBackgroundAsync());
         if (Shell.Packaged.IsPackaged)
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, CheckLicenceAsync);
-        // DropWheel can run for weeks on a PC that only sleeps: updates (at most once a day) and the Store's trial
-        // are looked at again every few hours, not only at start.
-        _again = new DispatcherTimer(TimeSpan.FromHours(6), DispatcherPriority.Background, async (_, _) =>
-        {
-            _ = UpdateService.CheckInBackgroundAsync();
-            if (Shell.Packaged.IsPackaged)
-                await CheckLicenceAsync();
-        }, Dispatcher);
+            // The Store's trial: once it is over, even while DropWheel runs, it asks to be bought before it does anything.
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Shell.TrialEndedWindow.Watch(Dispatcher));
+        // DropWheel can run for weeks on a PC that only sleeps: updates (at most once a day) are looked at again every
+        // few hours, not only at start. The trial is watched by the window above.
+        _again = new DispatcherTimer(TimeSpan.FromHours(6), DispatcherPriority.Background, (_, _) => _ = UpdateService.CheckInBackgroundAsync(), Dispatcher);
         Log.Info($"DropWheel started, {converters.Converters.Count} converters");
         // Last of all, once the notes have had their turn: a word about any part that didn't start.
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TellWhatDidNotStart);
@@ -360,12 +361,6 @@ public partial class App : Application
     private DispatcherTimer? _again;
 
     /// <summary>The Store's trial: once it is over, DropWheel asks to be bought before it does anything.</summary>
-    private static async Task CheckLicenceAsync()
-    {
-        if (await Shell.Packaged.CheckAsync() is { Active: false })
-            Shell.TrialEndedWindow.ShowSingle();
-    }
-
     private readonly CommandChannel _commands = new();
 
     /// <summary>

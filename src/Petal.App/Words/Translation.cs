@@ -59,11 +59,12 @@ internal static class Translation
         string from = From(text);
         if (from == into)
             return text;
+        // A long text is translated a part at a time, so none of it is left out.
         if (CloudAi.CanTranslate)
-            return await CloudAi.WriteAsync(CloudAi.Translating!, AskPetal.Instructions.TranslateInto(Translator.EnglishName(into)), text, cancellationToken: cancellationToken);
+            return await AskPetal.RewriteAsync(AskPetal.Instructions.TranslateInto(Translator.EnglishName(into)), text, null, cancellationToken, cloud: CloudAi.Translating);
         if (Translator.ModelsFor(from, into).All(ModelStore.IsAvailable))
             return await Task.Run(() => BySentence(text, sentences => Translator.Lines(sentences, from, into, null, cancellationToken)), cancellationToken);
-        return await AskPetal.WriteAsync(AskPetal.Instructions.TranslateInto(Translator.EnglishName(into)), text, Math.Clamp(text.Length, 200, 1500), cancellationToken);
+        return await AskPetal.RewriteAsync(AskPetal.Instructions.TranslateInto(Translator.EnglishName(into)), text, null, cancellationToken);
     }
 
     /// <summary>

@@ -44,6 +44,19 @@ public sealed class SendToTests : IDisposable
     }
 
     [Fact]
+    public void A_user_name_in_any_letters_gets_the_shortcut()
+    {
+        var folder = Path.Combine(_folder, "محمد", "SendTo");
+        var exe = Path.Combine(_folder, "日本 Ayşe", "Petal.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllBytes(exe, [0x4D, 0x5A]);
+        SendTo.Apply(exe, folder);
+        var link = Path.Combine(folder, SendTo.ShortcutName);
+        Assert.True(File.Exists(link));
+        Assert.Equal(exe, SendTo.Target(link), ignoreCase: true);
+    }
+
+    [Fact]
     public void Another_program_s_shortcut_of_that_name_is_left_alone()
     {
         var other = Path.Combine(_folder, "other", "Notepad2.exe");

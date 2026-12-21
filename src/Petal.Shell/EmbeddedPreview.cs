@@ -39,6 +39,27 @@ public static class EmbeddedPreview
     }
 
     /// <summary>The picture scaled down (never up) to fit <paramref name="size"/>, keeping transparency.</summary>
+    /// <summary>
+    /// A picture made <paramref name="width"/> pixels wide (never larger than it is), for pages shown one under another;
+    /// a very tall one stays within a height a bitmap can hold.
+    /// </summary>
+    public static Bitmap FitWidth(Bitmap picture, int width)
+    {
+        double scale = Math.Min((double)width / picture.Width, (double)PdfPages.TallestPage / picture.Height);
+        if (width <= 0 || scale >= 1)
+            return picture;
+        var result = new Bitmap(Math.Max(1, (int)Math.Round(picture.Width * scale)), Math.Max(1, (int)Math.Round(picture.Height * scale)), PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(result))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            g.DrawImage(picture, new Rectangle(0, 0, result.Width, result.Height));
+        }
+        picture.Dispose();
+        return result;
+    }
+
     public static Bitmap Fit(Bitmap picture, int size)
     {
         int longest = Math.Max(picture.Width, picture.Height);
@@ -428,12 +449,10 @@ public static class EmbeddedPreview
             foreach (var name in ZipPictures)
             {
                 var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
-                if (entry is null || entry.Length > 128 * 1024 * 1024)
+                if (entry is null || entry.Length > Previews.MostPicture)
                     continue;
                 using var inner = entry.Open();
-                using var copy = new MemoryStream();
-                inner.CopyTo(copy);
-                if (Decode(copy.ToArray()) is { } picture)
+                if (Previews.ReadAtMost(inner, Previews.MostPicture) is { } bytes && Decode(bytes) is { } picture)
                     return picture;
             }
         }

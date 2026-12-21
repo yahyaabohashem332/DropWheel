@@ -79,7 +79,7 @@ public sealed class GestureController : IDisposable
     public Action<ScreenPoint>? MouseTriggerPressed { get; set; }
 
     private static bool Trigger(int button) =>
-        !Settings.Paused && Settings.MouseButton switch
+        !Settings.Paused && !Shell.Packaged.Locked && Settings.MouseButton switch
         {
             Wheels.MouseTrigger.Back => button == 1,
             Wheels.MouseTrigger.Forward => button == 2,
@@ -168,7 +168,7 @@ public sealed class GestureController : IDisposable
     {
         if (!_held.Press(key))
             return; // auto-repeat
-        if (_held.Count != 1 || Settings.Paused || ModeFor(key) is not { } mode)
+        if (_held.Count != 1 || Settings.Paused || Shell.Packaged.Locked || ModeFor(key) is not { } mode)
             return;
         if (!_pressed)
             return;

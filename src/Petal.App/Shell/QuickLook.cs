@@ -80,7 +80,7 @@ internal static partial class QuickLook
                 Interlocked.Exchange(ref _typedAt, Environment.TickCount64);
             return false;
         }
-        if (!SettingsStore.Current.QuickLook || SettingsStore.Current.Paused || AnyModifier())
+        if (!SettingsStore.Current.QuickLook || SettingsStore.Current.Paused || Packaged.Locked || AnyModifier())
             return false;
         if (Environment.TickCount64 - Interlocked.Read(ref _typedAt) < 800)
             return false;
@@ -284,22 +284,23 @@ internal sealed class QuickLookWindow : Window
     public void ShowOver(IntPtr explorer)
     {
         WindowStartupLocation = WindowStartupLocation.Manual;
-        if (GetWindowRect(explorer, out var rect) && rect.Width > 200)
-        {
-            var dpi = VisualTreeHelper.GetDpi(Application.Current.MainWindow ?? this);
-            double scale = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
-            Left = (rect.Left + rect.Width / 2.0) / scale - Width / 2;
-            Top = (rect.Top + rect.Height / 2.0) / scale - Height / 2;
-        }
-        else
-        {
+        bool over = GetWindowRect(explorer, out var rect) && rect.Width > 200;
+        if (!over)
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        }
         SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(this).Handle;
             long ex = (long)GetWindowLongPtr(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             SetWindowLongPtr(handle, GWL_EXSTYLE, new IntPtr(ex));
+            if (!over)
+                return;
+            // Centred on Explorer's window, in its monitor's own pixels, and kept whole on that monitor's work area: over a
+            // small or snapped window its title and buttons would otherwise be off the top of the screen.
+            var (_, work, scale) = MonitorAt(new POINT(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2));
+            int w = Math.Min((int)Math.Round(Width * scale), work.Width), h = Math.Min((int)Math.Round(Height * scale), work.Height);
+            int x = Interop.OnScreen.Inside(rect.Left + (rect.Width - w) / 2, w, work.Left, work.Right);
+            int y = Interop.OnScreen.Inside(rect.Top + (rect.Height - h) / 2, h, work.Top, work.Bottom);
+            Interop.OnScreen.Place(handle, x, y, w, h);
         };
         Show();
         _ = ShowFileAsync(_files[0]);
@@ -553,11 +554,12 @@ internal sealed class QuickLookWindow : Window
         if (video) hint.Foreground = Brushes.White; else hint.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         grid.Children.Add(hint);
         bool playing = true;
-        grid.MouseLeftButtonUp += (_, _) =>
+        MouseButtonEventHandler toggle = (_, _) =>
         {
             if (playing) media.Pause(); else media.Play();
             playing = !playing;
         };
+        grid.MouseLeftButtonUp += toggle;
         media.MediaEnded += (_, _) =>
         {
             media.Position = TimeSpan.Zero;
@@ -565,9 +567,16 @@ internal sealed class QuickLookWindow : Window
         };
         media.MediaFailed += async (_, _) =>
         {
-            // A format Windows can't play: a still from the middle instead.
-            if (!video || ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested)
                 return;
+            // A sound Windows can't play: the waveform stays, and the hint says so instead of offering to play it.
+            if (!video)
+            {
+                grid.MouseLeftButtonUp -= toggle;
+                hint.Text = L.T("Windows can't play this kind of sound.");
+                return;
+            }
+            // A format Windows can't play: a still from the middle instead.
             try
             {
                 var frame = await Petal.Engines.Media.MediaPreview.ExtractFrameAsync(path, info.Duration / 2, 1280, ct);
@@ -645,11 +654,29 @@ internal sealed class QuickLookWindow : Window
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var buffer = new byte[Math.Min(stream.Length, 256 * 1024)];
         int read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
-        using var reader = new StreamReader(new MemoryStream(buffer, 0, read), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var text = await reader.ReadToEndAsync(ct);
-        if (stream.Length > read)
+        bool cut = stream.Length > read;
+        // A letter cut in two at the end would make UTF-8 text look like an old code page.
+        int whole = cut ? WholeUtf8(buffer, read) : read;
+        // Its own encoding, as DropWheel reads it when converting: UTF-8, UTF-16 with or without a mark, or the PC's old code page.
+        var (encoding, skip) = Petal.Engines.Documents.Text.TextFile.Detect(buffer.AsSpan(0, whole));
+        var text = encoding.GetString(buffer, skip, whole - skip);
+        if (cut)
             text += Environment.NewLine + "…";
         return text;
+    }
+
+    /// <summary>How many of the bytes end with a whole UTF-8 letter: up to three of a letter cut off are left out.</summary>
+    internal static int WholeUtf8(byte[] bytes, int count)
+    {
+        for (int back = 1; back <= Math.Min(3, count); back++)
+        {
+            byte b = bytes[count - back];
+            if ((b & 0xC0) == 0x80)
+                continue;
+            int length = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+            return length > back ? count - back : count;
+        }
+        return count;
     }
 
     private async Task<UIElement?> TextAsync(string path, CancellationToken ct)

@@ -15,6 +15,35 @@ public sealed class TrialEndedWindow : ToolWindow
     private static TrialEndedWindow? _open;
     private bool _bought;
 
+    /// <summary>
+    /// Reads the licence now and keeps watching it while DropWheel runs (it lives by the clock for days): the window
+    /// comes when the trial ends, and goes, without quitting, when DropWheel is bought, here or in the Store app.
+    /// </summary>
+    public static void Watch(System.Windows.Threading.Dispatcher dispatcher)
+    {
+        Packaged.LicenceChanged += licence => dispatcher.BeginInvoke(() =>
+        {
+            if (!licence.Active)
+                ShowSingle();
+            else if (_open is { } open)
+            {
+                open._bought = true;
+                open.Close();
+            }
+        });
+        var again = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromHours(1) };
+        again.Tick += async (_, _) =>
+        {
+            // A bought copy needn't be looked at again; a trial, an ended one or an unanswered Store is.
+            if (Packaged.Current is { Active: true, Trial: false })
+                again.Stop();
+            else
+                await Packaged.CheckAsync();
+        };
+        again.Start();
+        _ = Packaged.CheckAsync();
+    }
+
     public static void ShowSingle()
     {
         if (_open is { IsLoaded: true })
@@ -31,7 +60,7 @@ public sealed class TrialEndedWindow : ToolWindow
 
     private TrialEndedWindow() : base("Your Trial Has Ended", 440)
     {
-        Settings.SettingsStore.Current.Paused = true;
+        // The wheel stays off through Packaged.Locked, which is never saved: Paused is the user's own switch.
         var title = Text("Thank you for trying DropWheel", "Petal.Section");
         title.FontSize = 15;
         Body.Children.Add(title);
@@ -46,8 +75,6 @@ public sealed class TrialEndedWindow : ToolWindow
             if (await Packaged.BuyAsync(new WindowInteropHelper(this).Handle))
             {
                 _bought = true;
-                Settings.SettingsStore.Current.Paused = false;
-                Settings.SettingsStore.Save();
                 Close();
                 return;
             }

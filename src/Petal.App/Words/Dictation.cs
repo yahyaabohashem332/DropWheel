@@ -31,6 +31,10 @@ internal static class Dictation
     private static IDisposable? _escape;
     private static bool _writing;
     private static Shell.GlobalHotkey? _hotkey;
+    private static IntPtr _lastTarget;
+    private static volatile bool _movedSince = true;
+    private static volatile int _shortcutKey;
+    private static bool _watching;
 
     public static bool IsListening => _listener is not null;
 
@@ -44,8 +48,37 @@ internal static class Dictation
         _hotkey.Pressed -= OnShortcut;
         _hotkey.Pressed += OnShortcut;
         var text = SettingsStore.Current.DictationShortcut;
-        return _hotkey.Register(string.IsNullOrWhiteSpace(text) ? null : Shortcut.Parse(text));
+        var shortcut = string.IsNullOrWhiteSpace(text) ? null : Shortcut.Parse(text);
+        _shortcutKey = shortcut is null ? 0 : System.Windows.Input.KeyInterop.VirtualKeyFromKey(shortcut.Key);
+        return _hotkey.Register(shortcut);
     }
+
+    /// <summary>
+    /// Notes any key or click of the user's between two dictations: without one, the next dictation carries on where the
+    /// last one ended, after a space.
+    /// </summary>
+    private static void WatchInput()
+    {
+        if (_watching || GlobalInputHook.Current is not { } hook)
+            return;
+        _watching = true;
+        hook.KeyPressed += (key, _, injected) =>
+        {
+            // Modifiers and the dictation shortcut itself move nothing; DropWheel's own typing is injected.
+            if (!injected && key != _shortcutKey && key is not (0x10 or 0x11 or 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C))
+                _movedSince = true;
+        };
+        hook.ButtonPressed += (_, _) =>
+        {
+            // Clicks on the dictation's own pill don't count.
+            if (_listener is null && !_writing)
+                _movedSince = true;
+        };
+    }
+
+    /// <summary>Whether the words go right after the last dictation's, in the same place, and so need a space first.</summary>
+    internal static bool Follows(IntPtr last, IntPtr target, bool movedSince, string text) =>
+        last != IntPtr.Zero && last == target && !movedSince && text.Length > 0 && !char.IsWhiteSpace(text[0]) && !char.IsPunctuation(text[0]);
 
     public static void Dispose() => _hotkey?.Dispose();
 
@@ -74,6 +107,7 @@ internal static class Dictation
             Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Can't dictate"), L.T("No microphone found"));
             return;
         }
+        WatchInput();
         _target = target;
         _listener = new Listener();
         try
@@ -144,7 +178,15 @@ internal static class Dictation
         if (text.Length == 0)
             return;
         // A space before it when it follows other words, as typing would.
-        if (!await Wheels.KeySender.TypeTextAsync(_target, text))
+        if (Follows(_lastTarget, _target, _movedSince, text))
+            text = " " + text;
+        _lastTarget = IntPtr.Zero;
+        if (await Wheels.KeySender.TypeTextAsync(_target, text))
+        {
+            _lastTarget = _target;
+            _movedSince = false;
+        }
+        else
         {
             SelectedText.TrySet(text);
             Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.T("Copied instead"), L.T("The app in front changed, so the words are on the clipboard."), null);
@@ -206,8 +248,9 @@ internal sealed class DictationPill : Window
         {
             var monitor = target != IntPtr.Zero ? ScreenNative.OfWindow(target) : ScreenNative.UnderPointer();
             double s = monitor.Scale;
-            Left = (monitor.Work.Left + monitor.Work.Width / 2.0) / s - ActualWidth / 2;
-            Top = monitor.Work.Bottom / s - ActualHeight - 24;
+            // In the monitor's own pixels: WPF's Left and Top would be scaled by the wrong monitor's scale.
+            int w = (int)Math.Ceiling(ActualWidth * s), h = (int)Math.Ceiling(ActualHeight * s);
+            Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, monitor.Work.Left + (monitor.Work.Width - w) / 2, monitor.Work.Bottom - h - (int)(24 * s), w, h);
         };
     }
 

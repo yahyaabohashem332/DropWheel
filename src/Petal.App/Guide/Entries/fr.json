@@ -535,7 +535,7 @@
  "tool:NormalizeAudio": {
   "category": "audio",
   "summary": "Rend le volume d'un enregistrement régulier et aussi fort que vous le choisissez, pour que fichiers faibles et forts s'accordent.",
-  "details": "Normaliser le volume mesure le volume sonore d'un enregistrement et l'amène à un niveau cible en deux passes, selon la norme de volume sonore EBU R128. Pour un seul fichier, la fenêtre affiche la forme d'onde, un bouton Lire et le niveau actuel (LUFS, crête et plage). Vous réglez Volume sonore cible (de -24 à -5 LUFS, -16 par défaut), Plage de volume sonore (de 1 à 20 LU, 11 par défaut) et Limite de crête réelle (de -9 à 0 dBTP, -1,5 par défaut), qui aide à éviter la saturation ; Réinitialiser rétablit les valeurs par défaut. Le résultat garde le format d'origine et est enregistré à côté de l'original sous le nom « nom Normalized ». Un fichier entièrement silencieux ne peut pas être normalisé.",
+  "details": "Normaliser le volume mesure le volume sonore d'un enregistrement et l'amène à un niveau cible en deux passes, selon la norme de volume sonore EBU R128. Pour un seul fichier, la fenêtre affiche la forme d'onde, un bouton Lire et le niveau actuel (LUFS, crête et plage). Vous réglez Volume sonore cible (de -24 à -5 LUFS, -16 par défaut), Plage de volume sonore (de 1 à 20 LU, 11 par défaut) et Limite de crête réelle (de -9 à 0 dBTP, -1,5 par défaut), qui aide à éviter la saturation ; Réinitialiser rétablit les valeurs par défaut. Le résultat garde le format d'origine (un WMA devient un M4A, que DropWheel sait écrire) et est enregistré à côté de l'original sous le nom « nom Normalized ». Un fichier entièrement silencieux ne peut pas être normalisé.",
   "how": "Faites glisser un ou plusieurs fichiers audio, appuyez sur Ctrl et déposez-les sur NORMALISER ; modifiez les curseurs si vous voulez et choisissez Normaliser l'audio.",
   "worksOn": "Fichiers audio (MP3, M4A, WAV, FLAC, OGG, OPUS, AIFF, WMA) ; un ou plusieurs à la fois.",
   "examples": [
@@ -657,7 +657,7 @@
  "tool:RemoveAudio": {
   "category": "video",
   "summary": "Supprime tout le son d'une vidéo en gardant l'image exactement telle qu'elle était.",
-  "details": "Supprimer l'audio crée une copie muette d'une vidéo. Il n'y a pas de fenêtre : il démarre dès que vous déposez. L'image est copiée telle quelle, sans réencodage, donc c'est rapide et sans perte de qualité, et toutes les pistes audio sont retirées. La copie est enregistrée à côté de l'original sous le nom « nom Muted », dans le même format. Vous pouvez déposer plusieurs vidéos à la fois.",
+  "details": "Supprimer l'audio crée une copie muette d'une vidéo. Il n'y a pas de fenêtre : il démarre dès que vous déposez. L'image est copiée telle quelle, sans réencodage, donc c'est rapide et sans perte de qualité, et toutes les pistes audio sont retirées. La copie est enregistrée à côté de l'original sous le nom « nom Muted », dans le même format (un WMV devient un MP4, que DropWheel sait écrire). Vous pouvez déposer plusieurs vidéos à la fois.",
   "how": "Faites glisser une ou plusieurs vidéos, appuyez sur Ctrl et déposez-les sur MUET ; les copies muettes apparaissent à côté des originaux.",
   "worksOn": "Vidéos (MP4, MOV, MKV, WEBM, AVI, WMV) ; une ou plusieurs à la fois. Pas les GIF.",
   "examples": [

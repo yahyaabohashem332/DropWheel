@@ -27,8 +27,15 @@ public static class PdfPages
     /// <summary>A page about <paramref name="size"/> pixels on its longer side, on white; null when it can't be drawn.</summary>
     public static Bitmap? Render(byte[] pdf, int page, int size) => Render(pdf, page, size, out _);
 
+    /// <summary>The tallest a page is drawn for the preview pane: a receipt or a webtoon strip stays within what a bitmap holds.</summary>
+    internal const int TallestPage = 16000;
+
+    /// <summary>A page drawn <paramref name="width"/> pixels wide, for pages shown one under another.</summary>
+    public static Bitmap? RenderWide(byte[] pdf, int page, int width) => Render(pdf, page, width, out _, byWidth: true);
+
     /// <summary>A page and how many pages the file has.</summary>
-    public static Bitmap? Render(byte[] pdf, int page, int size, out int pages)
+    /// <param name="byWidth">The size is the page's width; otherwise its longer side.</param>
+    public static Bitmap? Render(byte[] pdf, int page, int size, out int pages, bool byWidth = false)
     {
         pages = 0;
         lock (Gate)
@@ -53,7 +60,7 @@ public static class PdfPages
                     double w = FPDF_GetPageWidthF(handle), h = FPDF_GetPageHeightF(handle);
                     if (w <= 0 || h <= 0)
                         return null;
-                    double scale = size / Math.Max(w, h);
+                    double scale = byWidth ? Math.Min(size / w, TallestPage / h) : size / Math.Max(w, h);
                     int width = Math.Max(1, (int)Math.Round(w * scale)), height = Math.Max(1, (int)Math.Round(h * scale));
                     var bitmap = FPDFBitmap_Create(width, height, 1);
                     if (bitmap == IntPtr.Zero)

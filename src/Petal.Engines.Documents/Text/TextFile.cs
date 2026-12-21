@@ -3,7 +3,7 @@ using System.Text;
 namespace Petal.Engines.Documents.Text;
 
 /// <summary>Reads text files whatever their encoding, and writes them the way Windows apps expect.</summary>
-internal static class TextFile
+public static class TextFile
 {
     /// <summary>UTF-8 with a byte order mark: Excel and older Windows tools need it to recognise UTF-8.</summary>
     public static readonly Encoding Utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
