@@ -71,10 +71,31 @@ internal static class WordTranslation
 
         public void Read(OpenXmlElement root)
         {
+            Unwrap(root);
             foreach (var paragraph in root.Descendants<Paragraph>().ToList())
             {
                 Walk(paragraph);
                 Flush();
+            }
+        }
+
+        /// <summary>
+        /// Smart tags (names, places, dates marked by Word 2003) are unknown to the Open XML SDK, and so are the runs in them:
+        /// the tag goes and its runs take its place, so that they are translated with their sentence.
+        /// </summary>
+        private static void Unwrap(OpenXmlElement root)
+        {
+            const string Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            while (root.Descendants<OpenXmlUnknownElement>().FirstOrDefault(e => e.LocalName == "smartTag" && e.NamespaceUri == Word) is { } tag)
+            {
+                foreach (var child in tag.ChildElements.ToList())
+                {
+                    if (child.LocalName == "smartTagPr")
+                        continue;
+                    OpenXmlElement taken = child.LocalName == "r" && child.NamespaceUri == Word ? new Run(child.OuterXml) : child.CloneNode(true);
+                    tag.InsertBeforeSelf(taken);
+                }
+                tag.Remove();
             }
         }
 
@@ -104,7 +125,8 @@ internal static class WordTranslation
                         Flush();
                         break;
                     // Words crossed out in tracked changes, and moved away, are not the text as it stands.
-                    case InsertedRun or MoveToRun or CustomXmlRun:
+                    // A stretch set right to left or left to right is part of the sentence.
+                    case InsertedRun or MoveToRun or CustomXmlRun or BidirectionalEmbedding or BidirectionalOverride:
                         Walk(child);
                         break;
                 }
