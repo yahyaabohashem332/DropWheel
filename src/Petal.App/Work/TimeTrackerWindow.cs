@@ -128,7 +128,7 @@ public sealed class TimeTrackerWindow : ToolWindow
     {
         var (from, to) = Dates();
         TimeTracker.Flush();
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "CSV|*.csv", FileName = $"time {from:yyyy-MM-dd}.csv" };
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "CSV|*.csv", FileName = "time " + from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".csv" };
         if (dialog.ShowDialog(this) != true)
             return;
         try

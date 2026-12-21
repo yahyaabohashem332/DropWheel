@@ -84,7 +84,8 @@ public static class FolderDrop
             await tools.LaunchFolderAsync(tool, contents, at);
             return;
         }
-        var lease = FolderLease.Place(contents, f => f.Format is { } format && ToolRegistry.Takes(tool, format), Label(tool), SettingsStore.Current.OutputDirectoryFor);
+        if (TryPlace(contents, f => f.Format is { } format && ToolRegistry.Takes(tool, format), Label(tool), at, L.T(tool.Name)) is not { } lease)
+            return;
         if (lease.Files.Count == 0)
         {
             lease.Release();
@@ -105,7 +106,8 @@ public static class FolderDrop
     private static async Task RunPlaced(FolderContents contents, Func<FolderFile, bool> include, string label, ScreenPoint at,
         Func<IReadOnlyList<string>, Func<IReadOnlyList<string>, string?>, Task> run)
     {
-        var lease = FolderLease.Place(contents, include, label, SettingsStore.Current.OutputDirectoryFor);
+        if (TryPlace(contents, include, label, at, label) is not { } lease)
+            return;
         try
         {
             if (lease.Files.Count == 0)
@@ -118,6 +120,20 @@ public static class FolderDrop
         finally
         {
             lease.Release();
+        }
+    }
+
+    /// <summary>The lease, or null after a card that says why the copy of the folder couldn't be made.</summary>
+    private static FolderLease? TryPlace(FolderContents contents, Func<FolderFile, bool> include, string label, ScreenPoint at, string what)
+    {
+        try
+        {
+            return FolderLease.Place(contents, include, label, SettingsStore.Current.OutputDirectoryFor);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            HudCard.ShowAt(at, what, "").Fail(what, JobRunner.Friendly(ex));
+            return null;
         }
     }
 

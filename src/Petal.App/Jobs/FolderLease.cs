@@ -16,7 +16,12 @@ public sealed class FolderLease
 
     private readonly List<string> _copies = [];
     private readonly List<string> _inputs = [];
+    // Where this lease puts each file's results: a second drop of the same folder takes over Placed, not this.
+    private readonly Dictionary<string, string> _where = new(StringComparer.OrdinalIgnoreCase);
     private int _holds = 1;
+
+    /// <summary>The leases of the job running on this flow of work: its files' results go where they say.</summary>
+    private static readonly AsyncLocal<IReadOnlyList<FolderLease>?> Running = new();
 
     private FolderLease(IReadOnlyList<string> files) => Files = files;
 
@@ -39,21 +44,32 @@ public sealed class FolderLease
         var chosen = contents.Files.Where(include).ToList();
         var lease = new FolderLease(chosen.Select(f => f.Path).ToList());
         var copies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in chosen)
+        try
         {
-            if (file.Root is not { } root)
-                continue;
-            if (!copies.TryGetValue(root, out var copy))
+            foreach (var file in chosen)
             {
-                var parent = outputFolder?.Invoke(root) ?? Path.GetDirectoryName(root) ?? root;
-                copy = OutputNaming.Unique(parent, $"{Path.GetFileName(root)} ({label})", null);
-                // Made now, so a second lease for the same folder picks another name.
-                Directory.CreateDirectory(copy);
-                copies[root] = copy;
-                lease._copies.Add(copy);
+                if (file.Root is not { } root)
+                    continue;
+                if (!copies.TryGetValue(root, out var copy))
+                {
+                    var parent = outputFolder?.Invoke(root) ?? Path.GetDirectoryName(root) ?? root;
+                    copy = OutputNaming.Unique(parent, $"{Path.GetFileName(root)} ({label})", null);
+                    // Made now, so a second lease for the same folder picks another name.
+                    Directory.CreateDirectory(copy);
+                    copies[root] = copy;
+                    lease._copies.Add(copy);
+                }
+                var directory = Path.Combine(copy, file.RelativeDirectory);
+                Placed[file.Path] = (lease, directory);
+                lease._where[file.Path] = directory;
+                lease._inputs.Add(file.Path);
             }
-            Placed[file.Path] = (lease, Path.Combine(copy, file.RelativeDirectory));
-            lease._inputs.Add(file.Path);
+        }
+        catch
+        {
+            // Nowhere to make the copy (a read-only share, a disc): nothing stays placed by a lease nobody holds.
+            lease.Release();
+            throw;
         }
         return lease;
     }
@@ -64,10 +80,24 @@ public sealed class FolderLease
     /// <summary>Where a placed file's results go (the folder is made when first asked for), or null.</summary>
     public static string? DirectoryFor(string input)
     {
-        if (!Placed.TryGetValue(Path.GetFullPath(input), out var placed))
-            return null;
-        Directory.CreateDirectory(placed.Directory);
-        return placed.Directory;
+        var path = Path.GetFullPath(input);
+        string? directory = null;
+        // The running job's own lease first: two drops of one folder each keep to their copy.
+        if (Running.Value is { } running)
+            foreach (var lease in running)
+                if (lease._where.TryGetValue(path, out var own))
+                {
+                    directory = own;
+                    break;
+                }
+        if (directory is null)
+        {
+            if (!Placed.TryGetValue(path, out var placed))
+                return null;
+            directory = placed.Directory;
+        }
+        Directory.CreateDirectory(directory);
+        return directory;
     }
 
     /// <summary>Holds every lease these inputs are placed by until the returned scope ends: a running job.</summary>
@@ -76,7 +106,15 @@ public sealed class FolderLease
         var leases = inputs.Select(i => Placed.TryGetValue(Path.GetFullPath(i), out var p) ? p.Lease : null).OfType<FolderLease>().Distinct().ToList();
         foreach (var lease in leases)
             lease.Hold();
-        return new Scope(() => leases.ForEach(l => l.Release()));
+        // The job that holds them asks them first (its awaits carry this along).
+        var before = Running.Value;
+        if (leases.Count > 0)
+            Running.Value = before is null ? leases : [.. leases, .. before];
+        return new Scope(() =>
+        {
+            Running.Value = before;
+            leases.ForEach(l => l.Release());
+        });
     }
 
     public void Hold() => Interlocked.Increment(ref _holds);

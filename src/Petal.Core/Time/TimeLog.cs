@@ -22,6 +22,8 @@ public sealed class TimeLog(string folder)
 
     private readonly Dictionary<DateOnly, Day> _open = [];
     private readonly HashSet<DateOnly> _changed = [];
+    // Days whose file couldn't be read: never written over in this session.
+    private readonly HashSet<DateOnly> _held = [];
     private readonly Lock _gate = new();
 
     public string Folder { get; } = folder;
@@ -38,12 +40,19 @@ public sealed class TimeLog(string folder)
         day = new Day();
         try
         {
-            if (File.Exists(PathOf(date)))
-                day = JsonSerializer.Deserialize<Day>(File.ReadAllText(PathOf(date))) ?? day;
+            if (Util.SafeFile.ReadAllText(PathOf(date)) is { } text)
+                day = JsonSerializer.Deserialize<Day>(text) ?? day;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException)
         {
-            // A damaged day starts again; the others are untouched.
+            // A damaged day starts again, kept beside itself first; the others are untouched.
+            if (Util.SafeFile.PutAside(PathOf(date)) is null)
+                _held.Add(date);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Held by another program for longer than a moment: its time is in it, so it isn't written over.
+            _held.Add(date);
         }
         _open[date] = day;
         return day;
@@ -79,6 +88,8 @@ public sealed class TimeLog(string folder)
             Directory.CreateDirectory(Folder);
             foreach (var date in _changed)
             {
+                if (_held.Contains(date))
+                    continue;
                 var path = PathOf(date);
                 var temporary = path + ".tmp";
                 File.WriteAllText(temporary, JsonSerializer.Serialize(_open[date]), new UTF8Encoding(false));
