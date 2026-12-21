@@ -4185,5 +4185,11 @@ internal static class Arabic
         ["This sound is already as small as it gets."] = "هذا الصوت صغير بالفعل إلى أقصى حد.",
         ["This recording is too long to hold in this PC's memory at once. Trim it into parts first."] = "هذا التسجيل أطول من أن تتسع له ذاكرة هذا الحاسوب دفعة واحدة. قصّه إلى أجزاء أولاً.",
         ["This video couldn't be read to its end."] = "تعذّرت قراءة هذا الفيديو حتى نهايته.",
+        ["This file is nested too deeply to be converted."] = "هذا الملف متداخل بعمق أكبر من أن يُحوَّل.",
+        ["This file unpacks to more than DropWheel can hold."] = "هذا الملف يتّسع عند فكّه لأكثر مما يستطيع DropWheel حمله.",
+        ["This YAML grows too large when its aliases are written out."] = "يكبر ملف YAML هذا كثيرًا عند كتابة أسمائه المستعارة كاملة.",
+        ["This XML is nested too deeply."] = "ملف XML هذا متداخل بعمق كبير جدًا.",
+        ["This book is protected against copying, so it can't be converted."] = "هذا الكتاب محمي من النسخ، لذلك لا يمكن تحويله.",
+        ["This sheet is too large to convert."] = "هذه الورقة أكبر من أن تُحوَّل.",
     };
 }
