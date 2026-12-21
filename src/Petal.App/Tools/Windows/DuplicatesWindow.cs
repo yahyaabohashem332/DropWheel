@@ -258,36 +258,44 @@ public sealed class DuplicatesWindow : ToolWindow
             : selected.Count > 0 ? L.P(selected.Count, "{0} file selected", "{0} files selected") + " · " + Sizes.Format(selected.Sum(r => r.File.Size)) : "";
     }
 
-    private void Recycle()
+    private async void Recycle()
     {
         var paths = Selected;
         if (paths.Count == 0)
             return;
-        var moved = new List<string>();
-        foreach (var path in paths)
+        var at = new ScreenPoint((int)((Left + ActualWidth / 2) * Dpi.X), (int)((Top + ActualHeight / 2) * Dpi.Y));
+        var card = HudCard.ShowAt(at, L.T("Moving to the Recycle Bin…"), "");
+        Close();
+        // Away from the interface: thousands of files take a while, and the rest of the app goes on meanwhile.
+        var progress = new Progress<double>(f => card.SetProgress(f));
+        var moved = await Task.Run(() =>
         {
-            try
+            var done = new List<string>();
+            for (int i = 0; i < paths.Count; i++)
             {
-                if (File.Exists(path))
+                var path = paths[i];
+                try
                 {
-                    RecycleBin.Send(path);
-                    moved.Add(path);
+                    if (File.Exists(path))
+                    {
+                        RecycleBin.Send(path);
+                        done.Add(path);
+                    }
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    Log.Error(ex, $"Recycling {path}");
+                }
+                ((IProgress<double>)progress).Report((i + 1.0) / paths.Count);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
-            {
-                Log.Error(ex, $"Recycling {path}");
-            }
-        }
+            return done;
+        });
         var title = L.P(moved.Count, "Moved {0} duplicate to the Recycle Bin", "Moved {0} duplicates to the Recycle Bin");
         History.AddRecycled(title, moved);
-        var at = new ScreenPoint((int)((Left + ActualWidth / 2) * Dpi.X), (int)((Top + ActualHeight / 2) * Dpi.Y));
-        var card = HudCard.ShowAt(at, title, "");
         if (moved.Count == paths.Count)
-            card.Succeed(title, L.T("History can put them back."), null);
+            card.Succeed(title, Petal.App.Settings.SettingsStore.Current.KeepHistory ? L.T("History can put them back.") : L.T("They can be put back from the Recycle Bin."), null);
         else
             card.Fail(title, L.F("{0} couldn't be moved", paths.Count - moved.Count));
-        Close();
     }
 
     private (double X, double Y) Dpi

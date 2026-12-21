@@ -51,6 +51,8 @@ public sealed class EraseObjectWindow : ToolWindow
         _stage.Children.Add(_picture);
         _stage.Children.Add(_ink);
         Body.Children.Add(PreviewPanel(_stage, 360));
+        // The window can be resized: the marks not erased yet are drawn again over what they mark.
+        _stage.SizeChanged += (_, _) => Redraw();
         Body.Children.Add(_model);
 
         _size = Slider(6, 80, 22, v => L.F("{0} px", (int)v));
@@ -147,6 +149,26 @@ public sealed class EraseObjectWindow : ToolWindow
         _ink.Children.Add(_line);
     }
 
+    /// <summary>The strokes not erased yet, drawn again where the picture is now.</summary>
+    private void Redraw()
+    {
+        if (_current is not null || _strokes.Count == 0)
+            return;
+        var (left, top, scale) = Placement();
+        for (int i = 0; i < _strokes.Count && i < _ink.Children.Count; i++)
+        {
+            if (_ink.Children[i] is not Polyline line)
+                continue;
+            line.StrokeThickness = _strokes[i].Radius * scale * 2;
+            line.Points = new PointCollection(_strokes[i].Points.Select(p => new Point(left + p.X * scale, top + p.Y * scale)));
+        }
+    }
+
+    // Set as the copy goes to be saved: closing then loses nothing.
+    private bool _saved;
+
+    internal override bool HasUnsavedWork => !_saved && _history.Count > 0;
+
     private void Extend(Point p)
     {
         _current!.Add(ToImage(p));
@@ -237,10 +259,13 @@ public sealed class EraseObjectWindow : ToolWindow
         if (_image is null)
             return;
         var image = (MagickImage)_image.Clone();
-        var output = OutputNaming.ForTool(_file, _tool);
+        var (file, tool) = (_file, _tool);
+        _saved = true;
         Close();
-        _ = _jobs.RunAsync("Saving", "Object erased", [new WorkItem(_file, System.IO.Path.GetFileName(_file), async (_, ct) =>
+        _ = _jobs.RunAsync("Saving", "Object erased", [new WorkItem(file, System.IO.Path.GetFileName(file), async (_, ct) =>
         {
+            // Named when it runs, so two saves of one photo never get the same name.
+            var output = OutputNaming.ForTool(file, tool);
             using (image)
                 await ObjectEraser.SaveAsync(image, output, ct);
             return (IReadOnlyList<string>)[output];

@@ -455,10 +455,14 @@ internal sealed class ColourWindow : Window
     {
         Interop.NativeMethods.GetCursorPos(out var p);
         var monitor = ScreenNative.UnderPointer();
+        // In the pointer's screen's own pixels: WPF would turn Left and Top into pixels by the scale of the screen the
+        // window is on now, which is another one when the screens' scales differ.
         double s = monitor.Scale;
-        double left = p.X / s - ActualWidth / 2, top = p.Y / s + 8;
-        Left = Math.Clamp(left, monitor.Work.Left / s, Math.Max(monitor.Work.Left / s, monitor.Work.Right / s - ActualWidth));
-        Top = top + ActualHeight > monitor.Work.Bottom / s ? Math.Max(monitor.Work.Top / s, p.Y / s - ActualHeight - 8) : top;
+        int width = (int)Math.Ceiling(ActualWidth * s), height = (int)Math.Ceiling(ActualHeight * s), gap = (int)(8 * s);
+        var work = monitor.Work;
+        int x = (int)Math.Clamp(p.X - width / 2.0, work.Left, Math.Max(work.Left, work.Right - width));
+        int y = p.Y + gap + height > work.Bottom ? (int)Math.Max(work.Top, p.Y - height - gap) : p.Y + gap;
+        Interop.OnScreen.Place(new System.Windows.Interop.WindowInteropHelper(this).Handle, x, y, width, height);
         Activate();
     }
 

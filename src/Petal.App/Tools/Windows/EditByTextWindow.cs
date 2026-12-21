@@ -946,10 +946,9 @@ public sealed class EditByTextWindow : MediaToolWindow
             return;
         StopPlayback();
         var kept = _kept.ToList();
-        var output = OutputNaming.ForTool(File, Tool);
         var options = new TextCutOptions { Settings = Quality };
-        var file = File;
-        Run("Cutting by the words", "Edit saved", async (p, ct) => (IReadOnlyList<string>)[await TextCut.RenderAsync(file, output, kept, options, p, ct)]);
+        var (file, tool) = (File, Tool);
+        Run("Cutting by the words", "Edit saved", async (p, ct) => (IReadOnlyList<string>)[await TextCut.RenderAsync(file, OutputNaming.ForTool(file, tool), kept, options, p, ct)]);
     }
 
     // ---------- for the design snapshots ----------

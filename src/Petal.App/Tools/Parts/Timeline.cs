@@ -133,6 +133,7 @@ public sealed class TrimTimeline : Grid
     private double _duration = 1;
     private double _start, _end = 1, _position;
     private int _drag; // 0 none, 1 start, 2 end, 3 playhead
+    private double _grab; // where on a handle it was taken, so a mere click doesn't move it
 
     public event Action<double, double>? RangeChanged;
     public event Action<double>? Scrubbed;
@@ -210,8 +211,9 @@ public sealed class TrimTimeline : Grid
 
     public void SetRange(double start, double end)
     {
-        _start = Math.Clamp(start, 0, _duration);
-        _end = Math.Clamp(end, _start + 0.05, _duration);
+        // A start typed at or past the end of the file still leaves a sliver to keep, and never throws half way.
+        _start = Math.Clamp(start, 0, Math.Max(0, _duration - 0.05));
+        _end = Math.Clamp(end, Math.Min(_start + 0.05, _duration), _duration);
         Layout();
         RangeChanged?.Invoke(_start, _end);
     }
@@ -247,6 +249,8 @@ public sealed class TrimTimeline : Grid
     {
         e.Handled = true;
         _drag = what;
+        double x = e.GetPosition(this).X;
+        _grab = what switch { 1 => x - X(_start), 2 => x - X(_end), _ => 0 };
         CaptureMouse();
         OnMove(this, e);
     }
@@ -260,7 +264,7 @@ public sealed class TrimTimeline : Grid
     private void OnMove(object sender, MouseEventArgs e)
     {
         if (_drag == 0 || e.LeftButton != MouseButtonState.Pressed) return;
-        double t = T(e.GetPosition(this).X);
+        double t = T(e.GetPosition(this).X - _grab);
         const double minimum = 0.1;
         switch (_drag)
         {

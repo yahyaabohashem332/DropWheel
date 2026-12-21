@@ -151,6 +151,9 @@ public sealed class DubWindow : MediaToolWindow
         };
         ResetButton.Click += (_, _) =>
         {
+            // Starting over drops the lines put right by hand: asked first.
+            if (_reviewing && HasUnsavedWork && !Util.Ask.Confirm(Host, L.T("Start over? The lines you corrected will be lost."), L.T(Tool.Name)))
+                return;
             _work?.Cancel();
             ShowSettings();
         };
@@ -212,6 +215,17 @@ public sealed class DubWindow : MediaToolWindow
         if (Info is { } i && i.DurationSeconds > 30 * 60)
             PrimaryButton.IsEnabled = false;
     }
+
+    /// <summary>Arabic, Persian and Urdu are written right to left.</summary>
+    private static FlowDirection DirectionOf(string code) => code is "ar" or "fa" or "ur" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    // Set as the dub goes to be made: closing then loses nothing.
+    private bool _dubbing;
+
+    /// <summary>A translation put right by hand would be lost by closing.</summary>
+    internal override bool HasUnsavedWork => _reviewing && !_dubbing && _rows.Any(r => r.Translation.Text.Trim() != r.Line.Translation.Trim());
+
+    protected override string UnsavedQuestion => L.T("Close without dubbing? The lines you corrected will be lost.");
 
     private void ShowSettings()
     {
@@ -316,8 +330,8 @@ public sealed class DubWindow : MediaToolWindow
         _count.Text = L.P(source.Lines.Count, "{0} line to dub", "{0} lines to dub");
         _list.Children.Clear();
         _rows.Clear();
-        var into = source.Into == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        var from = source.Language == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        var into = DirectionOf(source.Into);
+        var from = DirectionOf(source.Language);
         foreach (var line in source.Lines)
         {
             var play = IconButton("play", "Play");
@@ -351,8 +365,10 @@ public sealed class DubWindow : MediaToolWindow
     }
 
     /// <summary>Named for the language it is dubbed into: "talk Arabic.mp4".</summary>
-    private string Output(DubSource source) =>
-        OutputNaming.ForTool(File, Tool, suffixOverride: System.Globalization.CultureInfo.GetCultureInfo(source.Into).EnglishName, extensionOverride: "mp4");
+    private string Output(DubSource source) => Output(File, Tool, source);
+
+    private static string Output(string file, ToolInfo tool, DubSource source) =>
+        OutputNaming.ForTool(file, tool, suffixOverride: System.Globalization.CultureInfo.GetCultureInfo(source.Into).EnglishName, extensionOverride: "mp4");
 
     private void Play(DubLine line)
     {
@@ -386,11 +402,13 @@ public sealed class DubWindow : MediaToolWindow
         var lines = _rows.Select(r => r.Line with { Translation = r.Translation.Text.Trim() }).ToList();
         var options = new DubOptions(_original.IsChecked == true, _subtitles.IsChecked == true);
         var checker = ModelStore.Find(_model.Model);
-        var output = Output(source);
-        var file = File;
+        var (file, tool) = (File, Tool);
+        _dubbing = true;
         Close();
         _ = Jobs.RunAsync("Dubbing", "Dubbed", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
+            // Named when it runs, so a second dub of the same video never takes the first one's name.
+            var output = Output(file, tool, source);
             await Dubbing.DubAsync(source, lines, output, options, checker, p, ct);
             return (IReadOnlyList<string>)[output];
         })], At);

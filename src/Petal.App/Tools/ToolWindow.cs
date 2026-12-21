@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
@@ -305,10 +306,23 @@ public abstract partial class ToolWindow : Window
         var focused = Keyboard.FocusedElement as DependencyObject;
         var list = Mouse.Captured as ComboBox ?? focused as ComboBox
             ?? (focused is ComboBoxItem item ? ItemsControl.ItemsControlFromItemContainer(item) as ComboBox : null);
-        if (list is not { IsDropDownOpen: true })
-            return false;
-        list.IsDropDownOpen = false;
-        return true;
+        if (list is { IsDropDownOpen: true })
+        {
+            list.IsDropDownOpen = false;
+            return true;
+        }
+        // A colour well's panel, with the keyboard on the well or in the panel.
+        if (focused is Parts.ColorWell well && well.ClosePanel())
+            return true;
+        for (var d = focused; d is not null; d = (d is Visual ? VisualTreeHelper.GetParent(d) : null) ?? LogicalTreeHelper.GetParent(d))
+        {
+            if (d is FrameworkElement { Parent: Popup { IsOpen: true } popup })
+            {
+                popup.IsOpen = false;
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

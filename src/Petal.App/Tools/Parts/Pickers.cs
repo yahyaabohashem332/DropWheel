@@ -17,6 +17,8 @@ public sealed class OrderList : StackPanel
 {
     private readonly ObservableCollection<string> _items;
     private int _dragFrom = -1;
+    // Each list says which it is in what it drags, so a row or page dragged from another window is no index here.
+    private readonly string _dragId = Guid.NewGuid().ToString("N");
 
     public event Action? Changed;
 
@@ -57,14 +59,19 @@ public sealed class OrderList : StackPanel
         number.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         DockPanel.SetDock(number, Dock.Left);
         dock.Children.Add(number);
-        var thumb = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 36, Height = 28, Stretch = Stretch.Uniform, Source = ShellIcons.Thumbnail(path, 64), Margin = new Thickness(0, 0, 10, 0) };
+        var thumb = new Image { FlowDirection = FlowDirection.LeftToRight, Width = 36, Height = 28, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 10, 0) };
+        var picture = ThumbnailOf(path);
+        if (picture.IsCompletedSuccessfully)
+            thumb.Source = picture.Result;
+        else
+            _ = ShowAsync(picture, thumb);
         DockPanel.SetDock(thumb, Dock.Left);
         dock.Children.Add(thumb);
 
         var buttons = new StackPanel { Orientation = Orientation.Vertical };
         DockPanel.SetDock(buttons, Dock.Right);
-        var up = Chevron("chevronUp", index > 0, () => Move(index, index - 1));
-        var down = Chevron("chevronDown", index < _items.Count - 1, () => Move(index, index + 1));
+        var up = Chevron("chevronUp", "Move up", index > 0, () => Move(index, index - 1));
+        var down = Chevron("chevronDown", "Move down", index < _items.Count - 1, () => Move(index, index + 1));
         buttons.Children.Add(up);
         buttons.Children.Add(down);
         dock.Children.Add(buttons);
@@ -78,18 +85,50 @@ public sealed class OrderList : StackPanel
         row.MouseMove += (_, e) =>
         {
             if (_dragFrom == index && e.LeftButton == MouseButtonState.Pressed)
-                DragDrop.DoDragDrop(row, new DataObject("PetalRow", index), DragDropEffects.Move);
+                DragDrop.DoDragDrop(row, new DataObject("PetalRow", _dragId + ":" + index.ToString(CultureInfo.InvariantCulture)), DragDropEffects.Move);
         };
         row.Drop += (_, e) =>
         {
-            if (e.Data.GetData("PetalRow") is int from && from != index)
+            if (DraggedHere(e.Data) is int from && from != index)
                 Move(from, index);
             _dragFrom = -1;
         };
         return row;
     }
 
-    private static Button Chevron(string icon, bool enabled, Action click)
+    // Explorer's thumbnails, each asked for once and away from the interface: one may take long on a slow or network drive.
+    private readonly Dictionary<string, Task<ImageSource?>> _thumbnails = new(StringComparer.OrdinalIgnoreCase);
+    private Task _lastThumbnail = Task.CompletedTask;
+
+    private Task<ImageSource?> ThumbnailOf(string path)
+    {
+        if (_thumbnails.TryGetValue(path, out var known))
+            return known;
+        // One after another, each on a thread of its own that COM can use.
+        var task = _lastThumbnail.ContinueWith(_ =>
+        {
+            var done = new TaskCompletionSource<ImageSource?>();
+            var thread = new System.Threading.Thread(() => done.SetResult(ShellIcons.Thumbnail(path, 64))) { IsBackground = true };
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            return done.Task;
+        }, TaskScheduler.Default).Unwrap();
+        _lastThumbnail = task;
+        return _thumbnails[path] = task;
+    }
+
+    private static async Task ShowAsync(Task<ImageSource?> picture, Image target)
+    {
+        if (await picture is { } source)
+            target.Source = source;
+    }
+
+    /// <summary>The index of a row of this list being dragged; null for anything else.</summary>
+    private int? DraggedHere(IDataObject data) =>
+        data.GetData("PetalRow") is string text && text.StartsWith(_dragId + ":", StringComparison.Ordinal)
+        && int.TryParse(text.AsSpan(_dragId.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : null;
+
+    private static Button Chevron(string icon, string name, bool enabled, Action click)
     {
         var b = new Button
         {
@@ -98,7 +137,9 @@ public sealed class OrderList : StackPanel
             Height = 16,
             IsEnabled = enabled,
             Content = ToolWindow.ThemedIcon(icon, 12, "Petal.TextSecondary", 2.4),
+            ToolTip = Localization.L.T(name),
         };
+        System.Windows.Automation.AutomationProperties.SetName(b, Localization.L.T(name));
         b.Click += (_, _) => click();
         return b;
     }
@@ -193,6 +234,16 @@ public sealed class ColorWell : Button
         _opened = _color;
         ColourPanel.Remember(_color);
         Changed?.Invoke(_color);
+    }
+
+    /// <summary>Closes the panel if it is open (Esc); true when it was.</summary>
+    internal bool ClosePanel()
+    {
+        if (!_popup.IsOpen)
+            return false;
+        _popup.IsOpen = false;
+        Focus();
+        return true;
     }
 
     public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";

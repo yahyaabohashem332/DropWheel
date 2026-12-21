@@ -82,6 +82,8 @@ public sealed class AutoBlurWindow : ToolWindow
     private void Sync()
     {
         PrimaryButton.IsEnabled = !_busy && (Options.Faces || Options.Plates) && (_tracks is { Count: > 0 } || (_tracks is null && _model.IsReady));
+        // What is looked for stays as it was while it is being looked for, so what is found is what was asked for.
+        _faces.IsEnabled = _plates.IsEnabled = !_busy;
         FooterNote = Path.GetFileName(OutputNaming.ForTool(_file, _tool));
     }
 
@@ -154,12 +156,14 @@ public sealed class AutoBlurWindow : ToolWindow
     {
         if (_tracks is not { } tracks)
             return;
-        var output = OutputNaming.ForTool(_file, _tool);
+        var (file, tool) = (_file, _tool);
         var settings = SettingsStore.Current.Conversion;
         Close();
-        _ = _jobs.RunAsync("Blurring faces and plates", "Blurred copy saved", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+        _ = _jobs.RunAsync("Blurring faces and plates", "Blurred copy saved", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
-            await AutoBlur.ApplyAsync(_file, output, tracks, settings, p, ct);
+            // Named when it runs, so a second blurred copy of the same video never takes the first one's name.
+            var output = OutputNaming.ForTool(file, tool);
+            await AutoBlur.ApplyAsync(file, output, tracks, settings, p, ct);
             return (IReadOnlyList<string>)[output];
         })], _at);
     }

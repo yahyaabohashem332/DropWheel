@@ -63,7 +63,12 @@ public sealed class HistoryWindow : ToolWindow
 
         ResetButton.Content = L.T("Clear History");
         ResetButton.Visibility = Visibility.Visible;
-        ResetButton.Click += (_, _) => History.Clear();
+        // Asked first: with the history go the only ways back for files moved, renamed or put in the Recycle Bin.
+        ResetButton.Click += (_, _) =>
+        {
+            if (Util.Ask.Confirm(Host, L.T("Clear the history? Its files stay, but nothing in it can be undone afterwards."), L.T("Clear History")))
+                History.Clear();
+        };
         PrimaryButton.Content = L.T("Done");
         PrimaryButton.Click += (_, _) => Close();
         if (asPage)
@@ -331,7 +336,17 @@ public sealed class HistoryWindow : ToolWindow
             undo.IsEnabled = recycled ? History.Restorable(entry).Count > 0 : existing.Count > 0;
             undo.Click += (_, _) =>
             {
-                var outcome = History.Undo(entry.Id);
+                UndoOutcome outcome;
+                try
+                {
+                    outcome = History.Undo(entry.Id);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // Never a button that silently does nothing.
+                    Log.Error(ex, "Undoing from the history");
+                    outcome = new(0, Math.Max(1, entry.Outputs.Count + (entry.Renames?.Count ?? 0) + (entry.Recycled?.Count ?? 0)));
+                }
                 var host = Host;
                 // On a page, under the button; in the window, under the window.
                 var below = undo.PointToScreen(new Point(undo.ActualWidth / 2, undo.ActualHeight + 30));

@@ -37,6 +37,7 @@ public sealed class PlacePicker : UniformGrid
                 ToolTip = L.T(Name(place)),
                 Template = CellTemplate(),
             };
+            System.Windows.Automation.AutomationProperties.SetName(cell, L.T(Name(place)));
             cell.Click += (_, _) => Value = place;
             _cells.Add(cell);
             Children.Add(cell);
@@ -107,6 +108,7 @@ public sealed class PasswordField : Grid
             ToolTip = L.T("Show password"),
             Content = ToolWindow.ThemedIcon("eyeOff", 15),
         };
+        System.Windows.Automation.AutomationProperties.SetName(eye, L.T("Show password"));
         SetColumn(eye, 1);
         Children.Add(eye);
         eye.Click += (_, _) => Reveal(_shown.Visibility != Visibility.Visible);

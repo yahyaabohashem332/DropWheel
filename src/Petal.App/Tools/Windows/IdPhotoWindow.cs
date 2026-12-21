@@ -218,11 +218,13 @@ public sealed class IdPhotoWindow : ToolWindow
         var crop = IdPhoto.Layout(source.Head, spec, Adjust);
         var print = IdPhoto.Render(source, crop, spec, Background);
         var sheet = IdPhoto.Sheet(print, spec, paper);
-        var output = OutputFor(_file, _tool);
-        var sheetFile = SheetFor(output, paper);
+        var (file, tool) = (_file, _tool);
         Close();
-        _ = _jobs.RunAsync("Saving", "ID photo saved", [new WorkItem(_file, Path.GetFileName(_file), async (_, ct) =>
+        _ = _jobs.RunAsync("Saving", "ID photo saved", [new WorkItem(file, Path.GetFileName(file), async (_, ct) =>
         {
+            // Named when it runs, so two saves of one photo never get the same names.
+            var output = OutputFor(file, tool);
+            var sheetFile = SheetFor(output, paper);
             using (print)
             using (sheet)
             {

@@ -216,18 +216,26 @@ public sealed class MetadataWindow : ToolWindow
     private void SaveEdits()
     {
         var edits = _edits.Values.ToList();
-        var file = _files[0];
+        var (file, tool) = (_files[0], _tool);
+        _saving = true;
         Close();
-        var output = OutputNaming.ForTool(file, _tool, "Edited");
         _ = _jobs.RunAsync("Saving metadata", "Metadata saved", [new WorkItem(file, Path.GetFileName(file), async (progress, ct) =>
         {
+            // Named when it runs, so two saves of one file never get the same name.
+            var output = OutputNaming.ForTool(file, tool, "Edited");
             await ExifToolMetadata.SaveEditsAsync(file, output, edits, ct);
             return (IReadOnlyList<string>)[output];
         })], _at);
     }
 
+    // Set as the edits go to be saved: closing then loses nothing.
+    private bool _saving;
+
+    internal override bool HasUnsavedWork => !_saving && _edits.Count > 0;
+
     private void RemoveAll()
     {
+        _saving = true;
         Close();
         var work = _files.Select(file => new WorkItem(file, Path.GetFileName(file), async (progress, ct) =>
         {
@@ -256,10 +264,18 @@ public static class MetadataRemoval
         }
         var ffmpeg = Petal.Core.Util.ToolLocator.Ffmpeg ?? throw new InvalidOperationException("No metadata tool is available.");
         var temp = output + ".petal-tmp" + Path.GetExtension(output);
-        var result = await Petal.Core.Util.ProcessRunner.RunAsync(ffmpeg,
-            ["-y", "-i", input, "-map", "0", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy", temp], cancellationToken: ct);
-        if (!result.Succeeded)
-            throw new Petal.Core.Util.ExternalToolException("FFmpeg", result);
-        File.Move(temp, output);
+        try
+        {
+            var result = await Petal.Core.Util.ProcessRunner.RunAsync(ffmpeg,
+                ["-y", "-i", input, "-map", "0", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy", temp], cancellationToken: ct);
+            if (!result.Succeeded)
+                throw new Petal.Core.Util.ExternalToolException("FFmpeg", result);
+            File.Move(temp, output);
+        }
+        finally
+        {
+            // A part written before FFmpeg failed or was stopped isn't left beside the file.
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 }

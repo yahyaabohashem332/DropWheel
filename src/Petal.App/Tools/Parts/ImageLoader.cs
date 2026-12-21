@@ -159,13 +159,21 @@ public static class ImageLoader
 
     private static MagickFormat FormatFor(string ext) => ext switch
     {
-        ".jpg" or ".jpeg" or ".jfif" => MagickFormat.Jpeg,
+        ".jpg" or ".jpeg" or ".jfif" or ".jpe" => MagickFormat.Jpeg,
         ".webp" => MagickFormat.WebP,
         ".heic" or ".heif" => MagickFormat.Heic,
         ".avif" => MagickFormat.Avif,
         ".tif" or ".tiff" => MagickFormat.Tiff,
-        ".bmp" => MagickFormat.Bmp,
+        ".bmp" or ".dib" => MagickFormat.Bmp,
         ".ico" => MagickFormat.Ico,
         _ => MagickFormat.Png,
     };
+
+    /// <summary>
+    /// Whether <see cref="Save"/> writes a file of this extension in its own format. Any other (JXL, TGA, DDS…) would get
+    /// PNG inside, so such a picture is saved as a PNG instead.
+    /// </summary>
+    public static bool Writes(string extension) =>
+        extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".jfif" or ".jpe" or ".webp" or ".heic" or ".heif" or ".avif"
+            or ".tif" or ".tiff" or ".bmp" or ".dib" or ".ico";
 }

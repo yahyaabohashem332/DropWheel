@@ -64,13 +64,15 @@ public sealed class RemoveBackgroundWindow : ToolWindow
     }
 
     /// <summary>Transparent results need a format that keeps transparency.</summary>
-    private string Output(string file)
+    private string Output(string file) => Output(file, _tool, _fill.Value);
+
+    private static string Output(string file, ToolInfo tool, int fill)
     {
         var format = Formats.FromPath(file);
         bool keepsTransparency = format == Formats.Png || format == Formats.Webp;
-        return _fill.Value == 0 && !keepsTransparency
-            ? OutputNaming.ForTool(file, _tool, extensionOverride: "png")
-            : OutputNaming.ForTool(file, _tool);
+        return fill == 0 && !keepsTransparency
+            ? OutputNaming.ForTool(file, tool, extensionOverride: "png")
+            : OutputNaming.ForTool(file, tool);
     }
 
     private void Sync()
@@ -92,12 +94,14 @@ public sealed class RemoveBackgroundWindow : ToolWindow
             },
             CropToSubject = _crop.IsChecked == true,
         };
-        var outputs = _files.ToDictionary(f => f, Output);
+        var (tool, fill) = (_tool, _fill.Value);
         Close();
+        // Each name is chosen when its picture's turn comes, so "photo.jpg" and "photo.png" don't both get "photo … .png".
         var work = _files.Select(file => new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
-            await BackgroundRemover.RemoveAsync(file, outputs[file], options, p, ct);
-            return (IReadOnlyList<string>)[outputs[file]];
+            var output = Output(file, tool, fill);
+            await BackgroundRemover.RemoveAsync(file, output, options, p, ct);
+            return (IReadOnlyList<string>)[output];
         })).ToList();
         _ = _jobs.RunAsync("Removing background", "Background removed", work, _at);
     }
@@ -163,6 +167,7 @@ public sealed class TranscribeWindow : ToolWindow
         _helpers.Switched += Sync;
 
         _saveAs = Segments([("srt", "Subtitles"), ("txt", "Text"), ("both", "Both")], "srt");
+        _saveAs.Changed += _ => Sync();
         Body.Children.Add(Row("Save as", _saveAs, 110, 14));
         if (_video)
         {
@@ -195,12 +200,15 @@ public sealed class TranscribeWindow : ToolWindow
     {
         if (_saveAs is null)
             return;
+        // The accuracy chosen, also when it was changed while another model was downloading (the panel then kept to that one).
+        var chosen = Models[_accuracy.Value];
+        _model.Model = chosen;
         var needed = SpeechLanguages.Needed(ValueOf<string>(_language), _into.Value);
         if (needed.Count > 0)
             _helpers.Models = needed;
         _helpers.Wanted = needed.Count > 0;
         bool ready = needed.Count == 0 || _helpers.IsReady;
-        PrimaryButton.IsEnabled = _model.IsReady && ready;
+        PrimaryButton.IsEnabled = ModelStore.IsAvailable(chosen) && ready;
         var stem = _files.Count == 1 ? Path.GetFileNameWithoutExtension(_files[0]) : "";
         FooterNote = _files.Count != 1 ? L.P(_files.Count, "{0} file", "{0} files")
             : _saveAs.Value switch { "txt" => stem + ".txt", "both" => stem + ".srt · " + stem + ".txt", _ => stem + ".srt" };
@@ -208,7 +216,7 @@ public sealed class TranscribeWindow : ToolWindow
 
     private void Apply()
     {
-        var modelPath = ModelStore.Find(_model.Model);
+        var modelPath = ModelStore.Find(Models[_accuracy.Value]);
         if (modelPath is null)
             return;
         // In English or Arabic: see SpeechText for how each is had (Arabic speech stays as it was said in Arabic).

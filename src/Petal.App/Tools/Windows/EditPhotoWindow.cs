@@ -209,16 +209,20 @@ public sealed class EditPhotoWindow : ToolWindow
         _rendering = false;
     }
 
+    internal override bool HasUnsavedWork => !_exporting && _session is not null && !_adjustments.IsNeutral;
+
     private void Save()
     {
         if (_session is null) return;
         var session = _session;
         var adjustments = _adjustments;
-        var output = OutputNaming.ForTool(_file, _tool);
+        var (file, tool) = (_file, _tool);
         _exporting = true;
         Close();
-        _ = _jobs.RunAsync("Saving edited photo", "Photo saved", [new WorkItem(_file, Path.GetFileName(_file), async (p, ct) =>
+        _ = _jobs.RunAsync("Saving edited photo", "Photo saved", [new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
+            // Named when it runs, so two saves of one photo never get the same name.
+            var output = OutputNaming.ForTool(file, tool);
             try
             {
                 await session.ExportAsync(output, adjustments, p, ct);
