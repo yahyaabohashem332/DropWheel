@@ -209,7 +209,8 @@ internal sealed class ReceiveWindow : ToolWindow
         Body.Children.Add(Text(L.F("{0} wants to send you {1} ({2}).", offer.From, L.P(offer.Files.Count, "{0} file", "{0} files"), Sizes.Format(offer.Total)), "Petal.Body"));
         var list = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         foreach (var file in offer.Files.Take(12))
-            list.Children.Add(Text($"{file.Name} · {Sizes.Format(file.Size)}", "Petal.Caption"));
+            // In a right-to-left line the name comes first, then its size ("trip.jpg · 3.4 م.ب").
+            list.Children.Add(Text(file.Name + (L.IsRightToLeft ? "\u200F · " : " · ") + Sizes.Format(file.Size), "Petal.Caption"));
         if (offer.Files.Count > 12)
             list.Children.Add(Text(L.F("…and {0} more", offer.Files.Count - 12), "Petal.Caption"));
         Body.Children.Add(list);

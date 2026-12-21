@@ -209,7 +209,7 @@ internal sealed class ColourCard : ToolWindow
             };
             Body.Children.Add(pair);
             string verdict = ratio >= 7 ? "Very easy to read (AAA)" : ratio >= 4.5 ? "Easy to read (AA)" : ratio >= 3 ? "Only for large text (AA large)" : "Hard to read";
-            Body.Children.Add(Text(L.F("Against {0}: {1}:1 · {2}", Hex(before), ratio.ToString("0.0#", CultureInfo.InvariantCulture), L.T(verdict)), "Petal.Caption").WithMarginT(6));
+            Body.Children.Add(Text(L.F("Against {0}: {1}:1 · {2}", L.Ltr(Hex(before)), ratio.ToString("0.0#", CultureInfo.InvariantCulture), L.T(verdict)), "Petal.Caption").WithMarginT(6));
         }
         PrimaryButton.Content = L.T("Pick Another");
         PrimaryButton.Click += async (_, _) =>
@@ -232,7 +232,8 @@ internal sealed class ColourCard : ToolWindow
         var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(copy, Dock.Right);
         row.Children.Add(copy);
-        var label = Text(name, "Petal.Caption");
+        // "WPF / C#" keeps its sign at the end in a right-to-left window.
+        var label = Text(L.Ltr(name), "Petal.Caption");
         label.Width = 70;
         label.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(label, Dock.Left);

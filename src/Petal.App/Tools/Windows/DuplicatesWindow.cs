@@ -207,7 +207,7 @@ public sealed class DuplicatesWindow : ToolWindow
         name.MouseLeftButtonUp += (_, _) => ExplorerSelection.Reveal([file.Path]);
         var detail = new List<string> { Sizes.Format(file.Size), file.Modified.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) };
         if (file.Width > 0)
-            detail.Add($"{file.Width} × {file.Height}");
+            detail.Add(L.Ltr($"{file.Width} × {file.Height}"));
         if (sharpest)
             detail.Add(L.T("The sharpest"));
         var info = Text(string.Join(" · ", detail), "Petal.Caption");

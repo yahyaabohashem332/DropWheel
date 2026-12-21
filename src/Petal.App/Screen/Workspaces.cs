@@ -143,7 +143,8 @@ internal sealed class SaveWorkspaceWindow : ToolWindow
             var line = AppNames.Of(place.Program, place.ExePath) + " — " + Short(place.Title);
             var box = new CheckBox
             {
-                Content = new TextBlock { Text = line, FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(place.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis },
+                // Beside its box (Left is the box's side in either direction), not across the window from it.
+                Content = new TextBlock { Text = line, FlowDirection = Petal.Core.Text.KeyboardLayout.LooksArabic(place.Title) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Left },
                 IsChecked = true,
                 Margin = new Thickness(0, 6, 0, 0),
             };

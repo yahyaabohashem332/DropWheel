@@ -219,6 +219,12 @@ public sealed class LabeledSlider : Grid
         _slider.MouseDoubleClick += (_, _) => _slider.Value = initial;
     }
 
+    /// <summary>
+    /// The slider itself runs left to right whatever the interface's direction (left means left on a picture), while
+    /// its value stays where the other rows have theirs.
+    /// </summary>
+    public void RunLeftToRight() => _slider.FlowDirection = FlowDirection.LeftToRight;
+
     public double Value
     {
         get => _slider.Value;

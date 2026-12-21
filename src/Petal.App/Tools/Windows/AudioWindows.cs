@@ -175,8 +175,9 @@ public sealed class TrimAudioWindow : AudioToolWindow
         var times = new Grid { Margin = new Thickness(0, 8, 0, 0), FlowDirection = FlowDirection.LeftToRight };
         _startBox = TimeBox(0, t => _timeline.SetRange(t, _timeline.End));
         _endBox = TimeBox(info.DurationSeconds, t => _timeline.SetRange(_timeline.Start, t));
-        var start = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("Start ", "Petal.Label"), _startBox } };
-        var end = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { Text("End ", "Petal.Label"), _endBox } };
+        // The times run left to right like the lane; each label reads beside its box in the interface's direction.
+        var start = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, Children = { Text("Start ", "Petal.Label"), _startBox } };
+        var end = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = L.Direction, HorizontalAlignment = HorizontalAlignment.Right, Children = { Text("End ", "Petal.Label"), _endBox } };
         times.Children.Add(start);
         times.Children.Add(end);
         Body.Children.Insert(Body.Children.IndexOf(_silence), times);
@@ -447,7 +448,8 @@ public sealed class BleepWindow : AudioToolWindow
         Body.Children.Add(lanes);
 
         // Under the lanes, which sit beside their labels (on the right in Arabic).
-        var times = new Grid { Margin = L.IsRightToLeft ? new Thickness(0, 4, 54, 0) : new Thickness(54, 4, 0, 0), FlowDirection = FlowDirection.LeftToRight };
+        // A margin is laid out in the parent's direction: 54 from the labels' side either way.
+        var times = new Grid { Margin = new Thickness(54, 4, 0, 0), FlowDirection = FlowDirection.LeftToRight };
         _start.Style = _end.Style = (Style)FindResource("Petal.Mono");
         _end.HorizontalAlignment = HorizontalAlignment.Right;
         times.Children.Add(_start);
