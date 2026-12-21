@@ -272,10 +272,13 @@ internal sealed class PdfDocWriter
         table.RightPadding = 4;
         table.Rows.LeftIndent = Unit.FromPoint(indent);
         table.Style = "TableText";
-        foreach (var w in widths)
+        // A right-to-left table starts at the right: its first column is drawn last.
+        var rtl = model.RightToLeft;
+        foreach (var w in rtl ? widths.AsEnumerable().Reverse() : widths)
             table.AddColumn(Unit.FromPoint(w));
 
-        double CellWidth(GridCell slot) => Enumerable.Range(slot.Column, Math.Min(slot.ColSpan, columns - slot.Column)).Sum(i => widths[i]) - 8;
+        int Span(GridCell slot) => Math.Min(slot.ColSpan, columns - slot.Column);
+        double CellWidth(GridCell slot) => Enumerable.Range(slot.Column, Span(slot)).Sum(i => widths[i]) - 8;
         for (var r = 0; r < rows.Count; r++)
         {
             var header = model.Rows[r].IsHeader;
@@ -296,9 +299,9 @@ internal sealed class PdfDocWriter
                 }
                 foreach (var slot in slots)
                 {
-                    var cell = row.Cells[slot.Column];
+                    var cell = row.Cells[rtl ? columns - slot.Column - Span(slot) : slot.Column];
                     if (slot.ColSpan > 1)
-                        cell.MergeRight = Math.Min(slot.ColSpan, columns - slot.Column) - 1;
+                        cell.MergeRight = Span(slot) - 1;
                     if (slot.Cell.RowSpan > 1)
                         cell.MergeDown = Math.Min(slot.Cell.RowSpan, rows.Count - r) - 1;
                     if (part < parts[slot].Count)
@@ -437,10 +440,14 @@ internal sealed class PdfDocWriter
             for (var i = 0; i < lines.Count; i++)
             {
                 if (i > 0) p.AddLineBreak();
-                var ft = p.AddFormattedText(lines[i]);
-                ft.Font.Name = PdfFonts.Arabic;
-                if (allBold) ft.Bold = true;
-                if (allItalic) ft.Italic = true;
+                // Emoji, Chinese or Japanese inside an Arabic line need a font that has them; the rest is drawn in the Arabic one.
+                foreach (var (segment, font) in PdfFonts.SplitByFont(lines[i]))
+                {
+                    var ft = p.AddFormattedText(segment);
+                    ft.Font.Name = font ?? PdfFonts.Arabic;
+                    if (allBold) ft.Bold = true;
+                    if (allItalic) ft.Italic = true;
+                }
             }
             return;
         }
