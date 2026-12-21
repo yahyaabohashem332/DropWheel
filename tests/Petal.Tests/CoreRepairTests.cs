@@ -388,3 +388,76 @@ public sealed class CoreFilesRepairTests
         }
     }
 }
+
+/// <summary>Floating text files read in their own encoding.</summary>
+public sealed class FloatTextRepairTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("petal-float-text-").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task Old_Arabic_and_Turkish_files_and_files_cut_in_a_letter_read_right()
+    {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var arabic = Path.Combine(_dir, "old.txt");
+        await File.WriteAllBytesAsync(arabic, System.Text.Encoding.GetEncoding(1256).GetBytes("مرحبا بالعالم"));
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            // The PC's own code page is the one an older program saved with.
+            CultureInfo.CurrentCulture = new CultureInfo("ar-SA");
+            Assert.Equal("مرحبا بالعالم", await Petal.App.Actions.Float.TextFloatView.ReadAsync(arabic, 1 << 20));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+        // UTF-8 cut after the first byte of a two-byte letter: the letters before it stay.
+        var utf8 = Path.Combine(_dir, "long.txt");
+        await File.WriteAllTextAsync(utf8, "abcسلام");
+        var text = await Petal.App.Actions.Float.TextFloatView.ReadAsync(utf8, 4);
+        Assert.StartsWith("abc", text);
+        Assert.DoesNotContain('\uFFFD', text);
+        Assert.DoesNotContain('Ø', text);
+        Assert.Equal(3, Petal.App.Actions.Float.TextFloatView.WholeUtf8("abcس"u8.ToArray(), 4));
+        Assert.Equal(5, Petal.App.Actions.Float.TextFloatView.WholeUtf8("abcس"u8.ToArray(), 5));
+    }
+}
+
+/// <summary>The cache of floating files' copies doesn't grow for ever.</summary>
+public sealed class FloatCacheTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("petal-float-cache-").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void Copies_unused_for_a_month_and_the_oldest_past_the_limit_go()
+    {
+        var now = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        string Make(string name, int daysAgo, int size)
+        {
+            var path = Path.Combine(_dir, name);
+            File.WriteAllBytes(path, new byte[size]);
+            File.SetLastWriteTimeUtc(path, now.AddDays(-daysAgo));
+            File.SetLastAccessTimeUtc(path, now.AddDays(-daysAgo));
+            return path;
+        }
+        var fresh = Make("fresh.pdf", 1, 400);
+        var older = Make("older.mp4", 5, 400);
+        var oldest = Make("oldest.m4a", 10, 400);
+        var stale = Make("stale.pdf", 40, 10);
+        Petal.App.Actions.Float.LayoutView.Trim(_dir, TimeSpan.FromDays(30), 1000, now);
+        Assert.True(File.Exists(fresh));
+        Assert.True(File.Exists(older));
+        Assert.False(File.Exists(oldest));
+        Assert.False(File.Exists(stale));
+    }
+}

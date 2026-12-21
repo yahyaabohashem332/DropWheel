@@ -71,7 +71,18 @@ public sealed class FloatShelf : Window
                 Add(files);
             e.Handled = true;
         };
-        _items.CollectionChanged += (_, _) => Refresh();
+        // Many files added at once are drawn once, when the last is in.
+        _items.CollectionChanged += (_, _) =>
+        {
+            if (_refreshQueued)
+                return;
+            _refreshQueued = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                _refreshQueued = false;
+                Refresh();
+            });
+        };
         // More files make it taller.
         Interop.OnScreen.WhileGrowing(this, unless: () => _tucked);
         // A shelf that is closed has nothing to draw again: it stops listening.
@@ -98,6 +109,8 @@ public sealed class FloatShelf : Window
             UpdateLayout();
             Left = Math.Max(work.Left / scale, Math.Min(at.X / scale - ActualWidth / 2, work.Right / scale - ActualWidth));
             Top = Math.Max(work.Top / scale, Math.Min(at.Y / scale - ActualHeight - 30, work.Bottom / scale - ActualHeight));
+            // Again in the screen's own pixels: Left and Top are read by the scale of the screen the shelf was made on.
+            Interop.OnScreen.Place(new WindowInteropHelper(this).Handle, (int)(Left * scale), (int)(Top * scale), 0, 0, flags: SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
             var s = new ScaleTransform(0.5, 0.5);
             _card.RenderTransformOrigin = new Point(0.5, 1);
             _card.RenderTransform = s;
@@ -134,6 +147,12 @@ public sealed class FloatShelf : Window
         _card.Margin = new Thickness(20);
         _card.Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = p.IsDark ? 0.5 : 0.2 };
 
+        // Built again for a new theme: the title and the grid leave the old layout first, and the tiles take the new colours.
+        if (_title.Parent is Panel oldHeader)
+            oldHeader.Children.Remove(_title);
+        if (_grid.Parent is ScrollViewer oldScroller)
+            oldScroller.Content = null;
+        _tiles.Clear();
         var layout = new DockPanel { LastChildFill = true };
         var header = new DockPanel { Margin = new Thickness(2, 0, 0, 8) };
         DockPanel.SetDock(header, Dock.Top);
@@ -169,40 +188,44 @@ public sealed class FloatShelf : Window
         return _card;
     }
 
-    private Border HeaderButton(string icon, string tip, Action click)
+    /// <summary>A real button, so the keyboard and a screen reader reach it, by its name.</summary>
+    private Button HeaderButton(string icon, string tip, Action click)
     {
         var p = Theme.Current;
-        var b = new Border
+        var b = new Button
         {
             Width = 24,
             Height = 24,
-            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(0),
             Margin = new Thickness(4, 0, 0, 0),
-            Background = Brushes.Transparent,
             ToolTip = L.T(tip),
             Cursor = Cursors.Hand,
-            Child = Icons.Create(icon, 13, Palette.Brush(p.TextSecondary), 2.2),
+            Style = (Style)Application.Current.FindResource("Petal.SubtleButton"),
+            Content = Icons.Create(icon, 13, Palette.Brush(p.TextSecondary), 2.2),
         };
-        ((FrameworkElement)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
-        ((FrameworkElement)b.Child).VerticalAlignment = VerticalAlignment.Center;
-        b.MouseEnter += (_, _) => b.Background = Palette.Brush(p.Control);
-        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-        b.MouseLeftButtonDown += (_, e) => e.Handled = true;
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            e.Handled = true;
-            click();
-        };
+        System.Windows.Automation.AutomationProperties.SetName(b, L.T(tip));
+        b.Click += (_, _) => click();
         return b;
     }
+
+    private bool _refreshQueued;
+
+    /// <summary>The tiles made so far, by path: a file added makes one tile, and asks Windows for one thumbnail.</summary>
+    private readonly Dictionary<string, FrameworkElement> _tiles = new(StringComparer.OrdinalIgnoreCase);
 
     private void Refresh()
     {
         var p = Theme.Current;
         _title.Text = _items.Count == 0 ? L.T("Drop files here") : L.P(_items.Count, "{0} item", "{0} items");
+        foreach (var gone in _tiles.Keys.Where(k => !_items.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
+            _tiles.Remove(gone);
         _grid.Children.Clear();
         foreach (var path in _items)
-            _grid.Children.Add(Tile(path, p));
+        {
+            if (!_tiles.TryGetValue(path, out var tile))
+                _tiles[path] = tile = Tile(path, p);
+            _grid.Children.Add(tile);
+        }
     }
 
     private FrameworkElement Tile(string path, Palette p)
@@ -291,14 +314,35 @@ public sealed class FloatShelf : Window
             Untuck();
             return;
         }
-        var work = SystemParameters.WorkArea;
+        // The edge of the screen the shelf is on, not always the main one's.
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX is > 0 and var d ? d : 1;
+        var (_, area, _) = MonitorAt(new POINT((int)((Left + ActualWidth / 2) * scale), (int)((Top + ActualHeight / 2) * scale)));
+        var work = new Rect(area.Left / scale, area.Top / scale, (area.Right - area.Left) / scale, (area.Bottom - area.Top) / scale);
         _restLeft = Left;
         _tucked = true;
         bool right = Left + ActualWidth / 2 > work.Left + work.Width / 2;
         var target = right ? work.Right - 44 : work.Left - ActualWidth + 44;
-        BeginAnimation(LeftProperty, Motion.To(target, 260, Motion.Standard));
+        SlideTo(target, 260, Motion.Standard);
         MouseEnter += PeekIn;
     }
+
+    /// <summary>Slides the left edge, then lets go of it, so that a later drag or tuck starts from where the shelf is.</summary>
+    private void SlideTo(double left, double ms, System.Windows.Media.Animation.IEasingFunction ease)
+    {
+        var slide = Motion.To(left, ms, ease);
+        slide.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(_slide, slide))
+                return;
+            _slide = null;
+            BeginAnimation(LeftProperty, null);
+            Left = left;
+        };
+        _slide = slide;
+        BeginAnimation(LeftProperty, slide);
+    }
+
+    private System.Windows.Media.Animation.DoubleAnimation? _slide;
 
     private void PeekIn(object sender, MouseEventArgs e) => Untuck();
 
@@ -308,6 +352,6 @@ public sealed class FloatShelf : Window
             return;
         _tucked = false;
         MouseEnter -= PeekIn;
-        BeginAnimation(LeftProperty, Motion.To(_restLeft, 300, Motion.Pop));
+        SlideTo(_restLeft, 300, Motion.Pop);
     }
 }
