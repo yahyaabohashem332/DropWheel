@@ -66,7 +66,7 @@ internal static class Obj
         model.Uvs = [];
         model.Normals = [];
         model.Colors = [];
-        foreach (var raw in File.ReadLines(path))
+        foreach (var raw in Lines(path))
         {
             var line = raw.Trim();
             if (line.Length == 0 || line[0] == '#')
@@ -117,7 +117,8 @@ internal static class Obj
                     break;
                 case "mtllib":
                     foreach (var library in Libraries(rest))
-                        ReadMaterials(Path.Combine(dir, library), model, materials);
+                        if (LinkedPaths.Inside(dir, library) is { } file)
+                            ReadMaterials(file, model, materials);
                     break;
             }
         }
@@ -144,6 +145,30 @@ internal static class Obj
     private static float F(string[] parts, int i) =>
         i < parts.Length && float.TryParse(parts[i], NumberStyles.Float, Inv, out var v) ? v : 0f;
 
+    /// <summary>The file's lines, with a line that ends in a backslash joined to the next, as the format allows for long faces.</summary>
+    private static IEnumerable<string> Lines(string path)
+    {
+        var joined = new StringBuilder();
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.TrimEnd();
+            if (line.EndsWith('\\'))
+            {
+                joined.Append(line, 0, line.Length - 1).Append(' ');
+                continue;
+            }
+            if (joined.Length == 0)
+            {
+                yield return raw;
+                continue;
+            }
+            yield return joined.Append(raw).ToString();
+            joined.Clear();
+        }
+        if (joined.Length > 0)
+            yield return joined.ToString();
+    }
+
     private static void ReadMaterials(string path, Model3D model, Dictionary<string, int> materials)
     {
         if (!File.Exists(path))
@@ -161,7 +186,7 @@ internal static class Obj
             materials[name] = model.Materials.Count - 1;
         }
 
-        foreach (var raw in File.ReadLines(path))
+        foreach (var raw in Lines(path))
         {
             var line = raw.Trim();
             if (line.Length == 0 || line[0] == '#')
@@ -192,14 +217,15 @@ internal static class Obj
                     for (var i = 0; i < p.Length; i++)
                     {
                         var candidate = string.Join(' ', p[i..]);
-                        if (File.Exists(Path.Combine(dir, candidate)))
+                        if (LinkedPaths.Inside(dir, candidate) is { } found && File.Exists(found))
                         {
                             file = candidate;
                             break;
                         }
                     }
-                    var full = Path.Combine(dir, file.Replace('/', Path.DirectorySeparatorChar));
-                    texture = File.Exists(full) ? File.ReadAllBytes(full) : null;
+                    // Only pictures beside the model: one named elsewhere on this PC would go into what is made from it.
+                    var full = LinkedPaths.Inside(dir, file);
+                    texture = full is not null && File.Exists(full) ? File.ReadAllBytes(full) : null;
                     break;
                 }
             }

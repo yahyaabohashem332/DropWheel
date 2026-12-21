@@ -39,12 +39,15 @@ public static class Rifx
         if (size < 4 || 8 + size > data.Length)
             return null;
         var root = new RiffChunk { Id = magic, ListType = Encoding.ASCII.GetString(data, 8, 4) };
-        ReadChildren(data, 12, 8 + (int)size, big, root);
+        ReadChildren(data, 12, 8 + (int)size, big, root, 0);
         return root;
     }
 
-    private static void ReadChildren(byte[] data, int start, int end, bool big, RiffChunk parent)
+    private static void ReadChildren(byte[] data, int start, int end, bool big, RiffChunk parent, int depth)
     {
+        // Lists inside lists this deep are no real project, and deeper still would end the program.
+        if (depth > 64)
+            throw new InvalidDataException("Lists are nested too deep.");
         int at = start;
         while (at + 8 <= end)
         {
@@ -55,7 +58,7 @@ public static class Rifx
             if (id == "LIST" && size >= 4)
             {
                 var list = new RiffChunk { Id = id, ListType = Encoding.ASCII.GetString(data, at + 8, 4) };
-                ReadChildren(data, at + 12, at + 8 + (int)size, big, list);
+                ReadChildren(data, at + 12, at + 8 + (int)size, big, list, depth + 1);
                 parent.Children.Add(list);
             }
             else

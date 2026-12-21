@@ -84,6 +84,12 @@ internal sealed class Drawing
     /// <summary>Beyond this many marks the rest is left out: a drawing that large would take minutes to draw.</summary>
     private const int MostMarks = 3_000_000;
 
+    /// <summary>Beyond this many entities gone through the rest is left out, marks or not: blocks inside blocks can ask for billions.</summary>
+    private const long MostVisits = 20_000_000;
+
+    private long _visits;
+    private CancellationToken _cancel;
+
     private Drawing(CadDocument doc, string folder)
     {
         _doc = doc;
@@ -105,9 +111,9 @@ internal sealed class Drawing
         }
     }
 
-    public static Drawing Read(CadDocument doc, string path)
+    public static Drawing Read(CadDocument doc, string path, CancellationToken cancellationToken = default)
     {
-        var drawing = new Drawing(doc, Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".") { Name = Path.GetFileNameWithoutExtension(path) };
+        var drawing = new Drawing(doc, Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".") { Name = Path.GetFileNameWithoutExtension(path), _cancel = cancellationToken };
         var top = new Context(Affine.Identity, SKColors.Black, 25, null, null, 0);
         drawing.Walk(Sorted(doc.ModelSpace), top);
         if (drawing.Marks.Count == 0 && doc.PaperSpace is { } paper)
@@ -136,8 +142,10 @@ internal sealed class Drawing
     {
         foreach (var entity in entities)
         {
-            if (_marks > MostMarks)
+            if (_marks > MostMarks || ++_visits > MostVisits)
                 return;
+            if ((_visits & 0xFFF) == 0)
+                _cancel.ThrowIfCancellationRequested();
             try
             {
                 Draw(entity, ctx);
@@ -393,6 +401,9 @@ internal sealed class Drawing
         {
             for (var c = 0; c < columns; c++)
             {
+                // Each copy counts, even of an empty block: an array can ask for four billion of them.
+                if (_marks > MostMarks || ++_visits > MostVisits)
+                    return;
                 // Where the block's own origin goes: the insert point (in the insert's plane), turned and scaled.
                 var place = plane
                     .After(Affine.Move(insert.InsertPoint.X, insert.InsertPoint.Y))
@@ -426,7 +437,8 @@ internal sealed class Drawing
                 return;
             }
         }
-        if (block is null)
+        // A dimension whose block holds itself, directly or through others, would go round for ever.
+        if (block is null || ctx.Depth > 24)
             return;
         var layer = LayerOf(dimension, ctx);
         Walk(Sorted(block), ctx with
@@ -485,7 +497,9 @@ internal sealed class Drawing
         if (!_pictures.TryGetValue(name, out var bytes))
         {
             bytes = null;
-            foreach (var candidate in new[] { name, Path.Combine(_folder, name), Path.Combine(_folder, Path.GetFileName(name)) })
+            // A picture on another computer isn't fetched: opening it would offer that computer this user's sign-in.
+            var places = LinkedPaths.IsRemote(name) ? new[] { LinkedPaths.Inside(_folder, name) } : new string?[] { name, Path.Combine(_folder, name), Path.Combine(_folder, Path.GetFileName(name)) };
+            foreach (var candidate in places.OfType<string>())
             {
                 try
                 {

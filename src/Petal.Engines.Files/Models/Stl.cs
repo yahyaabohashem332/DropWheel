@@ -29,8 +29,11 @@ internal static class Stl
             return index;
         }
 
-        // Binary when its triangle count says exactly how long it is (a text STL begins "solid", but so do some binary ones).
-        var binary = bytes.Length >= 84 && 84L + 50L * BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(80)) == bytes.Length;
+        // Binary when its triangle count says exactly how long it is (a text STL begins "solid", but so do some binary ones),
+        // or when the triangles fit and no line of it is a corner: some programs add a few bytes after the last triangle.
+        long needs = bytes.Length >= 84 ? 84L + 50L * BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(80)) : long.MaxValue;
+        var binary = needs == bytes.Length
+            || needs < bytes.Length && needs > 84 && !Encoding.ASCII.GetString(bytes).Contains("vertex", StringComparison.OrdinalIgnoreCase);
         if (binary)
         {
             var count = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(80));

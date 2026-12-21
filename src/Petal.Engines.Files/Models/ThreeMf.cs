@@ -30,7 +30,13 @@ internal static class ThreeMf
         public Dictionary<string, List<Vector4>> ColorGroups { get; } = new(StringComparer.Ordinal);
     }
 
-    public static Model3D Read(string path)
+    /// <summary>More than this many triangles, or components gone through, is no print: components inside components can double at each level.</summary>
+    private const int MostTriangles = 50_000_000, MostComponents = 1_000_000;
+
+    /// <summary>A model part larger than this, unpacked, is not read.</summary>
+    private const long LargestPart = 2L << 30;
+
+    public static Model3D Read(string path, CancellationToken cancellationToken = default)
     {
         using var zip = ZipFile.OpenRead(path);
         var main = ModelPart(zip) ?? throw new InvalidDataException("This 3MF file holds no model.");
@@ -44,6 +50,8 @@ internal static class ThreeMf
             if (files.TryGetValue(name, out var known))
                 return known;
             var entry = zip.GetEntry(name) ?? throw new InvalidDataException("This 3MF file points at a part it doesn't hold.");
+            if (entry.Length > LargestPart)
+                throw new InvalidDataException("This 3MF file's model is too large to read.");
             XDocument xml;
             using (var stream = entry.Open())
                 xml = XDocument.Load(stream);
@@ -83,11 +91,15 @@ internal static class ThreeMf
         var colors = new List<Vector4>();
         var vertexOf = new Dictionary<(int Instance, int Vertex, Vector4 Color), int>();
         var instance = 0;
+        var visits = 0;
 
         void Add(ModelFile file, XElement obj, Matrix4x4 transform, int depth, string? itemName)
         {
             if (depth > 32)
                 throw new InvalidDataException("This 3MF file's objects contain each other.");
+            if (++visits > MostComponents || model.Triangles.Count > MostTriangles)
+                throw new InvalidDataException("This 3MF file's model is too large to read.");
+            cancellationToken.ThrowIfCancellationRequested();
             var ns = file.Ns;
             var name = (string?)obj.Attribute("name") is { Length: > 0 } own ? own : itemName ?? model.Name ?? "model";
             if (obj.Element(ns + "components") is { } components)
