@@ -90,6 +90,7 @@ public sealed class CompressWindow : ToolWindow
         var targetBox = new StackPanel { Orientation = Orientation.Horizontal };
         _target.Text = (Math.Max(0.1, _original / 1_000_000.0 / Math.Max(1, files.Count) / 2)).ToString("0.#", CultureInfo.CurrentCulture);
         targetBox.Children.Add(_target);
+        _target.TextChanged += (_, _) => Sync();
         targetBox.Children.Add(Text("  MB per file", "Petal.Label"));
         _targetRow = Row("Target size", targetBox, 110, 12);
         Body.Children.Add(_targetRow);
@@ -142,7 +143,13 @@ public sealed class CompressWindow : ToolWindow
         if (ShareTargets.Find(ValueOf<string>(_app)) is { } target)
             _appCaption.Text = L.T(target.Hint);
         _presetCaption.Text = L.T(_preset.Value ? "Much smaller files; some quality loss may be visible." : "Smaller files with little visible quality loss.");
+        // A size to aim at that can't be read would quietly give the ordinary compression instead.
+        PrimaryButton.IsEnabled = Backends.ContainsKey(_family) && (_mode.Value != CompressMode.TargetSize || TargetBytes() is not null);
     }
+
+    private long? TargetBytes() =>
+        double.TryParse(_target.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.CurrentCulture, out var mb) && mb > 0 && mb < 1e9
+            ? (long)(mb * 1_000_000) : null;
 
     /// <summary>For "For an app": each file's own target, its share of the app's limit.</summary>
     private CompressRequest RequestFor(string file, CompressRequest general)
@@ -164,9 +171,7 @@ public sealed class CompressWindow : ToolWindow
 
     private CompressRequest Request()
     {
-        long? target = null;
-        if (_mode.Value == CompressMode.TargetSize && double.TryParse(_target.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.CurrentCulture, out var mb) && mb > 0)
-            target = (long)(mb * 1_000_000);
+        long? target = _mode.Value == CompressMode.TargetSize ? TargetBytes() : null;
         int? percent = _mode.Value == CompressMode.Percentage ? (int)_percent.Value : null;
         int max = ValueOf<int>(_size);
         return new CompressRequest(_mode.Value, _preset.Value, target, percent, max > 0 ? max : null);
@@ -176,17 +181,20 @@ public sealed class CompressWindow : ToolWindow
     {
         var request = Request();
         Close();
+        // The size before counts only the files that were compressed, as the size after does.
+        long before = 0;
         var work = _files.Select(file => new WorkItem(file, Path.GetFileName(file), async (p, ct) =>
         {
             var family = Formats.FromPath(file)?.Family ?? _family;
             var backend = Backends.GetValueOrDefault(family) ?? throw new NotSupportedException(L.T("This file type can't be compressed yet."));
-            return (IReadOnlyList<string>)[await backend(file, RequestFor(file, request), p, ct)];
+            var output = await backend(file, RequestFor(file, request), p, ct);
+            Interlocked.Add(ref before, new FileInfo(file).Length);
+            return (IReadOnlyList<string>)[output];
         })).ToList();
-        long before = _original;
         _ = _jobs.RunAsync("Compressing", "Compressed", work, _at, width: JobRunner.BatchWidth(_files), describe: outputs =>
         {
             long after = outputs.Where(System.IO.File.Exists).Sum(f => new FileInfo(f).Length);
-            if (after <= 0) return null;
+            if (after <= 0 || before <= 0) return null;
             double saved = 1 - (double)after / before;
             return saved > 0
                 ? L.F("{0} → {1} ({2} smaller)", Sizes.Format(before), Sizes.Format(after), Math.Round(saved * 100).ToString(CultureInfo.InvariantCulture) + "%")

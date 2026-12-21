@@ -296,9 +296,23 @@ public sealed class RenameWindow : ToolWindow
             var card = HudCard.ShowAt(_at, "Renamed", "");
             card.Succeed(L.P(done.Count, "Renamed {0} item", "Renamed {0} items"), L.T("Click to undo"), () =>
             {
-                var undone = BatchRename.Undo(done);
                 var back = HudCard.ShowAt(_at, "Renaming undone", "");
-                back.Succeed(L.T("Renaming undone"), L.P(undone.Count, "{0} item", "{0} items"), null);
+                try
+                {
+                    // What can go back goes back; a file deleted or open elsewhere since stays as it is.
+                    var undone = BatchRename.Undo(done);
+                    int left = done.Count - undone.Count;
+                    if (left == 0)
+                        back.Succeed(L.T("Renaming undone"), L.P(undone.Count, "{0} item", "{0} items"), null);
+                    else
+                        back.Fail(undone.Count > 0 ? L.T("Partly undone") : L.T("Not undone"),
+                            L.P(left, "{0} item couldn't be put back.", "{0} items couldn't be put back."));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    Log.Error(ex, "Undoing a rename");
+                    back.Fail(L.T("Not undone"), ex.Message);
+                }
             });
             ExplorerSelection.SelectIfVisible(done.Select(d => d.To).ToList());
         }

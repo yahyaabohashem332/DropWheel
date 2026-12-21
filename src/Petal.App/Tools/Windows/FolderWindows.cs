@@ -43,7 +43,7 @@ public abstract class FolderToolWindow : ToolWindow
     protected ScreenPoint At { get; }
 
     /// <summary>"Trip", or "3 folders".</summary>
-    protected string FolderLabel => Contents.Folders.Count == 1 ? Path.GetFileName(Contents.Folders[0]) : L.P(Contents.Folders.Count, "{0} folder", "{0} folders");
+    protected string FolderLabel => Contents.Folders.Count == 1 ? FolderContents.NameOf(Contents.Folders[0]) : L.P(Contents.Folders.Count, "{0} folder", "{0} folders");
 
     /// <summary>A folder's files, or only those directly inside it.</summary>
     protected IReadOnlyList<FolderFile> FilesOf(string root, bool subfolders) =>
@@ -53,7 +53,16 @@ public abstract class FolderToolWindow : ToolWindow
 
     /// <summary>A new file or folder beside the dropped folder (or in the folder chosen for results): "Trip Report.xlsx".</summary>
     protected static string Beside(string root, string stem, string? extension) =>
-        OutputNaming.Unique(SettingsStore.Current.OutputDirectoryFor(root) ?? Path.GetDirectoryName(root) ?? root, stem, extension);
+        OutputNaming.Unique(SettingsStore.Current.OutputDirectoryFor(root) ?? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(root)) ?? OnDrive(root), stem, extension);
+
+    /// <summary>
+    /// A whole drive has nothing beside it: what is made of it goes at its top, except on Windows' own drive, whose top
+    /// isn't the user's to write in; there it goes into Documents.
+    /// </summary>
+    private static string OnDrive(string root) =>
+        string.Equals(Path.GetPathRoot(Environment.SystemDirectory), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            : root;
 
     protected static CheckBox Check(string label, bool on) =>
         new() { Content = new TextBlock { Text = L.T(label), TextWrapping = TextWrapping.Wrap }, IsChecked = on, Margin = new Thickness(0, 10, 0, 0) };
@@ -79,7 +88,10 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
 
     public OrganizeFolderWindow(ToolInfo tool, FolderContents contents, JobRunner jobs, ScreenPoint at) : base(tool, contents, jobs, at)
     {
-        Body.Children.Add(Text(L.F("Sorts the files of “{0}” into folders. Nothing is copied or deleted, and History can put everything back.", FolderLabel), "Petal.Caption"));
+        // History can put it back only when a history is kept (Settings).
+        Body.Children.Add(Text(SettingsStore.Current.KeepHistory
+            ? L.F("Sorts the files of “{0}” into folders. Nothing is copied or deleted, and History can put everything back.", FolderLabel)
+            : L.F("Sorts the files of “{0}” into folders. Nothing is copied or deleted.", FolderLabel), "Petal.Caption"));
         Body.Children.Add(Row("Sort", _by, 90, 12));
         _kindOptions.Children.Add(_screenshots);
         _kindOptions.Children.Add(_invoices);
@@ -127,7 +139,7 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
         var settings = SettingsStore.Current.Conversion;
         int moved = 0;
         Close();
-        var work = Contents.Folders.Select(root => new WorkItem(root, Path.GetFileName(root), async (p, ct) =>
+        var work = Contents.Folders.Select(root => new WorkItem(root, FolderContents.NameOf(root), async (p, ct) =>
         {
             var files = FilesOf(root, subfolders);
             var moves = new List<RenamedPath>();
@@ -151,7 +163,7 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
                 Interlocked.Add(ref moved, moves.Count);
                 // Kept as renames, so undoing moves everything back (never into the Recycle Bin).
                 if (moves.Count > 0)
-                    History.Add(L.F("Organized {0}", Path.GetFileName(root)), moves.Select(m => m.From).ToList(), [], moves);
+                    History.Add(L.F("Organized {0}", FolderContents.NameOf(root)), moves.Select(m => m.From).ToList(), [], moves);
             }
             return (IReadOnlyList<string>)[];
         })).ToList();
@@ -199,7 +211,7 @@ public sealed class FolderPdfWindow : FolderToolWindow
             ? L.T("There are no pictures or PDFs here.")
             : L.F("{0} become one PDF, in the order they have in the folder.", string.Join(" · ", parts));
         PrimaryButton.IsEnabled = all.Count > 0;
-        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], Path.GetFileName(Contents.Folders[0]), "pdf")) : FolderLabel;
+        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], FolderContents.NameOf(Contents.Folders[0]), "pdf")) : FolderLabel;
     }
 
     private void Apply()
@@ -207,10 +219,10 @@ public sealed class FolderPdfWindow : FolderToolWindow
         var options = new FolderPdfOptions { PageSize = _page.Value, Searchable = On(_searchable) && _searchable.IsEnabled };
         var lists = Contents.Folders.Select(root => (Root: root, Files: Pages(root).Select(f => f.Path).ToList())).Where(l => l.Files.Count > 0).ToList();
         Close();
-        var work = lists.Select(l => new WorkItem(l.Root, Path.GetFileName(l.Root), async (p, ct) =>
+        var work = lists.Select(l => new WorkItem(l.Root, FolderContents.NameOf(l.Root), async (p, ct) =>
         {
-            var output = Beside(l.Root, Path.GetFileName(l.Root), "pdf");
-            await FolderPdf.CreateAsync(l.Files, output, options with { Title = Path.GetFileName(l.Root) }, p, ct);
+            var output = Beside(l.Root, FolderContents.NameOf(l.Root), "pdf");
+            await FolderPdf.CreateAsync(l.Files, output, options with { Title = FolderContents.NameOf(l.Root) }, p, ct);
             return (IReadOnlyList<string>)[output];
         })).ToList();
         _ = Jobs.RunAsync("Creating PDF", "PDF created", work, At);
@@ -271,17 +283,17 @@ public sealed class ContactSheetWindow : FolderToolWindow
         ];
         _summary.Text = pictures == 0 ? L.T("There are no pictures here.") : string.Join(" · ", parts);
         PrimaryButton.IsEnabled = pictures > 0;
-        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{Path.GetFileName(Contents.Folders[0])} {Tool.OutputSuffix}", "pdf")) : FolderLabel;
+        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{FolderContents.NameOf(Contents.Folders[0])} {Tool.OutputSuffix}", "pdf")) : FolderLabel;
     }
 
     private void Apply()
     {
         var lists = Contents.Folders.Select(root => (Root: root, Files: Pictures(root))).Where(l => l.Files.Count > 0).ToList();
-        var options = lists.ToDictionary(l => l.Root, l => Options(Path.GetFileName(l.Root)));
+        var options = lists.ToDictionary(l => l.Root, l => Options(FolderContents.NameOf(l.Root)));
         Close();
-        var work = lists.Select(l => new WorkItem(l.Root, Path.GetFileName(l.Root), async (p, ct) =>
+        var work = lists.Select(l => new WorkItem(l.Root, FolderContents.NameOf(l.Root), async (p, ct) =>
         {
-            var output = Beside(l.Root, $"{Path.GetFileName(l.Root)} {Tool.OutputSuffix}", "pdf");
+            var output = Beside(l.Root, $"{FolderContents.NameOf(l.Root)} {Tool.OutputSuffix}", "pdf");
             await ContactSheet.CreateAsync(l.Files, output, options[l.Root], p, ct);
             return (IReadOnlyList<string>)[output];
         })).ToList();
@@ -324,7 +336,7 @@ public sealed class FolderReportWindow : FolderToolWindow
             parts.Add(L.T("A sheet of every file, then the space taken by kind, the largest folders and the largest files."));
         _summary.Text = string.Join(" · ", parts);
         PrimaryButton.IsEnabled = files.Count > 0;
-        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{Path.GetFileName(Contents.Folders[0])} {Tool.OutputSuffix}", Extension)) : FolderLabel;
+        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{FolderContents.NameOf(Contents.Folders[0])} {Tool.OutputSuffix}", Extension)) : FolderLabel;
     }
 
     private void Apply()
@@ -338,9 +350,9 @@ public sealed class FolderReportWindow : FolderToolWindow
         var extension = Extension;
         var lists = Contents.Folders.Select(root => (Root: root, Files: FilesOf(root, subfolders))).Where(l => l.Files.Count > 0).ToList();
         Close();
-        var work = lists.Select(l => new WorkItem(l.Root, Path.GetFileName(l.Root), async (p, ct) =>
+        var work = lists.Select(l => new WorkItem(l.Root, FolderContents.NameOf(l.Root), async (p, ct) =>
         {
-            var output = Beside(l.Root, $"{Path.GetFileName(l.Root)} {Tool.OutputSuffix}", extension);
+            var output = Beside(l.Root, $"{FolderContents.NameOf(l.Root)} {Tool.OutputSuffix}", extension);
             await FolderReport.CreateAsync(l.Root, l.Files, output, options, text, p, ct);
             return (IReadOnlyList<string>)[output];
         })).ToList();
@@ -386,16 +398,16 @@ public sealed class GatherFilesWindow : FolderToolWindow
         _summary.Text = L.P(count, "{0} file is copied into one new folder. Files with the same name are numbered; the originals stay where they are.",
             "{0} files are copied into one new folder. Files with the same name are numbered; the originals stay where they are.");
         PrimaryButton.IsEnabled = count > 0;
-        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{Path.GetFileName(Contents.Folders[0])} ({Tool.OutputSuffix})", null)) : FolderLabel;
+        FooterNote = Contents.Folders.Count == 1 ? Name(Beside(Contents.Folders[0], $"{FolderContents.NameOf(Contents.Folders[0])} ({Tool.OutputSuffix})", null)) : FolderLabel;
     }
 
     private void Apply()
     {
         var lists = Contents.Folders.Select(root => (Root: root, Files: Chosen(root))).Where(l => l.Files.Count > 0).ToList();
         Close();
-        var work = lists.Select(l => new WorkItem(l.Root, Path.GetFileName(l.Root), async (p, ct) =>
+        var work = lists.Select(l => new WorkItem(l.Root, FolderContents.NameOf(l.Root), async (p, ct) =>
         {
-            var folder = Beside(l.Root, $"{Path.GetFileName(l.Root)} ({Tool.OutputSuffix})", null);
+            var folder = Beside(l.Root, $"{FolderContents.NameOf(l.Root)} ({Tool.OutputSuffix})", null);
             await Gatherer.CopyAsync(l.Files, folder, p, ct);
             return (IReadOnlyList<string>)[folder];
         })).ToList();
