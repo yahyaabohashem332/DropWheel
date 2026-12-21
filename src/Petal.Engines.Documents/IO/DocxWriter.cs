@@ -49,11 +49,11 @@ internal sealed class DocxWriter
         writer.AddNumbering();
 
         var props = package.PackageProperties;
-        props.Title = doc.EffectiveTitle();
-        props.Creator = doc.Metadata.Author;
-        props.Subject = doc.Metadata.Subject;
-        props.Keywords = doc.Metadata.Keywords;
-        props.Language = doc.Metadata.Language;
+        props.Title = Sanitized(doc.EffectiveTitle());
+        props.Creator = Sanitized(doc.Metadata.Author);
+        props.Subject = Sanitized(doc.Metadata.Subject);
+        props.Keywords = Sanitized(doc.Metadata.Keywords);
+        props.Language = Sanitized(doc.Metadata.Language);
         props.Created = DateTime.UtcNow;
         props.Modified = DateTime.UtcNow;
         main.Document.Save();
@@ -83,6 +83,7 @@ internal sealed class DocxWriter
 
     private IEnumerable<OpenXmlElement> BlockElements(Block block, int depth, string? paragraphStyle)
     {
+        Nesting.Check();
         switch (block)
         {
             case Heading h:
@@ -124,7 +125,8 @@ internal sealed class DocxWriter
 
     private IEnumerable<OpenXmlElement> ListElements(M.ListBlock list, int level)
     {
-        var numId = NewNumbering(list.Ordered, list.Start);
+        Nesting.Check();
+        var numId = NewNumbering(list.Ordered, list.Start, level);
         foreach (var item in list.Items)
         {
             var first = true;
@@ -167,14 +169,14 @@ internal sealed class DocxWriter
         }
     }
 
-    private int NewNumbering(bool ordered, int start)
+    private int NewNumbering(bool ordered, int start, int level)
     {
         var id = _nextNumId++;
         var instance = new NumberingInstance(new AbstractNumId { Val = ordered ? OrderedAbstract : BulletAbstract }) { NumberID = id };
         if (ordered)
         {
-            // Every ordered list restarts at its own start number.
-            instance.Append(new LevelOverride(new StartOverrideNumberingValue { Val = start }) { LevelIndex = 0 });
+            // Every ordered list restarts at its own start number, at the level its items stand on.
+            instance.Append(new LevelOverride(new StartOverrideNumberingValue { Val = start }) { LevelIndex = level });
         }
         _numbering.Add(instance);
         return id;
@@ -187,8 +189,7 @@ internal sealed class DocxWriter
         var pPr = new ParagraphProperties();
         if (style is not null)
             pPr.ParagraphStyleId = new ParagraphStyleId { Val = style };
-        var rtl = Bidi.IsRtlParagraph(list.PlainText());
-        if (rtl)
+        if (Bidi.IsRtlParagraph(list.PlainText()))
             pPr.BiDi = new BiDi();
         if (alignment != M.Alignment.Start)
         {
@@ -197,7 +198,8 @@ internal sealed class DocxWriter
                 Val = alignment switch
                 {
                     M.Alignment.Center => JustificationValues.Center,
-                    M.Alignment.End => rtl ? JustificationValues.Left : JustificationValues.Right,
+                    // Word's "right" is the end of the line: in a right-to-left paragraph, its left edge.
+                    M.Alignment.End => JustificationValues.Right,
                     _ => JustificationValues.Both,
                 },
             };
@@ -229,7 +231,7 @@ internal sealed class DocxWriter
 
     private OpenXmlElement HyperlinkOf(TextRun run)
     {
-        var link = run.Link!;
+        var link = Sanitize(run.Link!);
         var styled = TextRunOf(run.Text, run.Style, "Hyperlink");
         if (link.StartsWith('#'))
             return new Hyperlink(styled) { Anchor = link[1..], History = true };
@@ -269,6 +271,8 @@ internal sealed class DocxWriter
         return run;
     }
 
+    private static string? Sanitized(string? text) => text is null ? null : Sanitize(text);
+
     /// <summary>XML 1.0 cannot carry most control characters.</summary>
     internal static string Sanitize(string text)
     {
@@ -302,7 +306,7 @@ internal sealed class DocxWriter
         var inline = new DW.Inline(
             new DW.Extent { Cx = cx, Cy = cy },
             new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
-            new DW.DocProperties { Id = id, Name = name, Description = image.Alt ?? "" },
+            new DW.DocProperties { Id = id, Name = name, Description = Sanitize(image.Alt ?? "") },
             new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
             new A.Graphic(new A.GraphicData(
                 new PIC.Picture(
@@ -327,10 +331,13 @@ internal sealed class DocxWriter
         var colWidth = _contentWidthTwips / columns;
 
         var t = new W.Table();
-        t.Append(new TableProperties(
+        var properties = new TableProperties(
             new TableStyle { Val = "TableGrid" },
             new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
-            new TableLook { Val = "04A0", FirstRow = true, LastRow = false, FirstColumn = false, LastColumn = false, NoHorizontalBand = false, NoVerticalBand = true }));
+            new TableLook { Val = "04A0", FirstRow = true, LastRow = false, FirstColumn = false, LastColumn = false, NoHorizontalBand = false, NoVerticalBand = true });
+        if (table.RightToLeft)
+            properties.BiDiVisual = new BiDiVisual();
+        t.Append(properties);
         var grid = new TableGrid();
         for (var i = 0; i < columns; i++)
             grid.Append(new GridColumn { Width = colWidth.ToString() });

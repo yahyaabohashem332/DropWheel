@@ -2,6 +2,8 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Petal.Engines.Documents.Model;
+using Petal.Engines.Documents.Text;
+using Petal.Engines.Documents.Util;
 using A = DocumentFormat.OpenXml.Drawing;
 using M = Petal.Engines.Documents.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -12,6 +14,13 @@ namespace Petal.Engines.Documents.IO;
 internal sealed class DocxReader
 {
     private readonly MainDocumentPart _main;
+
+    /// <summary>The part being read (the document or its notes): the pictures and links it names are its own.</summary>
+    private OpenXmlPart _part;
+
+    /// <summary>The footnotes and endnotes met so far, in the order of their marks.</summary>
+    private readonly List<(bool Endnote, long Id)> _notes = [];
+
     private readonly Dictionary<string, Style> _styles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, int> _numToAbstract = [];
     private readonly Dictionary<(int Abstract, int Level), bool> _orderedLevels = [];
@@ -19,6 +28,7 @@ internal sealed class DocxReader
     private DocxReader(MainDocumentPart main)
     {
         _main = main;
+        _part = main;
         foreach (var style in main.StyleDefinitionsPart?.Styles?.Elements<Style>() ?? [])
             if (style.StyleId?.Value is { } id)
                 _styles[id] = style;
@@ -56,8 +66,46 @@ internal sealed class DocxReader
         doc.Metadata.Language = NullIfBlank(props.Language);
 
         if (main.Document?.Body is { } body)
+        {
             reader.ReadBody(body.ChildElements, doc.Blocks);
+            reader.ReadNotes(doc.Blocks);
+        }
         return doc;
+    }
+
+    /// <summary>The footnotes and endnotes, after the text: "[1] …", as their marks in it read.</summary>
+    private void ReadNotes(List<Block> target)
+    {
+        if (_notes.Count == 0)
+            return;
+        target.Add(new HorizontalRule());
+        for (var i = 0; i < _notes.Count; i++)
+        {
+            var (endnote, id) = _notes[i];
+            _part = endnote ? _main.EndnotesPart! : _main.FootnotesPart!;
+            var blocks = new List<Block>();
+            if (Note(endnote, id) is { } note)
+                ReadBody(note.ChildElements, blocks);
+            if (blocks.FirstOrDefault() is not M.Paragraph first)
+                blocks.Insert(0, first = new M.Paragraph());
+            if (first.Inlines.FirstOrDefault() is TextRun text)
+                text.Text = text.Text.TrimStart();
+            first.Inlines.Insert(0, new TextRun($"[{i + 1}] "));
+            target.AddRange(blocks);
+        }
+        _part = _main;
+    }
+
+    private FootnoteEndnoteType? Note(bool endnote, long id) => endnote
+        ? _main.EndnotesPart?.Endnotes?.Elements<Endnote>().FirstOrDefault(n => n.Id?.Value == id)
+        : _main.FootnotesPart?.Footnotes?.Elements<Footnote>().FirstOrDefault(n => n.Id?.Value == id);
+
+    private void AddNoteMark(bool endnote, long? id, List<Inline> output)
+    {
+        if (id is not { } known || Note(endnote, known) is null)
+            return;
+        _notes.Add((endnote, known));
+        output.Add(new TextRun($"[{_notes.Count}]"));
     }
 
     private static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -66,6 +114,7 @@ internal sealed class DocxReader
 
     private void ReadBody(IEnumerable<OpenXmlElement> elements, List<Block> target)
     {
+        Nesting.Check();
         var pendingList = new List<ListEntry>();
         var lastNumId = -1;
 
@@ -85,8 +134,15 @@ internal sealed class DocxReader
                 case W.Paragraph p:
                 {
                     var produced = ReadParagraph(p, out var listInfo);
-                    if (listInfo is { } li && produced.FirstOrDefault() is M.Paragraph lp)
+                    if (listInfo is { } li && produced.OfType<M.Paragraph>().FirstOrDefault() is { } lp)
                     {
+                        // A page break before the item's words goes before the item.
+                        var at = produced.IndexOf(lp);
+                        if (at > 0)
+                        {
+                            FlushList();
+                            target.AddRange(produced.Take(at));
+                        }
                         // A different numbering instance at the top level is a new list that restarts its count.
                         if (li.Level == 0 && lastNumId >= 0 && li.NumId != lastNumId)
                             FlushList();
@@ -94,10 +150,10 @@ internal sealed class DocxReader
                             lastNumId = li.NumId;
                         pendingList.Add(new ListEntry(li.Level, li.Ordered, lp));
                         // Pictures and page breaks inside a list paragraph follow the item.
-                        if (produced.Count > 1)
+                        if (produced.Count > at + 1)
                         {
                             FlushList();
-                            target.AddRange(produced.Skip(1));
+                            target.AddRange(produced.Skip(at + 1));
                         }
                     }
                     else
@@ -119,6 +175,7 @@ internal sealed class DocxReader
     /// <summary>Unwraps content controls, custom XML and alternate content so only paragraphs and tables remain.</summary>
     private static IEnumerable<OpenXmlElement> Flatten(IEnumerable<OpenXmlElement> elements)
     {
+        Nesting.Check();
         foreach (var e in elements)
         {
             switch (e)
@@ -146,6 +203,9 @@ internal sealed class DocxReader
 
     private readonly record struct ListInfo(int NumId, int Level, bool Ordered);
 
+    /// <summary>Where a new page starts among a paragraph's words; the paragraph is parted there.</summary>
+    private sealed class PageBreakMark : Inline;
+
     private List<Block> ReadParagraph(W.Paragraph p, out ListInfo? list)
     {
         list = null;
@@ -159,10 +219,33 @@ internal sealed class DocxReader
         var inlines = new List<Inline>();
         var trailing = new List<Block>();
         ReadInlines(p.ChildElements, inlines, trailing, TextStyle.None, null, styleId);
-        var coalesced = inlines.Coalesce();
+        var parts = new List<List<Inline>> { new() };
+        foreach (var inline in inlines)
+        {
+            if (inline is PageBreakMark)
+                parts.Add([]);
+            else
+                parts[^1].Add(inline);
+        }
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (i > 0)
+                result.Add(new M.PageBreak());
+            // Only the first words of a list item carry its number.
+            if (AddParagraph(parts[i].Coalesce(), pPr, styleId, list is null, result) is { } found)
+                list = found;
+        }
+        result.AddRange(trailing);
+        return result;
+    }
+
+    /// <summary>Adds the words as a heading, a picture or a paragraph; gives the paragraph's numbering if it has one.</summary>
+    private ListInfo? AddParagraph(List<Inline> coalesced, ParagraphProperties? pPr, string? styleId, bool numbered, List<Block> result)
+    {
+        ListInfo? list = null;
 
         var headingLevel = HeadingLevel(pPr, styleId);
-        var numbering = NumberingOf(pPr, styleId);
+        var numbering = numbered ? NumberingOf(pPr, styleId) : null;
 
         // A paragraph that is only a page break is not a real paragraph.
         var hasText = coalesced.Any(i => i is TextRun r && r.Text.Trim().Length > 0 || i is InlineImage);
@@ -184,18 +267,18 @@ internal sealed class DocxReader
         }
         else if (hasText || numbering is not null && coalesced.Count > 0)
         {
-            var para = new M.Paragraph { Alignment = AlignmentOf(pPr, styleId) };
+            var para = new M.Paragraph { Alignment = AlignmentOf(pPr, styleId, coalesced) };
             para.Inlines.AddRange(coalesced);
             if (numbering is { } n)
                 list = n;
             result.Add(para);
         }
-        result.AddRange(trailing);
-        return result;
+        return list;
     }
 
     private void ReadInlines(IEnumerable<OpenXmlElement> elements, List<Inline> output, List<Block> trailing, TextStyle inherited, string? link, string? paragraphStyle)
     {
+        Nesting.Check();
         string? fieldLink = null;
         var inFieldCode = false;
         foreach (var e in elements)
@@ -203,27 +286,13 @@ internal sealed class DocxReader
             switch (e)
             {
                 case Run run:
-                {
-                    // Complex fields: skip instruction text, keep the result, pick up HYPERLINK targets.
-                    var fieldChar = run.GetFirstChild<FieldChar>()?.FieldCharType?.Value;
-                    if (fieldChar == FieldCharValues.Begin) { inFieldCode = true; fieldLink = null; }
-                    else if (fieldChar == FieldCharValues.Separate) inFieldCode = false;
-                    else if (fieldChar == FieldCharValues.End) { inFieldCode = false; fieldLink = null; }
-                    if (inFieldCode)
-                    {
-                        var instr = string.Concat(run.Elements<FieldCode>().Select(f => f.Text));
-                        if (ParseHyperlinkField(instr) is { } target)
-                            fieldLink = target;
-                        continue;
-                    }
-                    ReadRun(run, output, trailing, inherited | RunStyle(run.RunProperties, paragraphStyle), link ?? fieldLink);
+                    ReadRun(run, output, trailing, inherited | RunStyle(run.RunProperties, paragraphStyle), link, ref inFieldCode, ref fieldLink);
                     break;
-                }
                 case Hyperlink h:
                 {
                     string? target = null;
                     if (h.Id?.Value is { } relId)
-                        target = _main.HyperlinkRelationships.FirstOrDefault(r => r.Id == relId)?.Uri.OriginalString;
+                        target = _part.HyperlinkRelationships.FirstOrDefault(r => r.Id == relId)?.Uri.OriginalString;
                     else if (h.Anchor?.Value is { } anchor)
                         target = "#" + anchor;
                     ReadInlines(h.ChildElements, output, trailing, inherited, target ?? link, paragraphStyle);
@@ -235,11 +304,17 @@ internal sealed class DocxReader
                 case SdtRun sdt when sdt.SdtContentRun is { } content:
                     ReadInlines(content.ChildElements, output, trailing, inherited, link, paragraphStyle);
                     break;
-                case InsertedRun ins:
-                    ReadInlines(ins.ChildElements, output, trailing, inherited, link, paragraphStyle);
+                // Smart tags (old Word's names and dates), which the library doesn't know, nor what is in them.
+                case OpenXmlUnknownElement { LocalName: "smartTag" }:
+                    ReadInlines(new W.Paragraph($"<w:p xmlns:w=\"{e.NamespaceUri}\">{e.InnerXml}</w:p>").ChildElements.ToList(),
+                        output, trailing, inherited, link, paragraphStyle);
                     break;
-                case CustomXmlRun:
+                // Text put in or moved here with changes tracked, or with a direction of its own.
+                case InsertedRun or MoveToRun or CustomXmlRun or BidirectionalOverride or BidirectionalEmbedding:
                     ReadInlines(e.ChildElements, output, trailing, inherited, link, paragraphStyle);
+                    break;
+                case DocumentFormat.OpenXml.Math.OfficeMath or DocumentFormat.OpenXml.Math.Paragraph:
+                    output.Add(new TextRun(e.InnerText, inherited, link));
                     break;
                 case DeletedRun or ParagraphProperties or BookmarkStart or BookmarkEnd or ProofError:
                     break;
@@ -262,10 +337,27 @@ internal sealed class DocxReader
         return target;
     }
 
-    private void ReadRun(Run run, List<Inline> output, List<Block> trailing, TextStyle style, string? link)
+    private void ReadRun(Run run, List<Inline> output, List<Block> trailing, TextStyle style, string? outerLink, ref bool inFieldCode, ref string? fieldLink)
     {
+        Nesting.Check();
         foreach (var child in run.ChildElements)
         {
+            // Complex fields: skip instruction text, keep the result, pick up HYPERLINK targets. A whole field may
+            // stand in one run.
+            if (child is FieldChar { FieldCharType.Value: var mark })
+            {
+                inFieldCode = mark == FieldCharValues.Begin;
+                if (mark != FieldCharValues.Separate)
+                    fieldLink = null;
+                continue;
+            }
+            if (inFieldCode)
+            {
+                if (child is FieldCode code && ParseHyperlinkField(code.Text) is { } target)
+                    fieldLink = target;
+                continue;
+            }
+            var link = outerLink ?? fieldLink;
             switch (child)
             {
                 case W.Text t:
@@ -275,7 +367,7 @@ internal sealed class DocxReader
                     output.Add(new TextRun("\t", style, link));
                     break;
                 case Break br when br.Type?.Value == BreakValues.Page:
-                    trailing.Add(new M.PageBreak());
+                    output.Add(new PageBreakMark());
                     break;
                 case Break or CarriageReturn:
                     output.Add(new M.LineBreak());
@@ -285,7 +377,13 @@ internal sealed class DocxReader
                     break;
                 case SoftHyphen:
                     break;
-                case SymbolChar sym when sym.Char?.Value is { } code && int.TryParse(code, System.Globalization.NumberStyles.HexNumber, null, out var cp):
+                case FootnoteReference foot:
+                    AddNoteMark(false, foot.Id?.Value, output);
+                    break;
+                case EndnoteReference end:
+                    AddNoteMark(true, end.Id?.Value, output);
+                    break;
+                case SymbolChar sym when sym.Char?.Value is { } hex && int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var cp):
                     // Symbol fonts map their glyphs to the private use area at F000.
                     output.Add(new TextRun(cp >= 0xF000 ? "•" : char.ConvertFromUtf32(cp), style, link));
                     break;
@@ -302,7 +400,7 @@ internal sealed class DocxReader
                 {
                     var chosen = (OpenXmlElement?)alt.GetFirstChild<AlternateContentChoice>() ?? alt.GetFirstChild<AlternateContentFallback>();
                     if (chosen is not null)
-                        ReadRun(new Run(chosen.ChildElements.Select(c => c.CloneNode(true))), output, trailing, style, link);
+                        ReadRun(new Run(chosen.ChildElements.Select(c => c.CloneNode(true))), output, trailing, style, link, ref inFieldCode, ref fieldLink);
                     break;
                 }
             }
@@ -311,7 +409,10 @@ internal sealed class DocxReader
 
     private void AddDrawing(Drawing drawing, List<Inline> output, List<Block> trailing, TextStyle style, string? link)
     {
-        foreach (var blip in drawing.Descendants<A.Blip>())
+        // What stands in a text box is read with the box's own paragraphs.
+        bool InBox(OpenXmlElement e) => e.Ancestors().TakeWhile(a => a != drawing).Any(a => a is TextBoxContent);
+
+        foreach (var blip in drawing.Descendants<A.Blip>().Where(b => !InBox(b)))
         {
             if (LoadImage(blip.Embed?.Value) is not { } image)
                 continue;
@@ -325,7 +426,7 @@ internal sealed class DocxReader
             output.Add(new InlineImage(image));
         }
         // Text boxes: their paragraphs follow the paragraph that anchors them.
-        foreach (var box in drawing.Descendants<TextBoxContent>())
+        foreach (var box in drawing.Descendants<TextBoxContent>().Where(b => !InBox(b)))
             ReadBody(box.ChildElements, trailing);
     }
 
@@ -335,7 +436,7 @@ internal sealed class DocxReader
             return null;
         try
         {
-            if (_main.GetPartById(relId) is not ImagePart part)
+            if (_part.GetPartById(relId) is not ImagePart part)
                 return null;
             using var stream = part.GetStream();
             using var ms = new MemoryStream();
@@ -442,35 +543,40 @@ internal sealed class DocxReader
         return new ListInfo(id, lvl, ordered);
     }
 
-    private M.Alignment AlignmentOf(ParagraphProperties? pPr, string? styleId)
+    private M.Alignment AlignmentOf(ParagraphProperties? pPr, string? styleId, List<Inline> inlines)
     {
         var jc = pPr?.Justification?.Val?.Value;
         if (jc is null)
             foreach (var style in StyleChain(styleId))
                 if ((jc = style.StyleParagraphProperties?.Justification?.Val?.Value) is not null)
                     break;
-        var rtl = pPr?.BiDi is not null;
+        var bidi = pPr?.BiDi ?? StyleChain(styleId).Select(s => s.StyleParagraphProperties?.BiDi).FirstOrDefault(b => b is not null);
         if (jc == JustificationValues.Center) return M.Alignment.Center;
         if (jc == JustificationValues.Both || jc == JustificationValues.Distribute) return M.Alignment.Justify;
-        if (jc == JustificationValues.Right || jc == JustificationValues.End) return rtl ? M.Alignment.Start : M.Alignment.End;
-        if (jc == JustificationValues.Left && rtl) return M.Alignment.End;
+        // In a right-to-left paragraph Word's "left" is where lines start, the right edge, and its "right" the left one.
+        bool rtl = bidi is not null && (bidi.Val is null || bidi.Val.Value);
+        if (jc == JustificationValues.Right || jc == JustificationValues.End)
+            return Bidi.AtEdge(!rtl, inlines.PlainText());
+        if (jc == JustificationValues.Left || jc == JustificationValues.Start)
+            return Bidi.AtEdge(rtl, inlines.PlainText());
         return M.Alignment.Start;
     }
 
     private M.Table ReadTable(W.Table t)
     {
-        var table = new M.Table();
-        var rows = t.Elements<W.TableRow>().ToList();
+        var visual = t.GetFirstChild<TableProperties>()?.BiDiVisual;
+        var table = new M.Table { RightToLeft = visual is not null && (visual.Val is null || visual.Val.Value == OnOffOnlyValues.On) };
+        var rows = Unwrapped<W.TableRow>(t).ToList();
         // Vertical merges: remember which grid column a merge started in so later rows can extend it.
         var openMerges = new Dictionary<int, M.TableCell>();
         foreach (var tr in rows)
         {
             var row = new M.TableRow { IsHeader = tr.TableRowProperties?.GetFirstChild<TableHeader>() is not null };
             var col = tr.TableRowProperties?.GetFirstChild<GridBefore>()?.Val?.Value ?? 0;
-            foreach (var tc in tr.Elements<W.TableCell>())
+            foreach (var tc in Unwrapped<W.TableCell>(tr))
             {
                 var props = tc.TableCellProperties;
-                var span = props?.GridSpan?.Val?.Value ?? 1;
+                var span = Math.Clamp(props?.GridSpan?.Val?.Value ?? 1, 1, 1000);
                 var vmerge = props?.VerticalMerge;
                 if (vmerge is not null && (vmerge.Val is null || vmerge.Val.Value == MergedCellValues.Continue))
                 {
@@ -495,12 +601,26 @@ internal sealed class DocxReader
         return table;
     }
 
+    /// <summary>A table's rows or a row's cells, those inside content controls and custom XML too.</summary>
+    private static IEnumerable<T> Unwrapped<T>(OpenXmlElement parent) where T : OpenXmlElement
+    {
+        Nesting.Check();
+        foreach (var child in parent.ChildElements)
+        {
+            if (child is T found)
+                yield return found;
+            else if (child is SdtRow or SdtContentRow or SdtCell or SdtContentCell or CustomXmlRow or CustomXmlCell)
+                foreach (var inner in Unwrapped<T>(child))
+                    yield return inner;
+        }
+    }
+
     private static bool LooksLikeHeader(W.Table t)
     {
         var look = t.GetFirstChild<TableProperties>()?.TableLook;
         if (look?.FirstRow?.Value == true)
         {
-            var first = t.Elements<W.TableRow>().FirstOrDefault();
+            var first = Unwrapped<W.TableRow>(t).FirstOrDefault();
             // Only treat it as a header when the first row is styled differently (bold text).
             return first?.Descendants<Run>().Any() == true &&
                    first.Descendants<Run>().Where(r => r.InnerText.Trim().Length > 0).All(r => r.RunProperties?.Bold is not null);
