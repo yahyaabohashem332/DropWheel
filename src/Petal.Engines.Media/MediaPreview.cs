@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+
 using System.Runtime.InteropServices;
 using Petal.Engines.Media.Internal;
 
@@ -231,7 +231,7 @@ public static class MediaPreview
         return new WaveformData(min, max, rms, decoded);
     }
 
-    /// <summary>Decodes audio to interleaved float PCM so the UI can play previews.</summary>
+    /// <summary>Decodes audio to interleaved float PCM so the UI can play previews. All of it is held in memory.</summary>
     public static async Task<PcmAudio> DecodePcmAsync(string path, PcmDecodeOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new PcmDecodeOptions();
@@ -240,24 +240,53 @@ public static class MediaPreview
 
         var filters = string.IsNullOrEmpty(options.AudioFilter) ? new List<string>() : [options.AudioFilter];
         var args = DecodeArgs(path, options.Start ?? TimeSpan.Zero, options.Length, filters, options.SampleRate, options.Channels);
-        using var buffer = new MemoryStream();
-        await FfmpegProcess.RunReadingStdoutAsync(Ffmpeg.Exe, args, (s, ct) => s.CopyToAsync(buffer, ct), cancellationToken).ConfigureAwait(false);
-
-        var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
-        var frameBytes = 4 * options.Channels;
-        bytes = bytes[..(bytes.Length / frameBytes * frameBytes)];
-        var samples = new float[bytes.Length / 4];
-        if (BitConverter.IsLittleEndian)
+        // Read straight into an array of the length the file should come to: hours of sound are gigabytes, which a copy
+        // or two on the way would double and treble.
+        var seconds = options.Length?.TotalSeconds ?? 0;
+        if (seconds <= 0)
         {
-            MemoryMarshal.Cast<byte, float>(bytes).CopyTo(samples);
+            try
+            {
+                seconds = (await MediaProbe.ProbeAsync(path, cancellationToken).ConfigureAwait(false)).DurationSeconds - (options.Start?.TotalSeconds ?? 0);
+            }
+            catch (MediaException)
+            {
+                // FFmpeg says what is wrong with the file, below.
+            }
         }
-        else
+        var expected = Math.Max(0, seconds) * options.SampleRate * options.Channels;
+        var most = Math.Min(Array.MaxLength, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2 / sizeof(float));
+        if (expected > most)
+            throw new MediaException(TooLongText);
+        var samples = new float[(int)Math.Min(most, expected + options.SampleRate / 10 * options.Channels)];
+        var length = 0L;
+        await FfmpegProcess.RunReadingStdoutAsync(Ffmpeg.Exe, args, async (s, ct) =>
         {
-            for (var i = 0; i < samples.Length; i++)
-                samples[i] = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * 4)..]);
-        }
+            var block = new byte[1 << 18];
+            var carry = 0;
+            int read;
+            while ((read = await s.ReadAsync(block.AsMemory(carry), ct).ConfigureAwait(false)) > 0)
+            {
+                var whole = (carry + read) / 4;
+                if (length + whole > samples.Length)
+                {
+                    // Longer than the file said.
+                    if (length + whole > most)
+                        throw new MediaException(TooLongText);
+                    Array.Resize(ref samples, (int)Math.Min(most, Math.Max(length + whole, samples.Length * 3L / 2)));
+                }
+                MemoryMarshal.Cast<byte, float>(block.AsSpan(0, whole * 4)).CopyTo(samples.AsSpan((int)length));
+                length += whole;
+                carry = carry + read - whole * 4;
+                if (carry > 0)
+                    Buffer.BlockCopy(block, whole * 4, block, 0, carry);
+            }
+        }, cancellationToken).ConfigureAwait(false);
+        Array.Resize(ref samples, (int)(length / options.Channels * options.Channels));
         return new PcmAudio(samples, options.SampleRate, options.Channels);
     }
+
+    internal const string TooLongText = "This recording is too long to hold in this PC's memory at once. Trim it into parts first.";
 
     private static List<string> DecodeArgs(string path, TimeSpan start, TimeSpan? length, List<string> filters, int rate, int channels)
     {

@@ -61,7 +61,7 @@ internal static class ToolSupport
 
     /// <summary>Video is copied when the target container accepts the codec (audio-only edits on a video file).</summary>
     public static StreamMode CopyVideoIfPossible(MediaInfo info, ContainerSpec target) =>
-        info.Video is { } v && !target.IsAudioOnly && target.CopyVideo.Contains(v.Codec) ? StreamMode.Copy : StreamMode.Encode;
+        info.Video is { } v && !target.IsAudioOnly && Containers.CanCopyVideo(target, v) ? StreamMode.Copy : StreamMode.Encode;
 
     /// <summary>
     /// The steady rate to put a video's pictures on before some are cut out: its own where that is steady; for a video

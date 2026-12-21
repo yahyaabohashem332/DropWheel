@@ -150,6 +150,7 @@ public static partial class AudioTools
         {
             AudioFilter = ChannelsPreviewFilter(options, info.AudioChannels),
             AllAudioTracks = false,
+            AudioChannels = options.Output == AudioChannelMode.Mono ? 1 : 2,
         };
         await MediaEncoder.RunAsync(plan, output, new SafeProgress(progress), cancellationToken).ConfigureAwait(false);
         return output;
@@ -326,10 +327,10 @@ public static partial class AudioTools
         var length = end - start;
         List<string> args = ["-ss", Inv.N(start), "-i", input, "-t", Inv.N(length), "-map", $"0:{info.Audio!.Index}", "-vn", "-sn", "-dn",
             "-af", $"silencedetect=noise={Inv.N(Math.Clamp(thresholdDb, -100, -10))}dB:d=0.05", "-f", "null", "-"];
-        var result = await Ffmpeg.RunAsync(args, length, null, cancellationToken, logLevel: "info").ConfigureAwait(false);
+        var report = await PauseRemover.SilenceReportAsync(args, length, cancellationToken).ConfigureAwait(false);
 
         var silences = new List<(double Start, double? End)>();
-        foreach (Match m in SilenceEvent().Matches(result.StandardError))
+        foreach (Match m in SilenceEvent().Matches(report))
         {
             var t = Inv.ParseDouble(m.Groups[2].Value);
             if (m.Groups[1].Value == "start")

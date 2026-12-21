@@ -43,8 +43,19 @@ public static partial class PauseRemover
         double length = info.Duration.TotalSeconds;
         List<string> args = ["-i", input, "-map", $"0:{info.Audio!.Index}", "-vn", "-sn", "-dn",
             "-af", $"silencedetect=noise={Inv.N(Math.Clamp(options.ThresholdDb, -80, -10))}dB:d={Inv.N(Math.Max(0.1, options.ShortestPause))}", "-f", "null", "-"];
-        var result = await Ffmpeg.RunAsync(args, length, null, ct, logLevel: "info").ConfigureAwait(false);
-        return Pauses(result.StandardError, length);
+        return Pauses(await SilenceReportAsync(args, length, ct).ConfigureAwait(false), length);
+    }
+
+    /// <summary>Runs FFmpeg's silencedetect and returns all it reported: hours of short pauses are more than is kept of FFmpeg's messages.</summary>
+    internal static async Task<string> SilenceReportAsync(List<string> args, double length, CancellationToken ct)
+    {
+        var report = new StringBuilder();
+        await Ffmpeg.RunAsync(args, length, null, ct, logLevel: "info", onReportLine: line =>
+        {
+            if (line.Contains("silence_", StringComparison.Ordinal))
+                report.AppendLine(line);
+        }).ConfigureAwait(false);
+        return report.ToString();
     }
 
     /// <summary>The pauses FFmpeg reported ("silence_start: 3.2", "silence_end: 5.8"); one still open runs to the end.</summary>

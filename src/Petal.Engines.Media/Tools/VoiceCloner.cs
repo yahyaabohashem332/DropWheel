@@ -194,7 +194,7 @@ public sealed class VoiceCloner : IDisposable
         voice.PromptTokens.CopyTo(speech, 0);
         for (int i = 0; i < tokens.Count; i++)
             speech[voice.PromptTokens.Length + i] = tokens[i];
-        var sound = Decode(speech, voice);
+        var sound = Decode(speech, voice, cancellationToken);
         LastDecoding = watch.Elapsed;
         // The last token's sound is the start of the stop, a click or a breath: left out (960 samples a token), as upstream does.
         return sound.Length > 960 * 2 ? sound[..^960] : sound;
@@ -210,11 +210,11 @@ public sealed class VoiceCloner : IDisposable
     public float FlowGuidance { get; init; } = 0.7f;
 
     /// <summary>The speech tokens (the voice's own first) as 24 kHz sound.</summary>
-    private float[] Decode(long[] speech, ClonedVoice voice)
+    private float[] Decode(long[] speech, ClonedVoice voice, CancellationToken cancellationToken)
     {
         try
         {
-            return Flow(speech, voice);
+            return Flow(speech, voice, cancellationToken);
         }
         catch (OnnxRuntimeException ex) when (OnGraphics)
         {
@@ -224,12 +224,13 @@ public sealed class VoiceCloner : IDisposable
             var card = _step;
             _step = new InferenceSession(_stepPath, _options);
             card.Dispose();
-            return Flow(speech, voice);
+            return Flow(speech, voice, cancellationToken);
         }
     }
 
-    private float[] Flow(long[] speech, ClonedVoice voice)
+    private float[] Flow(long[] speech, ClonedVoice voice, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var tokensValue = OrtValue.CreateTensorValueFromMemory(speech, [1, speech.Length]);
         using var speakerValue = OrtValue.CreateTensorValueFromMemory(voice.Speaker, [1, voice.Speaker.Length]);
         using var featuresValue = OrtValue.CreateTensorValueFromMemory(voice.Features, voice.FeatureShape);
@@ -246,6 +247,7 @@ public sealed class VoiceCloner : IDisposable
         {
             for (int k = 0; k < FlowSteps; k++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 float t = (float)(1 - Math.Cos(k / (double)FlowSteps * Math.PI / 2)), next = (float)(1 - Math.Cos((k + 1) / (double)FlowSteps * Math.PI / 2));
                 using var time = OrtValue.CreateTensorValueFromMemory(new[] { t }, [1]);
                 using var delta = OrtValue.CreateTensorValueFromMemory(new[] { next - t }, [1]);
@@ -255,6 +257,7 @@ public sealed class VoiceCloner : IDisposable
                 previous = stepped;
                 x = stepped[0];
             }
+            cancellationToken.ThrowIfCancellationRequested();
             // Voiced without the voice's own frames at the start.
             using var prefixValue = OrtValue.CreateTensorValueFromMemory(new[] { prefix }, [1]);
             using var voiced = _vocoder.Run(run, ["x", "prefix"], [x, prefixValue], ["waveform"]);
