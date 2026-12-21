@@ -28,8 +28,6 @@ internal sealed record PairOutput(string Text, IReadOnlyList<long> Pieces);
 /// <param name="width">How many candidates a careful translation follows at once.</param>
 internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string? mark, long eos = 0, long? ban = null, long? sourceMark = null, long? targetMark = null, int width = 4)
 {
-    private Loaded? _loaded;
-
     public IReadOnlyList<ModelInfo> Files => files;
 
     public bool Ready => files.All(ModelStore.IsAvailable);
@@ -55,20 +53,78 @@ internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string
         public required Dictionary<string, long> Vocabulary { get; init; }
         public required string[] Pieces { get; init; }
         public required Past? Past { get; init; }
+        /// <summary>Translations running on it now, and when it was last wanted.</summary>
+        public int Users { get; set; }
+        public DateTime Used { get; set; }
     }
 
     private static readonly Dictionary<string, Loaded> Shared = [];
+    private static readonly TimeSpan Idle = TimeSpan.FromMinutes(5);
+    private static Timer? _letGo;
+
+    /// <summary>How many models are held in memory now.</summary>
+    internal static int Held
+    {
+        get
+        {
+            lock (Shared)
+                return Shared.Count;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of the models nothing has wanted for as long as <paramref name="idle"/>: a pair takes some hundreds of
+    /// megabytes, and M2M100 over a gigabyte, while DropWheel sits in the tray all day.
+    /// </summary>
+    internal static void LetGo(TimeSpan idle)
+    {
+        lock (Shared)
+        {
+            foreach (var (key, model) in Shared.Where(m => m.Value.Users == 0 && DateTime.UtcNow - m.Value.Used >= idle).ToList())
+            {
+                Shared.Remove(key);
+                model.Encoder.Dispose();
+                model.Decoder.Dispose();
+            }
+            if (Shared.Count == 0)
+                _letGo?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>The model held for as long as it is run, so that it isn't let go meanwhile.</summary>
+    private readonly struct Holding(Loaded model) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (Shared)
+            {
+                model.Users--;
+                model.Used = DateTime.UtcNow;
+            }
+        }
+    }
+
+    private Holding Hold(out Loaded model)
+    {
+        lock (Shared)
+        {
+            model = Load();
+            model.Users++;
+            return new Holding(model);
+        }
+    }
 
     private Loaded Load()
     {
         lock (Shared)
         {
-            if (_loaded is not null)
-                return _loaded;
             // By its encoder and its decoder: a pair may be here with two decoders, one that carries on and one that doesn't.
             string key = files[0].Id + "+" + files[1].Id;
             if (Shared.TryGetValue(key, out var known))
-                return _loaded = known;
+            {
+                known.Used = DateTime.UtcNow;
+                return known;
+            }
             string Find(ModelInfo model) => ModelStore.Find(model) ?? throw new FileNotFoundException("The translation model isn't downloaded yet.");
             using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = Threads };
             // Threads that wait for work by spinning keep whole cores busy doing nothing, between one word and the
@@ -96,8 +152,11 @@ internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string
             {
                 past = new Past(decoder.InputMetadata.Keys.Count(k => k.EndsWith(".decoder.key", StringComparison.Ordinal)), first.Dimensions[1], first.Dimensions[3]);
             }
-            return _loaded = Shared[key] = new Loaded
+            _letGo ??= new Timer(_ => LetGo(Idle));
+            _letGo.Change(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+            return Shared[key] = new Loaded
             {
+                Used = DateTime.UtcNow,
                 Source = new Unigram(File.ReadAllBytes(Find(files[2]))),
                 Vocabulary = vocabulary,
                 Pieces = pieces,
@@ -199,7 +258,7 @@ internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string
     /// </summary>
     public PairOutput Translate(string text, int candidates, IReadOnlyList<long>? begun, CancellationToken cancellationToken, int? most = null)
     {
-        var model = Load();
+        using var held = Hold(out var model);
         var ids = Encode(text);
         int length = ids.Length;
         var mask = Enumerable.Repeat(1L, length).ToArray();
@@ -294,7 +353,7 @@ internal sealed class PairModel(IReadOnlyList<ModelInfo> files, long pad, string
     public double Likelihood(string text, IReadOnlyList<long> answer, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var model = Load();
+        using var held = Hold(out var model);
         var ids = Encode(text);
         int length = ids.Length;
         var mask = Enumerable.Repeat(1L, length).ToArray();

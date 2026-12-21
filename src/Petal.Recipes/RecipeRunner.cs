@@ -121,7 +121,7 @@ public sealed class RecipeRunner(ConverterRegistry converters, ConversionSetting
                     Place = step.Place,
                     Size = step.Size,
                     Opacity = step.Opacity,
-                    Color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(step.Color),
+                    Color = StampRenderer.ColorOf(step.Color),
                     Tiled = step.Tiled,
                 };
                 var output = Output(format.WriteExtension);
@@ -291,23 +291,36 @@ public sealed class RecipeRunner(ConverterRegistry converters, ConversionSetting
     {
         var saved = new List<string>();
         var suffix = Clean(recipe.Name);
-        foreach (var item in items)
+        try
         {
-            var dir = outputDirectory ?? Path.GetDirectoryName(Path.GetFullPath(item.Original))!;
-            Directory.CreateDirectory(dir);
-            var ext = OutputNaming.ExtensionOf(item.Current);
-            bool single = Path.GetFileName(item.Current) is var file && (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || items.Count == 1 && file.StartsWith(suffix + ".", StringComparison.OrdinalIgnoreCase));
-            var stem = renamed || single
-                ? Formats.BaseName(item.Current)
-                : $"{Formats.BaseName(item.Original)} {suffix}".Trim();
-            var target = OutputNaming.Unique(dir, stem, ext);
-            if (string.Equals(Path.GetFullPath(item.Current), Path.GetFullPath(item.Original), StringComparison.OrdinalIgnoreCase))
-                File.Copy(item.Current, target);
-            else
-                File.Move(item.Current, target);
-            saved.Add(target);
+            foreach (var item in items)
+                saved.Add(DeliverOne(item, items.Count, suffix, outputDirectory, renamed));
+        }
+        catch
+        {
+            // The disk filled up, say: nothing is left behind that no one was told about.
+            foreach (var made in saved)
+                try { File.Delete(made); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         return saved;
+    }
+
+    private static string DeliverOne(Item item, int count, string suffix, string? outputDirectory, bool renamed)
+    {
+        var dir = outputDirectory ?? Path.GetDirectoryName(Path.GetFullPath(item.Original))!;
+        Directory.CreateDirectory(dir);
+        var ext = OutputNaming.ExtensionOf(item.Current);
+        bool single = Path.GetFileName(item.Current) is var file && (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || count == 1 && file.StartsWith(suffix + ".", StringComparison.OrdinalIgnoreCase));
+        var stem = renamed || single
+            ? Formats.BaseName(item.Current)
+            : $"{Formats.BaseName(item.Original)} {suffix}".Trim();
+        var target = OutputNaming.Unique(dir, stem, ext);
+        if (string.Equals(Path.GetFullPath(item.Current), Path.GetFullPath(item.Original), StringComparison.OrdinalIgnoreCase))
+            File.Copy(item.Current, target);
+        else
+            File.Move(item.Current, target);
+        return target;
     }
 
     private static string Clean(string name)

@@ -76,6 +76,19 @@ public sealed class FileQuestionTests : IDisposable
     }
 
     [Fact]
+    public void A_long_text_without_full_stops_is_read_to_its_end()
+    {
+        var list = string.Join("\n", Enumerable.Range(1, 400).Select(i => $"Item {i} costs {i * 3} dollars"));
+        foreach (var text in new[] { list, list.Replace('\n', ' ') })
+        {
+            var all = string.Join(' ', FileQuestions.Passages(text));
+            for (int i = 1; i <= 400; i++)
+                Assert.Contains($"Item {i} costs", all);
+            Assert.All(FileQuestions.Passages(text), p => Assert.True(p.Length < 2000));
+        }
+    }
+
+    [Fact]
     public void The_index_finds_the_files_that_mention_a_question()
     {
         var index = new SearchIndex(Path.Combine(_dir, "search.db"));

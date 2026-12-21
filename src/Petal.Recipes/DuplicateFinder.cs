@@ -1,6 +1,8 @@
 using System.IO;
+using System.IO.Enumeration;
 using System.Security.Cryptography;
 using Petal.Core.Formats;
+using Petal.Core.Util;
 using Petal.Engines.Imaging;
 using Petal.Engines.Media;
 
@@ -100,12 +102,41 @@ public static class DuplicateFinder
             groups.AddRange(await SimilarShotsAsync(single.Where(f => !inSets.Contains(f.FullName)).ToList(), cancellationToken));
         }
         progress?.Report(new DuplicateProgress(1, files.Count, ""));
-        return groups.OrderByDescending(g => g.Spare).ToList();
+        return Apart(groups).OrderByDescending(g => g.Spare).ToList();
+    }
+
+    /// <summary>
+    /// Every file in one set only. A file that stands for an identical set among the near copies would be in two: kept in
+    /// one and removed by the other, with nothing left of the identical set. Its twins join the near copies instead.
+    /// </summary>
+    private static List<DuplicateGroup> Apart(List<DuplicateGroup> groups)
+    {
+        var identical = groups.Where(g => g.Kind == DuplicateKind.Identical)
+            .SelectMany(g => g.Files.Select(f => (f.Path, Group: g))).ToDictionary(f => f.Path, f => f.Group, StringComparer.OrdinalIgnoreCase);
+        var joined = new HashSet<DuplicateGroup>(ReferenceEqualityComparer.Instance);
+        var result = new List<DuplicateGroup>();
+        foreach (var group in groups.Where(g => g.Kind != DuplicateKind.Identical))
+        {
+            var files = new List<DuplicateFile>();
+            foreach (var file in group.Files)
+            {
+                files.Add(file);
+                if (identical.TryGetValue(file.Path, out var twins) && joined.Add(twins))
+                    files.AddRange(twins.Files.Where(t => !t.Path.Equals(file.Path, StringComparison.OrdinalIgnoreCase))
+                        .Select(t => t with { Width = file.Width, Height = file.Height, Sharpness = file.Sharpness }));
+            }
+            result.Add(group with { Files = files });
+        }
+        result.AddRange(groups.Where(g => g.Kind == DuplicateKind.Identical && !joined.Contains(g)));
+        return result;
     }
 
     private static DuplicateFile File(FileInfo f) => new(f.FullName, f.Length, f.LastWriteTime);
 
-    /// <summary>Every file under the given files and folders, skipping hidden and system ones.</summary>
+    /// <summary>
+    /// Every file under the given files and folders, skipping hidden and system ones, links, and those whose content is only
+    /// in the cloud (comparing them would download them all).
+    /// </summary>
     private static List<FileInfo> Collect(IReadOnlyList<string> paths, DuplicateOptions options, IProgress<DuplicateProgress>? progress, CancellationToken ct)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -114,8 +145,9 @@ public static class DuplicateFinder
         {
             RecurseSubdirectories = options.IncludeSubfolders,
             IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
         };
+        static bool Link(ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) != 0 && OnThisPc.IsLink(e.ToFullPath(), e.Attributes);
         void Add(FileInfo file)
         {
             if (file.Length >= options.MinimumBytes && seen.Add(file.FullName))
@@ -130,7 +162,12 @@ public static class DuplicateFinder
             ct.ThrowIfCancellationRequested();
             if (Directory.Exists(path))
             {
-                foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", enumeration))
+                var inside = new FileSystemEnumerable<FileInfo>(Path.GetFullPath(path), (ref FileSystemEntry e) => (FileInfo)e.ToFileSystemInfo(), enumeration)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && !OnThisPc.IsElsewhere(e.Attributes) && !Link(ref e),
+                    ShouldRecursePredicate = (ref FileSystemEntry e) => !OnThisPc.IsFolderElsewhere(e.Attributes) && !Link(ref e),
+                };
+                foreach (var file in inside)
                 {
                     ct.ThrowIfCancellationRequested();
                     Add(file);
@@ -138,7 +175,9 @@ public static class DuplicateFinder
             }
             else if (System.IO.File.Exists(path))
             {
-                Add(new FileInfo(path));
+                var file = new FileInfo(path);
+                if (!OnThisPc.IsElsewhere(file.Attributes))
+                    Add(file);
             }
         }
         return files;
@@ -182,18 +221,19 @@ public static class DuplicateFinder
         });
 
         // Near copies: few differing bits, and the same proportions (a crop is a different picture).
-        var sets = new UnionFind(pictures.Count);
+        var alike = new List<(int A, int B)>();
         for (int a = 0; a < pictures.Count; a++)
         {
             if (prints[a] is not { } pa)
                 continue;
             for (int b = a + 1; b < pictures.Count; b++)
             {
-                if (prints[b] is { } pb && ImageFingerprint.Distance(pa.Hash, pb.Hash) <= 6 && Math.Abs(pa.Aspect - pb.Aspect) < 0.03 * Math.Max(pa.Aspect, pb.Aspect))
-                    sets.Join(a, b);
+                if (prints[b] is { } pb && ImageFingerprint.Distance(pa.Hash, pb.Hash) <= 6 && Math.Abs(pa.Aspect - pb.Aspect) < 0.03 * Math.Max(pa.Aspect, pb.Aspect)
+                    && pa.SamePicture(pb))
+                    alike.Add((a, b));
             }
         }
-        return sets.Groups()
+        return Sets(alike, i => ((long)prints[i]!.Width * prints[i]!.Height, pictures[i].Length))
             .Select(g => new DuplicateGroup(DuplicateKind.SimilarPhotos, g
                 .Select(i => File(pictures[i]) with { Width = prints[i]!.Width, Height = prints[i]!.Height })
                 .OrderByDescending(f => (long)f.Width * f.Height).ThenByDescending(f => f.Size).ToList()))
@@ -213,16 +253,16 @@ public static class DuplicateFinder
             int n = Interlocked.Increment(ref done);
             progress?.Report(new DuplicateProgress(0.85 + 0.15 * n / videos.Count, total, videos[i].DirectoryName ?? ""));
         });
-        var sets = new UnionFind(videos.Count);
+        var alike = new List<(int A, int B)>();
         for (int a = 0; a < videos.Count; a++)
         {
             for (int b = a + 1; b < videos.Count; b++)
             {
                 if (prints[a] is { } pa && prints[b] is { } pb && pa.LooksLike(pb))
-                    sets.Join(a, b);
+                    alike.Add((a, b));
             }
         }
-        return sets.Groups()
+        return Sets(alike, i => ((long)prints[i]!.Width * prints[i]!.Height, videos[i].Length))
             .Select(g => new DuplicateGroup(DuplicateKind.SimilarVideos, g
                 .Select(i => File(videos[i]) with { Width = prints[i]!.Width, Height = prints[i]!.Height })
                 .OrderByDescending(f => (long)f.Width * f.Height).ThenByDescending(f => f.Size).ToList()))
@@ -242,7 +282,8 @@ public static class DuplicateFinder
             shots[i] = ImageQuality.Measure(pictures[i].FullName);
             return ValueTask.CompletedTask;
         });
-        var timeline = Enumerable.Range(0, pictures.Count).Where(i => shots[i] is not null)
+        // A picture that gets darker nowhere is a plain one or a white icon: nothing says it is a moment of another.
+        var timeline = Enumerable.Range(0, pictures.Count).Where(i => shots[i] is { Hash: not 0 })
             .Select(i => (Index: i, When: shots[i]!.Taken ?? pictures[i].LastWriteTime)).OrderBy(t => t.When).ToList();
         return Bursts(timeline.Select(t => (t.When, shots[t.Index]!)).ToList())
             .Select(burst => new DuplicateGroup(DuplicateKind.SimilarShots, burst
@@ -294,21 +335,31 @@ public static class DuplicateFinder
         _ => group.Files.MaxBy(f => ((long)f.Width * f.Height, f.Size))!,
     };
 
-    private sealed class UnionFind(int count)
+    /// <summary>
+    /// Sets of two or more from the pairs that are alike, each around its best file (the one that will be kept): every
+    /// other one in it is like that one, not only like another that is like it, since all of them may be removed for it.
+    /// </summary>
+    internal static List<List<int>> Sets(IReadOnlyList<(int A, int B)> alike, Func<int, (long Pixels, long Size)> rank)
     {
-        private readonly int[] _parent = Enumerable.Range(0, count).ToArray();
-
-        private int Root(int i)
+        var near = new Dictionary<int, List<int>>();
+        foreach (var (a, b) in alike)
         {
-            while (_parent[i] != i)
-                i = _parent[i] = _parent[_parent[i]];
-            return i;
+            (near.TryGetValue(a, out var ofA) ? ofA : near[a] = []).Add(b);
+            (near.TryGetValue(b, out var ofB) ? ofB : near[b] = []).Add(a);
         }
-
-        public void Join(int a, int b) => _parent[Root(a)] = Root(b);
-
-        /// <summary>Sets of two or more.</summary>
-        public IEnumerable<List<int>> Groups() =>
-            Enumerable.Range(0, _parent.Length).GroupBy(Root).Where(g => g.Count() > 1).Select(g => g.ToList());
+        var taken = new HashSet<int>();
+        var sets = new List<List<int>>();
+        foreach (int best in near.Keys.OrderByDescending(rank).ThenBy(i => i))
+        {
+            if (taken.Contains(best))
+                continue;
+            var set = near[best].Where(i => !taken.Contains(i)).ToList();
+            if (set.Count == 0)
+                continue;
+            set.Insert(0, best);
+            taken.UnionWith(set);
+            sets.Add(set);
+        }
+        return sets;
     }
 }

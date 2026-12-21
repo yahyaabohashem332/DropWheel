@@ -109,7 +109,8 @@ public sealed class FolderContents
             ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && !Temporary(e.FileName),
             // Links and junctions can point back up the tree; dot-folders hold tools' own files.
             ShouldRecursePredicate = (ref FileSystemEntry e) =>
-                (e.Attributes & FileAttributes.ReparsePoint) == 0 && !e.FileName.StartsWith('.') && !SkippedFolders.Contains(e.FileName.ToString()),
+                !e.FileName.StartsWith('.') && !SkippedFolders.Contains(e.FileName.ToString())
+                && ((e.Attributes & FileAttributes.ReparsePoint) == 0 || !Util.OnThisPc.IsLink(e.ToFullPath(), e.Attributes)),
         };
 
     private static bool Temporary(ReadOnlySpan<char> name)
