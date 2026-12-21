@@ -103,10 +103,14 @@ public static class Rings
             case EntryKind.App:
             {
                 var name = e.Name ?? AppName(e.Path);
-                bool there = e.Path is { Length: > 0 } p && (p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || File.Exists(p) || Directory.Exists(p));
+                // A program on another PC that nobody here has agreed to isn't looked at: Windows would sign in to
+                // that PC to look, and an unreachable one would hold the wheel up.
+                bool untouched = EntryTrust.IsRemote(e.Path) && EntryTrust.NeedsAsking(e);
+                bool there = untouched || e.Path is { Length: > 0 } p && (p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                    || File.Exists(Environment.ExpandEnvironmentVariables(p)) || Directory.Exists(Environment.ExpandEnvironmentVariables(p)));
                 return new WheelItem(e.Label ?? name.ToUpperInvariant(), name, e.Icon, e)
                 {
-                    Picture = e.Icon is null && e.Path is { } path ? IconOf(path) : null,
+                    Picture = e.Icon is null && !untouched && e.Path is { } path ? IconOf(path) : null,
                     Tint = tint,
                     Note = "Open",
                     Unavailable = there ? null : "The program isn't there any more",
@@ -143,7 +147,8 @@ public static class Rings
                 {
                     Tint = tint,
                     Note = "Open",
-                    Unavailable = e.Path is { } path && Directory.Exists(Environment.ExpandEnvironmentVariables(path)) ? null : "The folder isn't there any more",
+                    Unavailable = e.Path is { } path && (EntryTrust.IsRemote(path) && EntryTrust.NeedsAsking(e) || Directory.Exists(Environment.ExpandEnvironmentVariables(path)))
+                        ? null : "The folder isn't there any more",
                     Blocked = true,
                 };
             }
@@ -298,8 +303,13 @@ public static class EntryRunner
         }
     }
 
+    /// <summary>Starts a program or opens a document; tests put a stand-in here so nothing is started.</summary>
+    internal static Action<ProcessStartInfo> Launch = start => Process.Start(start);
+
     private static async Task RunAsync(WheelEntry e, WheelItem item, ScreenPoint at, IntPtr target, IWheelHost host)
     {
+        if (e.Kind != EntryKind.Script && EntryTrust.NeedsAsking(e) && !await EntryTrust.Ask(e, at))
+            return;
         switch (e.Kind)
         {
             case EntryKind.Action:
@@ -317,10 +327,15 @@ public static class EntryRunner
                 await ScriptRunner.RunAsync(e, target, host, at);
                 return;
             case EntryKind.Folder when e.Path is { } folder:
-                SystemToggles.Open(Environment.ExpandEnvironmentVariables(folder));
+                // Only a folder: a program's path here would otherwise be started by Windows.
+                folder = Environment.ExpandEnvironmentVariables(folder);
+                if (Directory.Exists(folder))
+                    Open(folder);
+                else
+                    host.Card(at, L.T("The folder isn't there any more"), folder, false);
                 return;
             case EntryKind.Link when e.Path is { } link:
-                SystemToggles.Open(link);
+                Open(link);
                 return;
             case EntryKind.Workspace when SettingsStore.Current.Workspaces.FirstOrDefault(w => w.Id == e.Path) is { } workspace:
                 await Screen.Workspaces.OpenAsync(workspace);
@@ -333,7 +348,8 @@ public static class EntryRunner
     {
         if (e.Path is not { Length: > 0 } path)
             return;
-        var exe = Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(path) : path;
+        var expanded = Environment.ExpandEnvironmentVariables(path);
+        var exe = Path.GetExtension(expanded).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(expanded) : expanded;
         if (exe is not null && string.IsNullOrEmpty(e.Arguments) && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             var open = RunningApps.List().FirstOrDefault(w => string.Equals(w.ExePath, exe, StringComparison.OrdinalIgnoreCase));
@@ -343,7 +359,19 @@ public static class EntryRunner
         var start = new ProcessStartInfo(Environment.ExpandEnvironmentVariables(path)) { UseShellExecute = true };
         if (!string.IsNullOrWhiteSpace(e.Arguments))
             start.Arguments = e.Arguments;
-        Process.Start(start);
+        Launch(start);
+    }
+
+    private static void Open(string target)
+    {
+        try
+        {
+            Launch(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error(ex, $"Opening {target}");
+        }
     }
 
     /// <summary>Where a .lnk shortcut points, or null.</summary>
@@ -381,13 +409,8 @@ public static class ScriptRunner
     {
         if (string.IsNullOrWhiteSpace(e.Script))
             return;
-        if (!SettingsStore.Current.ApprovedPetals.Contains(Fingerprint(e)))
-        {
-            var allowed = new TaskCompletionSource<bool>();
-            ConfirmScriptWindow.Ask(e, at, allowed);
-            if (!await allowed.Task)
-                return;
-        }
+        if (EntryTrust.NeedsAsking(e) && !await EntryTrust.Ask(e, at))
+            return;
         var (text, files) = await InputAsync(e.Input, target);
         if (e.Input == ScriptInput.SelectedText && string.IsNullOrEmpty(text))
         {

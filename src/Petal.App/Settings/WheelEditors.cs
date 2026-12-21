@@ -255,15 +255,12 @@ internal sealed class WheelEditorWindow : ToolWindow
             if (apps is not null)
                 wheel.Apps = apps.Text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             wheel.Shortcut = shortcut.Value;
+            // Nothing is allowed here: a script is when it is written in its own editor, and a petal that came from
+            // elsewhere is shown before it first runs (saving the wheel to rename it shows neither).
             wheel.Items = items;
-            foreach (var script in Flatten(items).Where(e => e.Kind == EntryKind.Script))
-                ScriptRunner.Approve(script);
             DialogResult = true;
         };
     }
-
-    private static IEnumerable<WheelEntry> Flatten(IEnumerable<WheelEntry> entries) =>
-        entries.SelectMany(e => e.Children is { } children ? Flatten(children).Prepend(e) : [e]);
 }
 
 /// <summary>A box that records a shortcut: click it and press the keys; Esc or the cross clears it.</summary>
@@ -484,6 +481,9 @@ internal sealed class EntryEditorWindow : ToolWindow
             }
             if (entry.Kind == EntryKind.Script)
                 ScriptRunner.Approve(entry);
+            // Its program, address or keys were in front of the user here and saved by them: it is theirs now.
+            else if (entry.Kind != EntryKind.Group)
+                entry.FromElsewhere = false;
             DialogResult = true;
         };
     }
