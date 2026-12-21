@@ -75,18 +75,16 @@ public sealed class AnimatedCaptionsWindow : ToolWindow
                 Width = 26,
                 Height = 26,
                 CornerRadius = new CornerRadius(13),
-                Margin = new Thickness(0, 0, 8, 0),
                 Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
-                Cursor = Cursors.Hand,
-                ToolTip = L.T(name),
                 Tag = hex,
             };
-            swatch.MouseLeftButtonUp += (_, _) =>
+            var tile = Tile.Of(swatch, name, () =>
             {
                 _highlight = hex;
                 ShowSample();
-            };
-            _colours.Children.Add(swatch);
+            });
+            tile.Margin = new Thickness(0, 0, 8, 0);
+            _colours.Children.Add(tile);
         }
         _ownColour = new Tools.Parts.CustomColourChip(34, () => Tools.Parts.ColourMath.TryParseHex(_highlight, out var c) ? c : Colors.White);
         _ownColour.Changing += c =>
@@ -178,10 +176,11 @@ public sealed class AnimatedCaptionsWindow : ToolWindow
             if (i < shown.Length - 1)
                 _sample.Inlines.Add(new System.Windows.Documents.Run(" "));
         }
-        bool own = !_colours.Children.OfType<Border>().Any(b => (string)b.Tag == _highlight);
+        var swatches = _colours.Children.OfType<Button>().Select(b => b.Content).OfType<Border>().ToList();
+        bool own = !swatches.Any(b => (string)b.Tag == _highlight);
         _ownColour.Chosen = own;
         _ownColour.Colour = own && Tools.Parts.ColourMath.TryParseHex(_highlight, out var mine) ? mine : null;
-        foreach (var swatch in _colours.Children.OfType<Border>())
+        foreach (var swatch in swatches)
         {
             bool on = (string)swatch.Tag == _highlight;
             swatch.BorderThickness = new Thickness(on ? 3 : 0);
@@ -199,18 +198,21 @@ public sealed class AnimatedCaptionsWindow : ToolWindow
     {
         if (_into is null)
             return;
+        // The accuracy chosen, also when it was changed while another model was downloading (the panel then kept to that one).
+        var chosen = Models[_accuracy.Value];
+        _model.Model = chosen;
         var needed = SpeechLanguages.Needed(ValueOf<string>(_language), _into.Value);
         if (needed.Count > 0)
             _helpers.Models = needed;
         _helpers.Wanted = needed.Count > 0;
         bool ready = needed.Count == 0 || _helpers.IsReady;
-        PrimaryButton.IsEnabled = _model.IsReady && ready;
+        PrimaryButton.IsEnabled = ModelStore.IsAvailable(chosen) && ready;
         FooterNote = _files.Count == 1 ? Path.GetFileName(_files[0]) : L.P(_files.Count, "{0} video", "{0} videos");
     }
 
     private void Apply()
     {
-        var modelPath = ModelStore.Find(_model.Model);
+        var modelPath = ModelStore.Find(Models[_accuracy.Value]);
         if (modelPath is null)
             return;
         var speech = new SpeechTextOptions(modelPath, ValueOf<string>(_language), SpeechLanguages.Into(_into.Value));

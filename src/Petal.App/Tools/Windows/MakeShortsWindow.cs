@@ -142,18 +142,16 @@ public sealed class MakeShortsWindow : MediaToolWindow
                 Width = 24,
                 Height = 24,
                 CornerRadius = new CornerRadius(12),
-                Margin = new Thickness(0, 0, 8, 0),
                 Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
-                Cursor = Cursors.Hand,
-                ToolTip = L.T(name),
                 Tag = hex,
             };
-            swatch.MouseLeftButtonUp += (_, _) =>
+            var tile = Tile.Of(swatch, name, () =>
             {
                 _highlight = hex;
                 DrawPreview();
-            };
-            _colours.Children.Add(swatch);
+            });
+            tile.Margin = new Thickness(0, 0, 8, 0);
+            _colours.Children.Add(tile);
         }
         _ownColour = new Tools.Parts.CustomColourChip(32, () => Tools.Parts.ColourMath.TryParseHex(_highlight, out var c) ? c : Colors.White);
         _ownColour.Changing += c =>
@@ -314,10 +312,11 @@ public sealed class MakeShortsWindow : MediaToolWindow
     private void DrawPreview()
     {
         _overlay.Children.Clear();
-        bool own = !_colours.Children.OfType<Border>().Any(b => (string)b.Tag == _highlight);
+        var swatches = _colours.Children.OfType<Button>().Select(b => b.Content).OfType<Border>().ToList();
+        bool own = !swatches.Any(b => (string)b.Tag == _highlight);
         _ownColour.Chosen = own;
         _ownColour.Colour = own && Tools.Parts.ColourMath.TryParseHex(_highlight, out var mine) ? mine : null;
-        foreach (var swatch in _colours.Children.OfType<Border>())
+        foreach (var swatch in swatches)
         {
             swatch.BorderThickness = new Thickness((string)swatch.Tag == _highlight ? 3 : 0);
             swatch.SetResourceReference(Border.BorderBrushProperty, "Petal.Text");
@@ -686,7 +685,14 @@ public sealed class MakeShortsWindow : MediaToolWindow
         var chosen = _cards.Where(c => c.Include.IsChecked == true && c.Root.Visibility == Visibility.Visible).ToList();
         if (chosen.Count == 0 || _source is not { } source)
             return;
-        var folder = OutputNaming.ForTool(File, Tool);
+        var (tool, name) = (Tool, File);
+        // One folder for all the clips, named when the first of them is made, so a second run gets a folder of its own.
+        var folder = new Lazy<string>(() =>
+        {
+            var path = OutputNaming.ForTool(name, tool);
+            Directory.CreateDirectory(path);
+            return path;
+        });
         var style = _captions.Value switch { "one" => CaptionStyle.OneWord, "lines" => CaptionStyle.Lines, _ => CaptionStyle.WordByWord };
         var options = new ShortOptions(_shape.Value, _framing.Value, _captions.Value != "none", style, _highlight, _pauses.IsChecked == true) { Settings = Quality };
         var into = SpeechLanguages.Into(_into.Value);
@@ -694,11 +700,11 @@ public sealed class MakeShortsWindow : MediaToolWindow
         var file = File;
         var made = chosen.Select((c, i) => (c.Moment, Title: c.Title.Text.Trim(), Number: i + 1)).ToList();
         _titling?.Cancel();
+        _making = true;
         Close();
         var work = made.Select(m => new WorkItem(file, m.Title.Length > 0 ? m.Title : L.F("Moment {0}", m.Number), async (p, ct) =>
         {
-            Directory.CreateDirectory(folder);
-            var output = Path.Combine(folder, FileName(m.Number, m.Title) + ".mp4");
+            var output = Path.Combine(folder.Value, FileName(m.Number, m.Title) + ".mp4");
             var captions = options.Captions ? await ShortsMaker.CaptionsAsync(source, m.Moment, into, ct) : null;
             // The headline in the language of the words under it.
             var title = headline ? await ShortsMaker.TitleInAsync(m.Title, source.Language, into, ct) : null;
@@ -707,6 +713,12 @@ public sealed class MakeShortsWindow : MediaToolWindow
         })).ToList();
         _ = Jobs.RunAsync("Making Shorts", "Shorts made", work, At);
     }
+
+    // Set as the clips go to be made: closing then loses nothing.
+    private bool _making;
+
+    /// <summary>Titles written by hand would be lost by closing.</summary>
+    internal override bool HasUnsavedWork => !_making && _cards.Any(c => c.Edited && c.Root.Visibility == Visibility.Visible);
 
     /// <summary>"01 The truth about space": the clip's number, then its title as a file name allows it.</summary>
     internal static string FileName(int number, string title)

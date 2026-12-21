@@ -175,19 +175,24 @@ public sealed class DescribePictureWindow : ToolWindow
         var text = _text.Text.Trim();
         if (text.Length == 0 || !MetadataCanBeKept(_file))
             return;
-        var temporary = Path.Combine(Path.GetDirectoryName(_file)!, "." + Path.GetFileNameWithoutExtension(_file) + ".petal" + Path.GetExtension(_file));
+        // A name of its own each time, and the button waits: two saves at once never write into one file.
+        var temporary = Path.Combine(Path.GetDirectoryName(_file)!, "." + Path.GetFileNameWithoutExtension(_file) + "." + Guid.NewGuid().ToString("N")[..8] + ".petal" + Path.GetExtension(_file));
+        _keep.IsEnabled = false;
         try
         {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
             await Petal.Engines.Imaging.ImageMetadata.ApplyAsync(_file, temporary, [new MetadataChange.Set(MetadataIds.ImageDescription, text)]);
             File.Replace(temporary, _file, null);
             HudCard.ShowAt(HudCard.CornerPoint(), "", "").Succeed(L.T("Description saved in the picture"), Path.GetFileName(_file), null);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Log.Info($"Saving a description in {_file} failed: {ex.Message}");
             try { File.Delete(temporary); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
             HudCard.ShowAt(HudCard.CornerPoint(), "", "").Fail(L.T("The description couldn't be saved"), ex.Message);
+        }
+        finally
+        {
+            _keep.IsEnabled = true;
         }
     }
 }

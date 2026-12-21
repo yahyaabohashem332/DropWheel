@@ -35,6 +35,7 @@ public sealed class AskWindow : ToolWindow
     private Recipe? _recipe;
     private readonly Button _mic;
     private Words.Listener? _listener;
+    private readonly CancellationTokenSource _life = new();
 
     public static void Show(IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at, string? request = null)
     {
@@ -42,11 +43,12 @@ public sealed class AskWindow : ToolWindow
         var window = _open = new AskWindow(files, jobs, at);
         window.Closed += (_, _) => _open = null;
         window.ShowNear(at);
-        // From the command palette: the request is already typed, so ask straight away.
+        // From the command palette: the request is already typed, so ask straight away. (The window is loaded by now:
+        // a handler of Loaded added here would never run.)
         if (!string.IsNullOrWhiteSpace(request))
         {
             window._request.Text = request;
-            window.Loaded += async (_, _) => await window.AskAsync();
+            _ = window.AskAsync();
         }
     }
 
@@ -118,6 +120,7 @@ public sealed class AskWindow : ToolWindow
         Loaded += (_, _) => _request.Focus();
         Closed += (_, _) =>
         {
+            _life.Cancel();
             _cts?.Cancel();
             _listener?.Dispose();
         };
@@ -157,7 +160,10 @@ public sealed class AskWindow : ToolWindow
         _thinking.Text = L.T("Writing it down…");
         try
         {
-            var said = await listener.FinishAsync();
+            var said = await listener.FinishAsync(_life.Token);
+            // Closed meanwhile: nothing more is asked.
+            if (_life.IsCancellationRequested)
+                return;
             if (said.Length > 0)
             {
                 _request.Text = said;
@@ -167,6 +173,9 @@ public sealed class AskWindow : ToolWindow
             {
                 _thinking.Text = L.T("Nothing was heard.");
             }
+        }
+        catch (OperationCanceledException) when (_life.IsCancellationRequested)
+        {
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -184,7 +193,7 @@ public sealed class AskWindow : ToolWindow
     private async Task AskAsync()
     {
         var request = _request.Text.Trim();
-        if (request.Length == 0)
+        if (request.Length == 0 || _life.IsCancellationRequested)
             return;
         _cts?.Cancel();
         var cts = _cts = new CancellationTokenSource();

@@ -296,13 +296,24 @@ public sealed class ModelPanel : Border
         Say(L.T("Checking the key…"));
         try
         {
-            await CloudAi.ModelsAsync(provider);
+            // Half a minute is long enough for the provider to answer whether the key works.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await CloudAi.ModelsAsync(provider, limit.Token);
         }
         catch (CloudException ex)
         {
             if (!had)
                 CloudKeys.Remove(provider);
             Say(L.T(ex.Message));
+            return;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Whatever else went wrong, a key that wasn't seen to work isn't kept.
+            Log.Info($"Trying a key failed: {ex.Message}");
+            if (!had)
+                CloudKeys.Remove(provider);
+            Say(L.T("The cloud model couldn't be reached. Check the internet connection."));
             return;
         }
         finally

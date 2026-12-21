@@ -131,6 +131,7 @@ public sealed class TranslateSubtitlesWindow : ToolWindow
     private readonly LanguageChoice _from = new("auto", [("auto", "Detect automatically")]);
     private readonly LanguageChoice _into = new(LanguageChoice.Interface);
     private readonly ModelPanel _model;
+    private readonly IReadOnlyList<string> _languages;
 
     public TranslateSubtitlesWindow(ToolInfo tool, IReadOnlyList<string> files, JobRunner jobs, ScreenPoint at) : base(tool.Name, 420)
     {
@@ -138,7 +139,9 @@ public sealed class TranslateSubtitlesWindow : ToolWindow
         _jobs = jobs;
         _at = at;
         _from.Value = "auto";
-        string guessed = Guess(files[0]);
+        // Each file is translated from the language it is in, found the way the translation will find it.
+        _languages = files.Select(Guess).ToList();
+        string guessed = _languages[0];
         if (guessed == _into.Value)
             _into.Value = guessed == "en" ? "es" : "en";
         _model = new ModelPanel(Translator.ModelsFor(guessed, _into.Value));
@@ -161,7 +164,7 @@ public sealed class TranslateSubtitlesWindow : ToolWindow
     {
         try
         {
-            var text = File.ReadAllText(file);
+            var text = Petal.Engines.Files.Subtitles.SubtitleFile.Decode(File.ReadAllBytes(file));
             return Petal.Core.Text.LanguageGuess.Of(text.Length > 4000 ? text[..4000] : text) ?? "en";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -170,11 +173,11 @@ public sealed class TranslateSubtitlesWindow : ToolWindow
         }
     }
 
-    private string From => _from.Value == "auto" ? Guess(_files[0]) : _from.Value;
-
     private void Choose()
     {
-        _model.Models = Translator.ModelsFor(From, _into.Value);
+        _model.Models = _from.Value != "auto" ? Translator.ModelsFor(_from.Value, _into.Value)
+            // Found by itself: a model is wanted when any of the files is in another language than the one asked for.
+            : _languages.Select(language => Translator.ModelsFor(language, _into.Value)).FirstOrDefault(models => models.Count > 0) ?? [];
         Sync();
     }
 
