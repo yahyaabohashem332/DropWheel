@@ -412,6 +412,9 @@ public static class SettingsStore
         }
     }
 
+    /// <summary>Why the settings couldn't be saved the last time, or null when they were.</summary>
+    public static string? SaveFailure { get; private set; }
+
     public static void Save()
     {
         if (_unread)
@@ -426,11 +429,13 @@ public static class SettingsStore
             var json = JsonSerializer.Serialize(Current, Options);
             _written = json;
             SafeFile.WriteAllText(FilePath, json);
+            SaveFailure = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Settings are a convenience; never crash over them.
+            // Settings are a convenience; never crash over them. Health says so while it lasts.
             Log.Error(ex, "Saving the settings");
+            SaveFailure = ex.Message;
         }
         Saved?.Invoke(Current);
     }

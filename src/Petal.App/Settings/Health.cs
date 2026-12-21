@@ -210,6 +210,9 @@ public static class Health
             return new HealthCheck("Settings and history", HealthState.Problem, L.T("The settings file can't be read"),
                 ex.Message, L.T("Open the Settings Folder"), () => Open(SettingsStore.Directory));
         }
+        if (SettingsStore.SaveFailure is { } failure)
+            return new HealthCheck("Settings and history", HealthState.Problem, L.T("Changes to the settings couldn't be saved"),
+                failure, L.T("Open the Settings Folder"), () => Open(SettingsStore.Directory));
         long log = File.Exists(Log.FilePath) ? new FileInfo(Log.FilePath).Length : 0;
         return new HealthCheck("Settings and history", HealthState.Good,
             L.F("Settings read · {0} in the history · activity log {1}", Jobs.History.Entries.Count, Sizes.Format(log)), SettingsStore.Directory,

@@ -56,6 +56,22 @@ public sealed class SettingsRepairTests : IDisposable
     }
 
     [Fact]
+    public void Settings_that_couldnt_be_saved_are_said_so_until_they_are()
+    {
+        var blocker = Path.Combine(_dir, "a file, not a folder");
+        File.WriteAllText(blocker, "");
+        SettingsStore.Directory = Path.Combine(_dir, "settings");
+        Directory.CreateDirectory(SettingsStore.Directory);
+        SettingsStore.Load();
+        SettingsStore.Directory = Path.Combine(blocker, "settings");
+        SettingsStore.Save();
+        Assert.NotNull(SettingsStore.SaveFailure);
+        SettingsStore.Directory = Path.Combine(_dir, "settings");
+        SettingsStore.Save();
+        Assert.Null(SettingsStore.SaveFailure);
+    }
+
+    [Fact]
     public void A_damaged_settings_file_is_said_to_be_damaged()
     {
         var file = Path.Combine(_dir, "hand made.petal");
