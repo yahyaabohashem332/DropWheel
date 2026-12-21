@@ -4001,6 +4001,7 @@
  "{0} pages so far": "Şimdiye kadar {0} sayfa",
  "{0} pages were redrawn as pictures to take out what was under their boxes.": "Kutularının altındakileri çıkarmak için {0} sayfa resim olarak yeniden çizildi.",
  "{0} parts": "{0} bölüm",
+ "{0} parts of the file gave nothing": "dosyanın {0} bölümünden bir şey çıkmadı",
  "{0} passages left to explain.": "Anlatılacak {0} pasaj kaldı.",
  "{0} passages to explain": "Anlatılacak {0} pasaj",
  "{0} paths copied": "{0} yol kopyalandı",

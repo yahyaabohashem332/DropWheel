@@ -188,7 +188,8 @@ public sealed class StudyNotesWindow : ToolWindow
         _results.Visibility = Visibility.Visible;
         PrimaryButton.Content = L.T("Save");
         var pack = _pack!;
-        _status.Text = L.P(pack.Cards.Count, "{0} card", "{0} cards") + " · " + L.P(pack.Quiz.Count, "{0} question", "{0} questions");
+        _status.Text = L.P(pack.Cards.Count, "{0} card", "{0} cards") + " · " + L.P(pack.Quiz.Count, "{0} question", "{0} questions")
+            + (pack.Missed > 0 ? " · " + L.P(pack.Missed, "{0} part of the file gave nothing", "{0} parts of the file gave nothing") : "");
         Show();
     }
 

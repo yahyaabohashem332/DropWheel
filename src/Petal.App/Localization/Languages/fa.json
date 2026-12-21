@@ -4001,6 +4001,7 @@
  "{0} pages so far": "تا اینجا {0} صفحه",
  "{0} pages were redrawn as pictures to take out what was under their boxes.": "{0} صفحه برای حذف آنچه زیر کادرها بود به صورت تصویر بازسازی شد.",
  "{0} parts": "{0} بخش",
+ "{0} parts of the file gave nothing": "از {0} بخش فایل چیزی به دست نیامد",
  "{0} passages left to explain.": "{0} قطعه‌ی دیگر برای توضیح مانده است.",
  "{0} passages to explain": "{0} قطعه برای توضیح",
  "{0} paths copied": "{0} مسیر کپی شد",

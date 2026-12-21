@@ -67,6 +67,56 @@ public sealed class StudyTests(ITestOutputHelper output)
         Assert.Null(StudyMaker.Parse(reply, ""));
 
     [Fact]
+    public void A_reply_cut_short_keeps_what_was_finished_in_it()
+    {
+        // The model ran out of room in the middle of the second question.
+        const string reply = """
+            {"notes":["Plants make food.","Leaves hold chlorophyll."],
+             "cards":[{"q":"What is photosynthesis?","a":"Making food from light."},{"q":"Where?","a":"In the leaves."}],
+             "quiz":[{"q":"What do plants need?","options":["Light","Salt","Iron","Sand"],"answer":0,"why":"The text says so."},
+                     {"q":"Which part","options":["Roo
+            """;
+        var parsed = StudyMaker.Parse(reply, "Page 2");
+        Assert.NotNull(parsed);
+        var (notes, cards, quiz) = parsed.Value;
+        Assert.Equal(2, notes.Count);
+        Assert.Equal(2, cards.Count);
+        Assert.Equal("What do plants need?", Assert.Single(quiz).Question);
+        // Cut inside a note, the notes before it are kept.
+        var early = StudyMaker.Parse("""{"notes":["One point.","Two po""", "");
+        Assert.Equal("One point.", Assert.Single(early!.Value.Notes));
+    }
+
+    [Fact]
+    public async Task The_summary_hears_from_every_part_of_a_long_file()
+    {
+        // Sixty stretches' notes, far more than the model reads at once: each group is shortened (here to its first
+        // line), and the last stretch's note still reaches what the summary is written from.
+        var lines = Enumerable.Range(1, 60).SelectMany(i => new[] { $"- Stretch {i} first point " + new string('x', 120), $"- Stretch {i} second point " + new string('y', 120) }).ToList();
+        var asked = 0;
+        var material = await StudyMaker.GatherAsync(lines, 3000, group =>
+        {
+            asked++;
+            return Task.FromResult(string.Join('\n', group.Split('\n').Where(l => l.Contains("first"))));
+        }, CancellationToken.None);
+        Assert.True(material.Length <= 3000);
+        Assert.Contains("Stretch 60 first", material);
+        Assert.Contains("Stretch 1 first", material);
+        Assert.True(asked > 1);
+        // Notes that fit are given as they are, with nothing asked.
+        Assert.Equal("- a\n- b", await StudyMaker.GatherAsync(["- a", "- b"], 3000, _ => throw new InvalidOperationException(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Notes_the_model_wont_shorten_still_come_to_an_end_with_a_share_of_each()
+    {
+        var lines = Enumerable.Range(1, 80).Select(i => $"- Point {i:00} " + new string('z', 200)).ToList();
+        var material = await StudyMaker.GatherAsync(lines, 4000, group => Task.FromResult(group), CancellationToken.None);
+        Assert.True(material.Length <= 4000);
+        Assert.Contains("Point 80", material);
+    }
+
+    [Fact]
     public void The_same_thing_asked_twice_is_one_card()
     {
         var cards = StudyMaker.Distinct([new StudyCard("What is a cell?", "a", ""), new StudyCard("what is a CELL", "b", ""), new StudyCard("What is DNA?", "c", "")], c => c.Front);
