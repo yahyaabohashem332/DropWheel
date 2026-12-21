@@ -89,10 +89,13 @@ public sealed class LocalApi(PetalController controller, Dispatcher ui) : IDispo
         if (Text(request?["cmd"]) is not { } cmd)
             return PetalApi.Error("Say what to do in \"cmd\".");
         var settings = SettingsStore.Current;
+        if (Packaged.Locked && cmd != "status")
+            return PetalApi.Error("DropWheel's trial is over: buy it in the Microsoft Store to go on.");
         switch (cmd)
         {
             case "status":
                 return PetalApi.Ok(new JsonObject { ["version"] = UpdateService.Current.ToString(3), ["paused"] = settings.Paused, ["store"] = Packaged.IsPackaged });
+
 
             case "actions":
             {

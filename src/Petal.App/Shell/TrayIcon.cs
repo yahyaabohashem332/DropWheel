@@ -13,7 +13,8 @@ public sealed class TrayIcon : IDisposable
     private const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
     private const int NIF_MESSAGE = 0x1, NIF_ICON = 0x2, NIF_TIP = 0x4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
     private const int NOTIFYICON_VERSION_4 = 4;
-    private const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, WM_CONTEXTMENU = 0x007B, NIN_SELECT = 0x0400;
+    private const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, WM_CONTEXTMENU = 0x007B, NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401;
+    private bool _versioned;
     private static readonly int WM_TASKBARCREATED = RegisterWindowMessage("TaskbarCreated");
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -98,7 +99,7 @@ public sealed class TrayIcon : IDisposable
         if (Shown)
         {
             _data.uVersion = NOTIFYICON_VERSION_4;
-            Shell_NotifyIcon(NIM_SETVERSION, ref _data);
+            _versioned = Shell_NotifyIcon(NIM_SETVERSION, ref _data);
             _retry?.Stop();
             _tries = 0;
             return;
@@ -208,9 +209,11 @@ public sealed class TrayIcon : IDisposable
         if (msg == WM_APP_TRAY)
         {
             int ev = (int)(lParam.ToInt64() & 0xFFFF);
-            if (ev is WM_LBUTTONUP or NIN_SELECT)
+            // Version 4 sends both the mouse's WM_LBUTTONUP and NIN_SELECT for one click: answered once. Enter or
+            // Space on the icon (reached with Win+B) is NIN_KEYSELECT.
+            if (ev is NIN_SELECT or NIN_KEYSELECT || ev == WM_LBUTTONUP && !_versioned)
                 Clicked?.Invoke();
-            else if (ev is WM_RBUTTONUP or WM_CONTEXTMENU)
+            else if (ev == WM_CONTEXTMENU || ev == WM_RBUTTONUP && !_versioned)
                 ShowMenu();
             handled = true;
         }

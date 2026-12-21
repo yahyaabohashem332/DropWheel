@@ -37,7 +37,13 @@ public sealed class CommandChannel : IDisposable
                     using var reader = new StreamReader(server, Encoding.UTF8);
                     var json = await reader.ReadToEndAsync(_stop.Token);
                     if (JsonSerializer.Deserialize<PetalCommand>(json) is { } command)
-                        Received?.Invoke(command);
+                    {
+                        // The Store's trial is over: Explorer's entry and a second start bring up the window that says so.
+                        if (Packaged.Locked)
+                            System.Windows.Application.Current?.Dispatcher.BeginInvoke(TrialEndedWindow.ShowSingle);
+                        else
+                            Received?.Invoke(command);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -156,25 +162,68 @@ public static class SendTo
         }
     }
 
-    private static object Shell() =>
-        Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell") ?? throw new System.Runtime.InteropServices.COMException("No WScript.Shell"))!;
+    // Windows' own shortcut object, in Unicode: WScript.Shell works in the PC's old code page and fails on a user name
+    // in Arabic, Turkish or any letters outside it.
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink;
+
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("000214F9-0000-0000-C000-000000000046"),
+     System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLinkW
+    {
+        void GetPath([System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] System.Text.StringBuilder file, int size, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] System.Text.StringBuilder name, int size);
+        void SetDescription([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string name);
+        void GetWorkingDirectory([System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] System.Text.StringBuilder dir, int size);
+        void SetWorkingDirectory([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string dir);
+        void GetArguments([System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] System.Text.StringBuilder args, int size);
+        void SetArguments([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation([System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] System.Text.StringBuilder path, int size, out int icon);
+        void SetIconLocation([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string path, int icon);
+        void SetRelativePath([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string file);
+    }
 
     /// <summary>Where a shortcut points.</summary>
     internal static string? Target(string link)
     {
-        var shortcut = Shell().GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, Shell(), [link])!;
-        return shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string;
+        var shortcut = (IShellLinkW)new ShellLink();
+        try
+        {
+            // STGM_READ.
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)shortcut).Load(link, 0);
+            var target = new System.Text.StringBuilder(32768);
+            // SLGP_RAWPATH: the path as written, not resolved.
+            shortcut.GetPath(target, target.Capacity, IntPtr.Zero, 0x4);
+            return target.Length == 0 ? null : target.ToString();
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+        }
     }
 
     private static void Write(string link, string exe)
     {
-        var shell = Shell();
-        var shortcut = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, [link])!;
-        var type = shortcut.GetType();
-        type.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, shortcut, [exe]);
-        type.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, shortcut, [System.IO.Path.GetDirectoryName(exe)!]);
-        type.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, shortcut, [exe + ",0"]);
-        type.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, shortcut, [Localization.L.T("Convert with DropWheel")]);
-        type.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, shortcut, null);
+        var shortcut = (IShellLinkW)new ShellLink();
+        try
+        {
+            shortcut.SetPath(exe);
+            shortcut.SetWorkingDirectory(System.IO.Path.GetDirectoryName(exe)!);
+            shortcut.SetIconLocation(exe, 0);
+            shortcut.SetDescription(Localization.L.T("Convert with DropWheel"));
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)shortcut).Save(link, true);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+        }
     }
 }

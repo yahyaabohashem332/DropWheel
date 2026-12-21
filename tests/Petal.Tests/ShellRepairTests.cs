@@ -159,6 +159,28 @@ public sealed class ShellRepairTests
     }
 
     [Fact]
+    public async Task Quick_Look_reads_a_text_in_its_own_encoding()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "petal-quicklook-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            // UTF-16 without a byte order mark, as some Windows tools save.
+            File.WriteAllBytes(path, Encoding.Unicode.GetBytes("مرحبا بالعالم\nHello world, a line long enough to tell."));
+            Assert.StartsWith("مرحبا بالعالم", await Petal.App.Shell.QuickLookWindow.ReadTextAsync(path, CancellationToken.None));
+            // UTF-8 cut in the middle of a letter at the quarter megabyte is still UTF-8.
+            var arabic = "x" + string.Concat(Enumerable.Repeat("ب", 200_000));
+            File.WriteAllBytes(path, Encoding.UTF8.GetBytes(arabic));
+            var text = await Petal.App.Shell.QuickLookWindow.ReadTextAsync(path, CancellationToken.None);
+            Assert.StartsWith("xببب", text);
+            Assert.DoesNotContain('\uFFFD', text);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void A_pdf_page_in_the_preview_pane_is_drawn_as_wide_as_the_pane()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

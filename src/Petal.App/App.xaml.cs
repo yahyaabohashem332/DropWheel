@@ -210,6 +210,11 @@ public partial class App : Application
             _tray?.SetBadge(true, Theme.Current.Accent);
             BuildTrayMenu();
         });
+        Shell.UpdateService.Withdrawn += () => Dispatcher.BeginInvoke(() =>
+        {
+            _tray?.SetBadge(false, Theme.Current.Accent);
+            BuildTrayMenu();
+        });
         StartupParts.Run("Settings", () => SettingsStore.Watch(Dispatcher));
         SettingsStore.Reloaded += ApplyReloaded;
         SettingsStore.Saved += _ => Dispatcher.BeginInvoke(BuildTrayMenu);
@@ -273,12 +278,8 @@ public partial class App : Application
             });
         StartupParts.Run("Updates", () => _ = UpdateService.CheckInBackgroundAsync());
         if (Shell.Packaged.IsPackaged)
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
-            {
-                // The Store's trial: once it is over, Petal asks to be bought before it does anything.
-                if (await Shell.Packaged.CheckAsync() is { Active: false })
-                    Shell.TrialEndedWindow.ShowSingle();
-            });
+            // The Store's trial: once it is over, even while DropWheel runs, it asks to be bought before it does anything.
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Shell.TrialEndedWindow.Watch(Dispatcher));
         Log.Info($"DropWheel started, {converters.Converters.Count} converters");
         // Last of all, once the notes have had their turn: a word about any part that didn't start.
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, TellWhatDidNotStart);

@@ -38,6 +38,21 @@ public static class UpdateService
 
     public static event Action<UpdateManifest>? Found;
 
+    /// <summary>The update waiting was skipped: the tray's dot and menu item go.</summary>
+    public static event Action? Withdrawn;
+
+    /// <summary>"Skip This Version": never offered again, and no longer waiting behind the tray's dot.</summary>
+    public static void Skip(UpdateManifest update)
+    {
+        SettingsStore.Current.SkippedVersion = update.Version;
+        SettingsStore.Save();
+        if (Waiting?.Version == update.Version)
+        {
+            Waiting = null;
+            Withdrawn?.Invoke();
+        }
+    }
+
     /// <summary>True when the user skipped this version and it may be skipped: a required update never is.</summary>
     public static bool Skipped(UpdateManifest update) =>
         update.Level != UpdateUrgency.Required && update.Version == SettingsStore.Current.SkippedVersion;
@@ -83,16 +98,31 @@ public static class UpdateService
         }
     }
 
-    /// <summary>Once a day, a while after start: a quiet card when there is something new.</summary>
+    private static System.Windows.Threading.DispatcherTimer? _again;
+
+    /// <summary>
+    /// A while after start, then once a day for as long as DropWheel runs (a PC that sleeps is seldom started again): a
+    /// quiet card when there is something new. A check that fails is tried again within the hour.
+    /// </summary>
     public static async Task CheckInBackgroundAsync()
     {
         var s = SettingsStore.Current;
         // The Store updates its own copy.
         if (Packaged.IsPackaged)
             return;
-        if (!s.CheckForUpdates || s.LastUpdateCheck is { } last && DateTime.UtcNow - last < TimeSpan.FromDays(1))
+        bool first = _again is null;
+        if (first)
+        {
+            _again = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+            _again.Tick += (_, _) => _ = CheckInBackgroundAsync();
+            _again.Start();
+            Tidy();
+        }
+        // At start it looks even when it did today, so an update found before a restart is waiting behind the tray's dot again.
+        if (!s.CheckForUpdates || !first && s.LastUpdateCheck is { } last && DateTime.UtcNow - last < TimeSpan.FromDays(1))
             return;
-        await Task.Delay(TimeSpan.FromSeconds(45));
+        if (first)
+            await Task.Delay(TimeSpan.FromSeconds(45));
         try
         {
             var update = await CheckAsync();
@@ -113,6 +143,31 @@ public static class UpdateService
         catch (UpdateException ex)
         {
             Log.Info($"Update check: {ex.Message} {ex.InnerException?.Message}");
+        }
+    }
+
+    /// <summary>Installers of this version or older, left from earlier updates: each is a whole setup file.</summary>
+    internal static void Tidy(string? folder = null, Version? current = null)
+    {
+        folder ??= Folder;
+        current ??= Current;
+        if (!Directory.Exists(folder))
+            return;
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"(\d+\.\d+\.\d+)");
+            bool old = match.Success && Version.TryParse(match.Groups[1].Value, out var version) ? version <= current
+                : File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-7);
+            if (!old)
+                continue;
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Still held by the installer that is finishing: next time.
+            }
         }
     }
 
@@ -211,8 +266,7 @@ public sealed class UpdateWindow : ToolWindow
             ResetButton.Content = L.T("Skip This Version");
             ResetButton.Click += (_, _) =>
             {
-                SettingsStore.Current.SkippedVersion = update.Version;
-                SettingsStore.Save();
+                UpdateService.Skip(update);
                 Close();
             };
         }
@@ -245,11 +299,29 @@ public sealed class UpdateWindow : ToolWindow
         PrimaryButton.IsEnabled = ResetButton.IsEnabled = false;
         _track.Visibility = Visibility.Visible;
         _status.Text = L.T("Downloading…");
-        _cts = new CancellationTokenSource();
+        var cts = _cts = new CancellationTokenSource();
+        // A download that stops coming would otherwise wait for ever with both buttons off.
+        bool stalled = false;
+        var lastNews = DateTime.UtcNow;
+        var watch = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        watch.Tick += (_, _) =>
+        {
+            if (_update.Size > 0 && DateTime.UtcNow - lastNews > TimeSpan.FromSeconds(60))
+            {
+                stalled = true;
+                cts.Cancel();
+            }
+        };
+        watch.Start();
         try
         {
-            var progress = new Progress<double>(f => _fill.Width = Math.Max(0, _track.ActualWidth * f));
-            var installer = await UpdateService.DownloadAsync(_update, progress, _cts.Token);
+            var progress = new Progress<double>(f =>
+            {
+                lastNews = DateTime.UtcNow;
+                _fill.Width = Math.Max(0, _track.ActualWidth * f);
+            });
+            var installer = await UpdateService.DownloadAsync(_update, progress, cts.Token);
+            watch.Stop();
             _status.Text = L.T("Installing…");
             if (!await UpdateService.InstallAsync(installer))
             {
@@ -259,16 +331,26 @@ public sealed class UpdateWindow : ToolWindow
                 PrimaryButton.IsEnabled = ResetButton.IsEnabled = true;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested && !stalled)
         {
+            // Closed by the user.
         }
-        catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or OperationCanceledException)
         {
             Log.Error(ex, "Installing an update");
-            _status.Text = ex is UpdateException ? L.T(ex.Message) : L.T("The installer didn't start.");
+            _status.Text = ex switch
+            {
+                UpdateException => L.T(ex.Message),
+                OperationCanceledException => L.T("The update couldn't be downloaded."),
+                _ => L.T("The installer didn't start."),
+            };
             _status.SetResourceReference(TextBlock.ForegroundProperty, "Petal.Danger");
             _track.Visibility = Visibility.Collapsed;
             PrimaryButton.IsEnabled = ResetButton.IsEnabled = true;
+        }
+        finally
+        {
+            watch.Stop();
         }
     }
 }

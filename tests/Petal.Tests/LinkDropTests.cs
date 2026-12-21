@@ -126,6 +126,31 @@ public sealed class LinkDropTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_sent_in_raw_utf8_is_read_right_and_the_file_is_marked_as_from_the_internet()
+    {
+        var body = "%PDF-1.7"u8.ToArray();
+        byte[] answer =
+        [
+            .. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {body.Length}\r\nContent-Disposition: attachment; filename=\""),
+            .. Encoding.UTF8.GetBytes("تقرير.pdf"),
+            .. Encoding.ASCII.GetBytes("\"\r\nConnection: close\r\n\r\n"),
+            .. body,
+        ];
+        using var server = new TinyServer(path => path.StartsWith("/get", StringComparison.Ordinal) ? answer : null);
+        var download = new LinkDownload(server.At("/get?token=secret"), _folder);
+        download.Start();
+        var saved = await download.Done.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal("تقرير.pdf", Path.GetFileName(saved));
+        var zone = File.ReadAllText(saved + ":Zone.Identifier");
+        Assert.Contains("ZoneId=3", zone);
+        // The address, without what follows its "?".
+        Assert.Contains("HostUrl=" + server.At("/get").GetLeftPart(UriPartial.Path), zone);
+        Assert.DoesNotContain("secret", zone);
+        // A Latin-1 name that isn't UTF-8 stays as it was.
+        Assert.Equal("café.pdf", LinkDrop.RawName("café.pdf"));
+    }
+
+    [Fact]
     public async Task What_goes_wrong_is_told_and_leaves_nothing_behind()
     {
         using var server = new TinyServer(path => path switch
