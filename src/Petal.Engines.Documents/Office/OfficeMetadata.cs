@@ -20,6 +20,8 @@ public static class OfficeMetadata
             SafeOutput.Write(output, temp =>
             {
                 File.Copy(input, temp, overwrite: true);
+                // The copy of a read-only file (from a disc, an e-mail) is read-only too, and couldn't be changed.
+                File.SetAttributes(temp, FileAttributes.Normal);
                 cancellationToken.ThrowIfCancellationRequested();
                 using OpenXmlPackage package = Path.GetExtension(input).ToLowerInvariant() switch
                 {

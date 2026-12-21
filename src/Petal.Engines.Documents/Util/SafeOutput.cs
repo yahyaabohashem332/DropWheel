@@ -143,7 +143,11 @@ internal static class SafeOutput
         try
         {
             if (File.Exists(path))
+            {
+                // A copy of a read-only file is read-only too, and would otherwise stay behind.
+                File.SetAttributes(path, FileAttributes.Normal);
                 File.Delete(path);
+            }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
