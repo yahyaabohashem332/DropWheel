@@ -54,6 +54,7 @@ public sealed class ScreenRecorderTests : IDisposable
         {
             if (Refuses)
                 throw new COMException("Access denied", unchecked((int)0x80070005));
+            Started = true;
         }
 
         public void StopRecording()
@@ -61,6 +62,23 @@ public sealed class ScreenRecorderTests : IDisposable
         }
 
         public void Send(int bytes) => DataAvailable?.Invoke(this, new WaveInEventArgs(new byte[bytes], bytes));
+
+        /// <summary>A length of sound at one level, in this device's own samples.</summary>
+        public void SendLevel(TimeSpan length, float level)
+        {
+            int frames = (int)(length.TotalSeconds * WaveFormat.SampleRate);
+            var bytes = new byte[frames * WaveFormat.BlockAlign];
+            for (int i = 0; i < frames * WaveFormat.Channels; i++)
+            {
+                if (WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
+                    BitConverter.TryWriteBytes(bytes.AsSpan(i * 4, 4), level);
+                else
+                    BitConverter.TryWriteBytes(bytes.AsSpan(i * 2, 2), (short)(level * 32767));
+            }
+            DataAvailable?.Invoke(this, new WaveInEventArgs(bytes, bytes.Length));
+        }
+
+        public bool Started;
 
         public void Lose() => RecordingStopped?.Invoke(this, new StoppedEventArgs(new COMException("The device was unplugged")));
 
@@ -96,6 +114,105 @@ public sealed class ScreenRecorderTests : IDisposable
         }
         using var reader = new WaveFileReader(path);
         Assert.True(reader.TotalTime >= TimeSpan.FromSeconds(0.9), reader.TotalTime.ToString());
+    }
+
+    [Fact]
+    public void A_device_that_goes_away_is_followed_by_the_default_one_in_the_files_own_format()
+    {
+        var first = new FakeInput();
+        // The headset's microphone gone, the laptop's: another rate, one channel, whole-number samples.
+        var second = new FakeInput { WaveFormat = new WaveFormat(44100, 16, 1) };
+        var path = Path.Combine(_dir, "mic.wav");
+        using (var track = new AudioTrack(first, path, () => second) { RetryAfter = TimeSpan.FromMilliseconds(5) })
+        {
+            Assert.True(track.Start());
+            first.SendLevel(TimeSpan.FromSeconds(0.5), 0.25f);
+            first.Lose();
+            Assert.False(track.Failed);
+            for (int i = 0; i < 200 && !track.Switched; i++)
+                Thread.Sleep(10);
+            Assert.True(track.Switched);
+            Assert.True(second.Started);
+            // What the old device still says is no longer written.
+            first.SendLevel(TimeSpan.FromSeconds(0.5), 0.9f);
+            second.SendLevel(TimeSpan.FromSeconds(0.5), 0.5f);
+            track.Stop(TimeSpan.FromSeconds(1.5));
+            Assert.False(track.Failed);
+        }
+        using var reader = new WaveFileReader(path);
+        Assert.Equal(48000, reader.WaveFormat.SampleRate);
+        Assert.Equal(2, reader.WaveFormat.Channels);
+        Assert.Equal(WaveFormatEncoding.IeeeFloat, reader.WaveFormat.Encoding);
+        var samples = reader.ToSampleProvider();
+        var all = new float[(int)(reader.TotalTime.TotalSeconds * 48000 * 2) + 100];
+        int n = samples.Read(all.AsSpan());
+        Assert.InRange(n / 2, 1.49 * 48000, 1.51 * 48000);
+        // The first device's half second, then the second's (as loud, on both channels), then silence to the end.
+        Assert.Equal(0.25f, all[2 * 12000], 3);
+        Assert.Equal(0.5f, all[2 * 36000], 2);
+        Assert.Equal(0.5f, all[2 * 36000 + 1], 2);
+        Assert.Equal(0f, all[2 * 70000]);
+        Assert.DoesNotContain(all.Take(n), s => s > 0.6f);
+    }
+
+    [Fact]
+    public void A_device_that_can_not_be_followed_is_reported()
+    {
+        var input = new FakeInput();
+        int tries = 0;
+        using var track = new AudioTrack(input, Path.Combine(_dir, "mic.wav"), () =>
+        {
+            Interlocked.Increment(ref tries);
+            throw new COMException("No microphone");
+        }) { RetryAfter = TimeSpan.FromMilliseconds(1) };
+        track.Start();
+        input.Send(3840);
+        input.Lose();
+        for (int i = 0; i < 300 && !track.Failed; i++)
+            Thread.Sleep(10);
+        Assert.True(track.Failed);
+        Assert.False(track.Switched);
+        Assert.Equal(10, tries);
+        track.Stop(TimeSpan.FromSeconds(0.5));
+        Assert.True(track.HasSound);
+    }
+
+    [Fact]
+    public void Sound_from_another_device_keeps_its_pitch_and_joins_without_a_click()
+    {
+        // A 1 kHz tone at 44.1 kHz in stereo floats, made into 48 kHz mono whole numbers, in uneven chunks.
+        var from = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+        var to = new WaveFormat(48000, 16, 1);
+        var convert = new SoundConverter(from, to);
+        var output = new List<short>();
+        int at = 0;
+        foreach (int frames in Enumerable.Repeat(new[] { 441, 1000, 37, 2900 }, 12).SelectMany(x => x))
+        {
+            var bytes = new byte[frames * 8];
+            for (int i = 0; i < frames; i++, at++)
+            {
+                float v = (float)(0.5 * Math.Sin(2 * Math.PI * 1000 * at / 44100.0));
+                BitConverter.TryWriteBytes(bytes.AsSpan(i * 8, 4), v);
+                BitConverter.TryWriteBytes(bytes.AsSpan(i * 8 + 4, 4), v);
+            }
+            var made = convert.Convert(bytes, bytes.Length);
+            for (int i = 0; i < made.Length; i += 2)
+                output.Add(BitConverter.ToInt16(made, i));
+        }
+        double seconds = at / 44100.0;
+        Assert.InRange(output.Count, seconds * 48000 - 2, seconds * 48000 + 2);
+        int crossings = 0;
+        for (int i = 1; i < output.Count; i++)
+            if (output[i - 1] < 0 != output[i] < 0)
+                crossings++;
+        Assert.InRange(crossings, 2 * 1000 * seconds - 3, 2 * 1000 * seconds + 3);
+        // A 1 kHz tone at 0.5 moves at most about 0.066 of full scale a sample at 48 kHz: no jump at any join.
+        int largest = 0;
+        for (int i = 1; i < output.Count; i++)
+            largest = Math.Max(largest, Math.Abs(output[i] - output[i - 1]));
+        Assert.InRange(largest, 1500, 2300);
+        Assert.True(SoundConverter.Same(from, WaveFormat.CreateIeeeFloatWaveFormat(44100, 2)));
+        Assert.False(SoundConverter.Same(from, to));
     }
 
     [Fact]

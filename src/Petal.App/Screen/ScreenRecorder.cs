@@ -589,7 +589,7 @@ internal sealed class RecordingSession
     {
         try
         {
-            var track = new AudioTrack(make(), System.IO.Path.Combine(_work, name));
+            var track = new AudioTrack(make(), System.IO.Path.Combine(_work, name), make, name == "mic.wav" ? DataFlow.Capture : DataFlow.Render);
             _tracks.Add(track);
             _trackProblems[track] = problem;
         }
@@ -772,6 +772,8 @@ internal sealed class RecordingSession
         }
         foreach (var track in _tracks.Where(t => t.Failed))
             _warning ??= _trackProblems[track];
+        if (_tracks.Any(t => t.Switched))
+            _warning ??= L.T(AudioTrack.SwitchedNote);
         var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
         var name = $"Recording {stamp}";
         var sounds = _tracks.Where(t => t.HasSound).Select(t => t.Path).ToList();
@@ -1125,7 +1127,11 @@ internal sealed unsafe class FrameGrabber : IDisposable
 /// </summary>
 internal sealed class AudioTrack : IDisposable
 {
-    private readonly IWaveIn _input;
+    private IWaveIn _input;
+    private readonly Func<IWaveIn>? _reopen;
+    private readonly DefaultDeviceWatch? _watch;
+    private SoundConverter? _convert;
+    private int _switching;
     private readonly object _lock = new();
     private readonly Stopwatch _clock = new();
     private WaveFileWriter? _writer;
@@ -1133,19 +1139,46 @@ internal sealed class AudioTrack : IDisposable
     private bool _heard;
     private volatile bool _stopped;
 
-    public AudioTrack(IWaveIn input, string path) : this(input, path, new WaveFileWriterOptions { EnableRf64 = true })
+    /// <param name="reopen">
+    /// Opens the default device again: when the one recording goes away (a headset unplugged) or Windows makes another the
+    /// default (headphones connected), the sound goes on from it, made like the file's, after a moment's silence.
+    /// </param>
+    /// <param name="follow">Which default to follow: the PC's sound (Render) or the microphone (Capture).</param>
+    public AudioTrack(IWaveIn input, string path, Func<IWaveIn>? reopen = null, DataFlow? follow = null)
+        : this(input, path, new WaveFileWriterOptions { EnableRf64 = true }, reopen, follow)
     {
     }
 
     /// <param name="options">How the WAV is written; past 4 GB (three hours of a PC's sound) it must become RF64.</param>
-    internal AudioTrack(IWaveIn input, string path, WaveFileWriterOptions options)
+    internal AudioTrack(IWaveIn input, string path, WaveFileWriterOptions options, Func<IWaveIn>? reopen = null, DataFlow? follow = null)
     {
         _input = input;
+        _reopen = reopen;
         Path = path;
         _writer = new WaveFileWriter(path, input.WaveFormat, options);
         input.DataAvailable += OnData;
         input.RecordingStopped += OnStopped;
+        if (reopen is not null && follow is { } flow)
+        {
+            try
+            {
+                _watch = new DefaultDeviceWatch(flow, () => SwitchLater(lost: false));
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException)
+            {
+                Log.Info($"Not following the default device for {path}: {ex.Message}");
+            }
+        }
     }
+
+    /// <summary>How long after a device goes away it is looked for again, and between tries (shorter in tests).</summary>
+    internal TimeSpan RetryAfter { get; init; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The sound went on from another device (its own went away, or Windows changed the default).</summary>
+    public bool Switched { get; private set; }
+
+    /// <summary>What the finished card says when <see cref="Switched"/>: a moment of silence where the device changed.</summary>
+    public const string SwitchedNote = "The sound changed to another device on the way, with a moment of silence there.";
 
     public string Path { get; }
 
@@ -1174,27 +1207,112 @@ internal sealed class AudioTrack : IDisposable
         }
     }
 
-    /// <summary>The device stopped by itself (a headset unplugged): what came before is kept, and the rest is silence.</summary>
+    /// <summary>
+    /// The device stopped by itself (a headset unplugged): what came before is kept, and the sound goes on from the default
+    /// device when there is one to open; otherwise the rest is silence.
+    /// </summary>
     private void OnStopped(object? sender, StoppedEventArgs e)
     {
-        if (_stopped)
+        if (_stopped || !ReferenceEquals(sender, _input))
             return;
-        Failed = true;
         Log.Info($"The sound for {Path} stopped: {e.Exception?.Message}");
+        if (_reopen is null)
+            Failed = true;
+        else
+            SwitchLater(lost: true);
+    }
+
+    /// <summary>Opens the default device and goes on from it, trying for a few seconds (Windows takes a moment to choose one).</summary>
+    /// <param name="lost">Its device went away; otherwise Windows made another the default.</param>
+    private void SwitchLater(bool lost)
+    {
+        if (_reopen is null || _stopped || Interlocked.Exchange(ref _switching, 1) == 1)
+            return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (int attempt = 0; attempt < 10 && !_stopped; attempt++)
+                {
+                    await Task.Delay(RetryAfter);
+                    if (TrySwitch(lost))
+                        return;
+                }
+                if (!_stopped)
+                {
+                    Failed = true;
+                    Log.Info($"No device to go on with for {Path}");
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _switching, 0);
+            }
+        });
+    }
+
+    private bool TrySwitch(bool lost)
+    {
+        IWaveIn? input = null;
+        IWaveIn old;
+        try
+        {
+            input = _reopen!();
+            lock (_lock)
+            {
+                if (_stopped || _writer is null)
+                {
+                    input.Dispose();
+                    return true;
+                }
+                old = _input;
+                old.DataAvailable -= OnData;
+                old.RecordingStopped -= OnStopped;
+                _convert = SoundConverter.Same(input.WaveFormat, _writer.WaveFormat) ? null : new SoundConverter(input.WaveFormat, _writer.WaveFormat);
+                _input = input;
+                input.DataAvailable += OnData;
+                input.RecordingStopped += OnStopped;
+                // Started under the lock: stopping the recording meanwhile then stops this one.
+                input.StartRecording();
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            Log.Info($"The sound for {Path} couldn't go on from the default device yet: {ex.Message}");
+            return false;
+        }
+        Switched = true;
+        Log.Info($"The sound for {Path} goes on from the default device ({(lost ? "its own went away" : "Windows changed the default")}), now {input.WaveFormat}");
+        try
+        {
+            old.StopRecording();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+        }
+        old.Dispose();
+        return true;
     }
 
     private void OnData(object? sender, WaveInEventArgs e)
     {
         lock (_lock)
         {
-            if (_writer is null)
+            if (_writer is null || !ReferenceEquals(sender, _input))
                 return;
             try
             {
                 var format = _writer.WaveFormat;
-                PadTo(_clock.Elapsed - TimeSpan.FromSeconds((double)e.BytesRecorded / format.AverageBytesPerSecond));
-                _writer.Write(e.Buffer, 0, e.BytesRecorded);
-                _bytes += e.BytesRecorded;
+                var data = e.Buffer;
+                int count = e.BytesRecorded;
+                if (_convert is not null)
+                {
+                    data = _convert.Convert(e.Buffer, e.BytesRecorded);
+                    count = data.Length;
+                }
+                PadTo(_clock.Elapsed - TimeSpan.FromSeconds((double)count / format.AverageBytesPerSecond));
+                _writer.Write(data, 0, count);
+                _bytes += count;
                 _heard = true;
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
@@ -1246,7 +1364,11 @@ internal sealed class AudioTrack : IDisposable
     public void Stop(TimeSpan length)
     {
         _stopped = true;
-        try { _input.StopRecording(); } catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+        _watch?.Dispose();
+        IWaveIn input;
+        lock (_lock)
+            input = _input;
+        try { input.StopRecording(); } catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
         lock (_lock)
         {
             if (_writer is null)
@@ -1267,9 +1389,52 @@ internal sealed class AudioTrack : IDisposable
     public void Dispose()
     {
         _stopped = true;
+        _watch?.Dispose();
         lock (_lock)
             Close();
         _input.Dispose();
+    }
+}
+
+/// <summary>Tells when Windows makes another device the default for the PC's sound or the microphone.</summary>
+internal sealed class DefaultDeviceWatch : IDisposable
+{
+    private readonly MMDeviceEnumerator _devices = new();
+    private readonly MMDeviceNotificationClient _client;
+    private readonly DataFlow _flow;
+    private readonly Action _changed;
+    private bool _disposed;
+
+    public DefaultDeviceWatch(DataFlow flow, Action changed)
+    {
+        _flow = flow;
+        _changed = changed;
+        // Told on Windows' own thread, not the interface's: the recording may have no window.
+        _client = _devices.CreateNotificationClient(false);
+        _client.DefaultDeviceChanged += OnDefaultChanged;
+    }
+
+    // The role the recording opens: the microphone as the console's, the PC's sound as multimedia's (as NAudio does).
+    private void OnDefaultChanged(object? sender, DefaultDeviceChangedEventArgs e)
+    {
+        if (!_disposed && e.Flow == _flow && e.Role == (_flow == DataFlow.Capture ? Role.Console : Role.Multimedia) && !string.IsNullOrEmpty(e.DeviceId))
+            _changed();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _client.DefaultDeviceChanged -= OnDefaultChanged;
+        try
+        {
+            _client.Dispose();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+        }
+        _devices.Dispose();
     }
 }
 

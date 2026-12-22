@@ -3277,6 +3277,7 @@
  "The settings file can't be read": "Ayarlar dosyası okunamıyor",
  "The sharpest": "En keskini",
  "The site refused the download ({0}). Save it from the browser, then drag the file.": "Site indirmeyi reddetti ({0}). Tarayıcıdan kaydedin, sonra dosyayı sürükleyin.",
+ "The sound changed to another device on the way, with a moment of silence there.": "Ses kayıt sırasında başka bir aygıta geçti; geçtiği yerde kısa bir sessizlik var.",
  "The sound couldn't be added to the video; it is saved beside it.": "Ses videoya eklenemedi; yanına kaydedildi.",
  "The sound couldn't be listened to.": "Ses dinlenemedi.",
  "The sound couldn't be made.": "Ses oluşturulamadı.",

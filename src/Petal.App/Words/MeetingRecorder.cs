@@ -78,7 +78,8 @@ internal static class MeetingRecorder
             try
             {
                 input = make();
-                var track = new AudioTrack(input, System.IO.Path.Combine(_work, name));
+                var track = new AudioTrack(input, System.IO.Path.Combine(_work, name), make,
+                    name == "mic.wav" ? NAudio.CoreAudioApi.DataFlow.Capture : NAudio.CoreAudioApi.DataFlow.Render);
                 Tracks.Add(track);
                 Problems[track] = problem;
             }
@@ -186,7 +187,8 @@ internal static class MeetingRecorder
         Clock.Stop();
         foreach (var t in Tracks)
             t.Stop(length);
-        var problem = Tracks.Where(t => t.Failed).Select(t => Problems[t]).FirstOrDefault();
+        var problem = Tracks.Where(t => t.Failed).Select(t => Problems[t]).FirstOrDefault()
+            ?? (Tracks.Any(t => t.Switched) ? AudioTrack.SwitchedNote : null);
         var sounds = Tracks.Where(t => t.HasSound).Select(t => t.Path).ToList();
         Release(length);
         _pill.Close();

@@ -4234,5 +4234,6 @@ internal static class Arabic
         ["None of these PDFs could be read"] = "لم يُقرأ أيٌّ من ملفات PDF هذه",
         ["It may be damaged, or not really a PDF. Open it in a PDF reader to see."] = "ربما هو تالف، أو ليس PDF حقًّا. افتحه في قارئ PDF لترى.",
         ["{0} files couldn't be read and are skipped."] = "ملف واحد تعذّرت قراءته وسيُتخطّى.|ملفان تعذّرت قراءتهما وسيُتخطّيان.|{0} ملفات تعذّرت قراءتها وستُتخطّى.|{0} ملفًا تعذّرت قراءتها وستُتخطّى.|{0} ملف تعذّرت قراءتها وستُتخطّى.",
+        ["The sound changed to another device on the way, with a moment of silence there."] = "انتقل الصوت إلى جهاز آخر في أثناء التسجيل، وفي موضع الانتقال لحظة صمت.",
     };
 }
