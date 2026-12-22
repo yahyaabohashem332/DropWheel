@@ -293,6 +293,30 @@
    "svg"
   ]
  },
+ "tool:GameTexture": {
+  "category": "pictures",
+  "summary": "Enregistre une image comme texture de jeu : DDS ou KTX2, avec mipmaps, en puissances de deux si vous le voulez.",
+  "details": "Texture de jeu enregistre une image comme les jeux la chargent. Le DDS est lu par Unity, Unreal, Godot et les jeux et mods DirectX : Compressée (BC) la stocke en BC1, ou en BC3 si elle a de la transparence, que la carte graphique garde dans un quart à un huitième de la mémoire ; Complète (RGBA) garde chaque pixel tel quel. Le KTX2, format Khronos de Vulkan, OpenGL, WebGL (three.js, Babylon.js) et Godot, est stocké en RGBA8 avec son espace colorimétrique : rien n'est perdu. Les mipmaps sont les copies réduites qu'un jeu dessine au loin, chacune moitié de la précédente, jusqu'à un pixel ; pour le KTX2, DropWheel les calcule en lumière linéaire et selon la couverture, pour que les motifs fins ne s'assombrissent pas et que les bords transparents ne bavent pas. Redimensionner en puissances de deux choisit les 64, 128, 256… les plus proches pour chaque côté, comme l'exigent les moteurs plus anciens. Pour les cartes de normales, de rugosité ou de hauteur, choisissez Données, pas couleur, pour que le KTX2 indique qu'elles ne sont pas en sRGB. La fenêtre montre la taille, les niveaux et le poids approximatif du fichier. Elle est enregistrée sous « nom Texture.dds » ou « nom Texture.ktx2 ».",
+  "how": "Faites glisser une image (ou plusieurs), appuyez sur Ctrl et déposez-la sur TEXTURE ; choisissez DDS ou KTX2, puis Enregistrer la texture.",
+  "examples": [
+   "Un mur pour un mod Unity : DDS compressé, avec mipmaps.",
+   "Une scène WebGL dans three.js : le sol en KTX2 de 1024 × 1024.",
+   "Une carte de normales pour Godot : KTX2 avec Données, pas couleur."
+  ],
+  "worksOn": "Une image, ou plusieurs avec les mêmes réglages.",
+  "keywords": [
+   "texture",
+   "dds",
+   "ktx2",
+   "texture de jeu",
+   "mipmaps",
+   "bc1",
+   "bc3",
+   "dxt5",
+   "puissance de deux",
+   "carte de normales"
+  ]
+ },
  "tool:TranslatePicture": {
   "category": "pictures",
   "summary": "Traduit le texte d’une image là où il se trouve : menu, panneau, diapositive, capture d’écran.",
@@ -455,6 +479,29 @@
    "montage photo",
    "mosaïque",
    "fusionner des photos"
+  ]
+ },
+ "tool:SpriteSheet": {
+  "category": "pictures",
+  "summary": "Place des images, ou les images d'un GIF animé, sur une seule planche PNG avec un atlas JSON que lisent les moteurs de jeu.",
+  "details": "Planche de sprites dispose les images sur un seul PNG et écrit à côté un atlas JSON au format « JSON Hash » de TexturePacker, que lisent Phaser, PixiJS, Cocos, Defold et d'autres, qui dit où se trouve chaque image. Grille les met dans des cases d'une même taille, comme un moteur découpe une animation (colonnes choisies pour que la planche soit la plus carrée possible, ou autant que vous le fixez). Compacte rogne chaque image à ce qui n'est pas transparent et les serre au plus près, pour la plus petite planche ; l'atlas dit où chacune se trouvait dans son image. Les images sont prises dans l'ordre des noms, les nombres comptés comme des nombres (walk_2 avant walk_10), et les noms numérotés à la suite (walk_01, walk_02…) deviennent une animation dans l'atlas. Un GIF animé donne ses images, chacune avec sa durée ; Images peut n'en garder qu'une sur deux, trois ou quatre pour une planche plus petite, la durée des images écartées allant à celles gardées. La marge intérieure empêche les voisines de déborder quand le moteur redimensionne ; Répéter les pixels du bord évite les joints entre tuiles ; les côtés peuvent être des puissances de deux. L'aperçu est la planche elle-même. Elle est enregistrée sous « nom Sprites.png » avec « nom Sprites.json ».",
+  "how": "Faites glisser les images (ou un dossier d'images, ou un GIF animé), appuyez sur Ctrl et déposez-les sur SPRITES ; choisissez Grille ou Compacte, puis Créer la planche.",
+  "examples": [
+   "La course d'un personnage dessinée en huit PNG : une planche avec une animation « run » pour Phaser.",
+   "Quarante icônes et boutons pour les menus d'un jeu : serrés dans un petit atlas.",
+   "Le GIF animé d'une explosion : ses images sur une grille, chacune avec sa durée."
+  ],
+  "worksOn": "Deux images ou plus, un dossier d'images, ou un GIF animé.",
+  "keywords": [
+   "planche de sprites",
+   "sprite sheet",
+   "atlas de textures",
+   "atlas json",
+   "gif en sprites",
+   "images d'animation",
+   "phaser",
+   "pixijs",
+   "texturepacker"
   ]
  },
  "tool:DescribePicture": {
@@ -652,6 +699,29 @@
    "censurer un audio",
    "information privée",
    "bip de censure"
+  ]
+ },
+ "tool:GameSound": {
+  "category": "audio",
+  "summary": "Prépare un son pour un jeu : un OGG coupé au son, à un volume homogène, et pour la musique une boucle qui se raccorde sans clic.",
+  "details": "Son de jeu enregistre un OGG (Ogg Vorbis), que lisent Unity, Godot, GameMaker, RPG Maker, Phaser et tous les autres moteurs, sans redevance pour personne. Couper le silence aux deux bouts fait démarrer le son à l'instant où le jeu le joue. Volume homogène le monte ou le baisse au volume perçu choisi (−16 LUFS par défaut), sans laisser ses crêtes dépasser −1 dB, pour que les sons d'un jeu s'accordent. Mono divise la taille par deux et laisse le moteur placer le son dans l'espace. Boucle sans raccord est pour la musique et les ambiances : la fin est fondue dans le début sur la durée de fondu enchaîné choisie, si bien que rejoué en boucle il n'y a ni clic ni trou ; le début et la longueur de la boucle sont écrits dans le fichier (LOOPSTART, LOOPLENGTH). Écouter prépare le son tel qu'il sera enregistré et le joue, une boucle trois fois de suite pour entendre les raccords. Plusieurs fichiers reçoivent les mêmes réglages, chacun enregistré sous « nom Game.ogg ».",
+  "how": "Faites glisser un son (ou plusieurs), appuyez sur Ctrl et déposez-le sur SON DE JEU ; choisissez quoi faire, écoutez avec Écouter, puis Enregistrer pour le jeu.",
+  "examples": [
+   "Des pas et des pièces enregistrés à des niveaux différents : un même volume pour tous.",
+   "La musique d'un niveau : une boucle sans raccord, sans clic quand elle recommence.",
+   "Une réplique précédée d'une seconde de silence : coupée pour partir dès que le personnage parle."
+  ],
+  "worksOn": "Un fichier audio, ou plusieurs avec les mêmes réglages.",
+  "keywords": [
+   "son de jeu",
+   "ogg",
+   "effet sonore",
+   "musique en boucle",
+   "boucle sans raccord",
+   "audio jeu",
+   "volume homogène",
+   "couper le silence",
+   "loopstart"
   ]
  },
  "tool:RemoveAudio": {

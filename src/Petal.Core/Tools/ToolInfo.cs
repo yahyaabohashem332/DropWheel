@@ -75,6 +75,9 @@ public enum ToolId
     TraceToSvg,
     StudyFile,
     CheckBeforeSending,
+    GameSound,
+    SpriteSheet,
+    GameTexture,
 }
 
 /// <summary>How a tool names what it saves next to the original.</summary>

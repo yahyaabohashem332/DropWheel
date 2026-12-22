@@ -17,11 +17,16 @@ public static class ToolRegistry
         new(RedactPhoto, "REDACT", "Redact Photo", "eyeOff", true, ToolSelection.Single, "Redacted"),
         new(CreatePdf, "CREATE PDF", "Create PDF", "filePlus", false, ToolSelection.MultipleOnly, "", ToolOutputKind.FixedFormat, "pdf"),
         new(CreateCollage, "COLLAGE", "Create Collage", "collage", true, ToolSelection.MultipleOnly, "Collage", ToolOutputKind.FixedFormat, "png"),
+        // Several pictures, a folder of them, or one animated GIF or WebP: a PNG sheet with its JSON atlas beside it.
+        new(SpriteSheet, "SPRITES", "Sprite Sheet", "layoutGrid", true, ToolSelection.SingleOrBatch, "Sprites", ToolOutputKind.FixedFormat, "png"),
+        // DDS or KTX2: the window changes the extension.
+        new(GameTexture, "TEXTURE", "Game Texture", "box", true, ToolSelection.SingleOrBatch, "Texture", ToolOutputKind.FixedFormat, "dds"),
         new(NormalizeAudio, "NORMALIZE", "Normalize Volume", "audioLines", true, ToolSelection.SingleOrBatch, "Normalized"),
         new(TrimAudio, "TRIM", "Trim Audio", "scissors", true, ToolSelection.Single, "Trimmed"),
         new(AudioChannels, "CHANNELS", "Convert Audio Channels", "speakers", true, ToolSelection.Single, "Stereo"),
         new(AudioVisualizer, "VISUALIZE", "Audio Visualizer", "waveform", true, ToolSelection.Single, "Visualizer", ToolOutputKind.FixedFormat, "mp4"),
         new(BleepAudio, "BLEEP", "Bleep Audio", "bleep", true, ToolSelection.Single, "Bleeped"),
+        new(GameSound, "GAME SOUND", "Game Sound", "gamepad", true, ToolSelection.SingleOrBatch, "Game", ToolOutputKind.FixedFormat, "ogg"),
         new(RemoveAudio, "MUTE", "Remove Audio", "volumeOff", false, ToolSelection.SingleOrBatch, "Muted"),
         new(TrimVideo, "TRIM", "Trim Video", "scissors", true, ToolSelection.Single, "Trimmed"),
         new(CropVideo, "CROP", "Crop Video", "crop", true, ToolSelection.Single, "Cropped"),
@@ -106,15 +111,15 @@ public static class ToolRegistry
     public static ToolInfo Get(ToolId id) => ById[id];
 
     // Wheel order for each family, clockwise from the top. Single and multi-file lists differ.
-    private static readonly ToolId[] ImageSingle = [Compress, Metadata, CheckBeforeSending, EditPhoto, AnnotatePhoto, RemoveBackground, EraseObject, TranslatePicture, IdPhoto, TraceToSvg, AddBackground, CropImage, ResizeImage, Watermark, CopyText, RedactPhoto, DescribePicture, TableFromImage, ExtractColours];
-    private static readonly ToolId[] ImageMulti = [Compress, Metadata, CheckBeforeSending, ResizeImage, CropImage, Watermark, RemoveBackground, TranslatePicture, TraceToSvg, CreatePdf, MakeSearchable, CreateCollage, TableFromImage];
+    private static readonly ToolId[] ImageSingle = [Compress, Metadata, CheckBeforeSending, EditPhoto, AnnotatePhoto, RemoveBackground, EraseObject, TranslatePicture, IdPhoto, TraceToSvg, GameTexture, AddBackground, CropImage, ResizeImage, Watermark, CopyText, RedactPhoto, DescribePicture, TableFromImage, ExtractColours];
+    private static readonly ToolId[] ImageMulti = [Compress, Metadata, CheckBeforeSending, ResizeImage, CropImage, Watermark, RemoveBackground, TranslatePicture, TraceToSvg, GameTexture, CreatePdf, MakeSearchable, CreateCollage, SpriteSheet, TableFromImage];
     private static readonly ToolId[] VectorMulti = [CreatePdf, CreateCollage];
-    private static readonly ToolId[] AudioSingle = [Compress, Metadata, Transcribe, EditByText, AskFile, StudyNotes, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, AudioVisualizer, TrimAudio, AudioChannels, BleepAudio, StudyFile, CheckBeforeSending];
-    private static readonly ToolId[] AudioMulti = [Compress, Metadata, Transcribe, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, CheckBeforeSending];
+    private static readonly ToolId[] AudioSingle = [Compress, Metadata, Transcribe, EditByText, AskFile, StudyNotes, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, AudioVisualizer, TrimAudio, AudioChannels, BleepAudio, GameSound, StudyFile, CheckBeforeSending];
+    private static readonly ToolId[] AudioMulti = [Compress, Metadata, Transcribe, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, GameSound, CheckBeforeSending];
     private static readonly ToolId[] VideoSingle = [Compress, Metadata, MakeShorts, Dub, EditByText, RecordingStudio, AskFile, StudyNotes, Transcribe, AnimatedCaptions, TrimVideo, CropVideo, Reframe, RemovePauses, RemoveNoise, ChangeSpeed, VideoSnapshots, RemoveAudio, SplitVideo, RedactVideo, AutoBlur, Watermark, StudyFile, CheckBeforeSending];
     private static readonly ToolId[] VideoMulti = [Compress, Metadata, Transcribe, AnimatedCaptions, Reframe, RemoveNoise, RemovePauses, RemoveAudio, JoinVideos, Watermark, CheckBeforeSending];
     private static readonly ToolId[] SubtitleTools = [TranslateSubtitles];
-    private static readonly ToolId[] GifTools = [Compress, Metadata, TrimVideo, CropVideo, ChangeSpeed];
+    private static readonly ToolId[] GifTools = [Compress, Metadata, TrimVideo, CropVideo, ChangeSpeed, SpriteSheet];
     private static readonly ToolId[] PdfSingle = [EditPdf, Compress, Metadata, CheckBeforeSending, AskFile, StudyNotes, StudyFile, TranslateDocument, SplitPdf, OrganizePdf, ProtectPdf, NumberPages, Watermark, SignPdf, MakeSearchable, ReadAloud, ExtractImages];
     private static readonly ToolId[] DocumentTools = [AskFile, StudyFile, ReadAloud];
     private static readonly ToolId[] TranslatedDocumentTools = [AskFile, StudyNotes, StudyFile, TranslateDocument, ReadAloud];

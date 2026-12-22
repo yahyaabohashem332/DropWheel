@@ -294,6 +294,30 @@
    "svg"
   ]
  },
+ "tool:GameTexture": {
+  "category": "pictures",
+  "summary": "Menyimpan gambar sebagai tekstur game: DDS atau KTX2, dengan mipmap, dalam pangkat dua jika Anda mau.",
+  "details": "Tekstur Game menyimpan gambar seperti cara game memuatnya. DDS dibaca Unity, Unreal, Godot, serta game dan mod DirectX: Terkompresi (BC) menyimpannya sebagai BC1, atau BC3 jika ada transparansi, yang disimpan kartu grafis dengan seperempat hingga seperdelapan memori; Penuh (RGBA) menyimpan setiap piksel apa adanya. KTX2, format Khronos untuk Vulkan, OpenGL, WebGL (three.js, Babylon.js), dan Godot, disimpan sebagai RGBA8 beserta ruang warnanya, jadi tidak ada yang hilang. Mipmap adalah salinan kecil yang digambar game untuk yang jauh, masing-masing separuh sebelumnya, hingga satu piksel; untuk KTX2, DropWheel menghitungnya dalam cahaya linear dan menurut cakupan, sehingga pola halus tidak menggelap dan tepi transparan tidak merembes. Ubah ukuran ke pangkat dua memilih 64, 128, 256… terdekat di setiap sisi, seperti yang dibutuhkan mesin lama. Untuk peta normal, kekasaran, atau ketinggian pilih Data, bukan warna, agar KTX2 menyatakan bahwa itu bukan sRGB. Jendela menampilkan ukuran, jumlah level, dan perkiraan besar file. Disimpan sebagai 'nama Texture.dds' atau 'nama Texture.ktx2'.",
+  "how": "Seret sebuah gambar (atau beberapa), ketuk Ctrl dan lepaskan di TEKSTUR; pilih DDS atau KTX2, lalu Simpan tekstur.",
+  "examples": [
+   "Dinding untuk mod Unity: DDS, terkompresi, dengan mipmap.",
+   "Adegan WebGL di three.js: lantai sebagai KTX2 berukuran 1024 × 1024.",
+   "Peta normal untuk Godot: KTX2 dengan Data, bukan warna."
+  ],
+  "worksOn": "Satu gambar, atau beberapa dengan pengaturan yang sama.",
+  "keywords": [
+   "tekstur",
+   "dds",
+   "ktx2",
+   "tekstur game",
+   "mipmap",
+   "bc1",
+   "bc3",
+   "dxt5",
+   "pangkat dua",
+   "peta normal"
+  ]
+ },
  "tool:TranslatePicture": {
   "category": "pictures",
   "summary": "Menerjemahkan teks pada gambar di tempatnya: menu, papan tanda, slide, tangkapan layar.",
@@ -462,6 +486,29 @@
    "gabungkan gambar",
    "montase",
    "grid instagram"
+  ]
+ },
+ "tool:SpriteSheet": {
+  "category": "pictures",
+  "summary": "Menaruh gambar, atau frame GIF animasi, di satu lembar PNG dengan atlas JSON yang dibaca mesin game.",
+  "details": "Lembar Sprite menata gambar di satu PNG dan menulis di sampingnya atlas JSON dalam bentuk \"JSON Hash\" milik TexturePacker, yang dibaca Phaser, PixiJS, Cocos, Defold, dan lainnya, yang menyebut letak setiap gambar. Kisi menaruhnya di sel berukuran sama, cara mesin memotong animasi (jumlah kolom dipilih agar lembar paling mendekati persegi, atau sebanyak yang Anda atur). Rapat memotong setiap gambar ke bagian yang tidak transparan dan menyusunnya berdekatan untuk lembar terkecil; atlas menyebut letak masing-masing di gambar aslinya. Gambar diambil menurut urutan nama, angka dihitung sebagai angka (walk_2 sebelum walk_10), dan nama bernomor berurutan (walk_01, walk_02…) menjadi animasi di atlas. GIF animasi memberikan frame-nya, masing-masing dengan durasinya; Frame dapat menyimpan setiap frame kedua, ketiga, atau keempat untuk lembar yang lebih kecil, dan waktu frame yang dibuang diberikan ke yang disimpan. Jarak tepi mencegah tetangga ikut terbawa saat mesin mengubah skala; Ulangi piksel tepi mencegah jahitan antar ubin; sisinya bisa pangkat dua. Pratinjaunya adalah lembar itu sendiri. Disimpan sebagai 'nama Sprites.png' dengan 'nama Sprites.json'.",
+  "how": "Seret gambar-gambar (atau foldernya, atau satu GIF animasi), ketuk Ctrl dan lepaskan di SPRITE; pilih Kisi atau Rapat, lalu Buat lembar sprite.",
+  "examples": [
+   "Lari seorang tokoh yang digambar dalam delapan PNG: satu lembar dengan animasi 'run' untuk Phaser.",
+   "Empat puluh ikon dan tombol untuk menu game: dirapatkan dalam satu atlas kecil.",
+   "GIF animasi sebuah ledakan: frame-nya di kisi, masing-masing dengan waktunya."
+  ],
+  "worksOn": "Dua gambar atau lebih, folder gambar, atau satu GIF animasi.",
+  "keywords": [
+   "lembar sprite",
+   "spritesheet",
+   "atlas tekstur",
+   "atlas json",
+   "gif ke sprite",
+   "frame animasi",
+   "phaser",
+   "pixijs",
+   "texturepacker"
   ]
  },
  "tool:DescribePicture": {
@@ -664,6 +711,29 @@
    "bisukan kata",
    "sensor audio",
    "informasi pribadi"
+  ]
+ },
+ "tool:GameSound": {
+  "category": "audio",
+  "summary": "Menyiapkan suara untuk game: OGG yang dipotong ke suaranya, dengan kenyaringan merata, dan untuk musik loop yang menyambung tanpa bunyi klik.",
+  "details": "Suara Game menyimpan OGG (Ogg Vorbis), yang dibaca Unity, Godot, GameMaker, RPG Maker, Phaser, dan semua mesin lain, tanpa biaya untuk siapa pun. Potong hening di kedua ujung membuat suara mulai saat game memutarnya. Kenyaringan merata menaikkan atau menurunkannya ke kenyaringan yang Anda pilih (−16 LUFS secara bawaan), tanpa membiarkan puncaknya melewati −1 dB, sehingga suara-suara game serasi. Mono membagi dua ukurannya dan menyerahkan penempatan suara di ruang kepada mesin. Loop mulus untuk musik dan suasana: bagian akhir dibaurkan ke awal selama crossfade yang Anda pilih, jadi saat diputar berulang tidak ada klik atau jeda; awal dan panjang loop ditulis di file sebagai LOOPSTART dan LOOPLENGTH. Dengarkan membuat suara seperti yang akan disimpan lalu memutarnya, loop tiga kali berturut-turut agar sambungannya terdengar. Beberapa file mendapat pengaturan yang sama, masing-masing disimpan sebagai 'nama Game.ogg'.",
+  "how": "Seret satu suara (atau beberapa), ketuk Ctrl dan lepaskan di SUARA GAME; pilih yang dilakukan, dengarkan dengan Dengarkan, lalu Simpan untuk game.",
+  "examples": [
+   "Suara langkah dan koin yang direkam di level berbeda: satu kenyaringan merata untuk semuanya.",
+   "Musik sebuah level: loop mulus tanpa klik saat diulang.",
+   "Satu kalimat suara dengan sedetik hening di depannya: dipotong agar terdengar saat tokoh berbicara."
+  ],
+  "worksOn": "Satu file audio, atau beberapa dengan pengaturan yang sama.",
+  "keywords": [
+   "suara game",
+   "ogg",
+   "efek suara",
+   "musik loop",
+   "loop mulus",
+   "audio game",
+   "kenyaringan merata",
+   "potong hening",
+   "loopstart"
   ]
  },
  "tool:RemoveAudio": {

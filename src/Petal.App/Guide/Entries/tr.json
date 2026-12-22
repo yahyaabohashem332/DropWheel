@@ -293,6 +293,30 @@
    "svg"
   ]
  },
+ "tool:GameTexture": {
+  "category": "pictures",
+  "summary": "Bir resmi oyun dokusu olarak kaydeder: DDS ya da KTX2, mipmap'lerle, isterseniz ikinin kuvvetlerinde.",
+  "details": "Oyun Dokusu bir resmi oyunların yüklediği gibi kaydeder. DDS'yi Unity, Unreal, Godot ve DirectX oyunları ile modları okur: Sıkıştırılmış (BC) onu BC1, saydamlık varsa BC3 olarak saklar; ekran kartı onu belleğin dörtte biri ile sekizde biri arasında tutar; Tam (RGBA) her pikseli olduğu gibi tutar. Vulkan, OpenGL, WebGL (three.js, Babylon.js) ve Godot'nun Khronos biçimi KTX2, renk uzayıyla RGBA8 olarak saklanır, hiçbir şey kaybolmaz. Mipmap'ler bir oyunun uzaktakiler için çizdiği küçük kopyalardır, her biri öncekinin yarısı, bir piksele dek; KTX2'de DropWheel onları doğrusal ışıkta ve kaplamaya göre hesaplar, böylece ince desenler kararmaz ve saydam kenarlar sızmaz. İkinin kuvvetlerine boyutlandır her kenar için en yakın 64, 128, 256… değerini seçer, eski motorların gerektirdiği gibi. Normal, pürüzlülük ya da yükseklik haritaları için Renk değil veri seçin ki KTX2 onların sRGB olmadığını söylesin. Pencere boyutu, seviyeleri ve dosyanın yaklaşık boyutunu gösterir. 'ad Texture.dds' ya da 'ad Texture.ktx2' olarak kaydedilir.",
+  "how": "Bir resmi (ya da birkaçını) sürükleyin, Ctrl'ye dokunun ve DOKU üzerine bırakın; DDS ya da KTX2 seçin, sonra Dokuyu kaydet.",
+  "examples": [
+   "Bir Unity modu için duvar: DDS, sıkıştırılmış, mipmap'li.",
+   "three.js'te bir WebGL sahnesi: zemin 1024 × 1024 KTX2 olarak.",
+   "Godot için bir normal haritası: Renk değil veri ile KTX2."
+  ],
+  "worksOn": "Bir resim ya da aynı ayarlarla birkaç resim.",
+  "keywords": [
+   "doku",
+   "dds",
+   "ktx2",
+   "oyun dokusu",
+   "mipmap",
+   "bc1",
+   "bc3",
+   "dxt5",
+   "ikinin kuvveti",
+   "normal haritası"
+  ]
+ },
  "tool:TranslatePicture": {
   "category": "pictures",
   "summary": "Resimdeki metni bulunduğu yerde çevirir: menü, tabela, slayt, ekran görüntüsü.",
@@ -457,6 +481,29 @@
    "montaj",
    "instagram ızgara",
    "kolaj yap"
+  ]
+ },
+ "tool:SpriteSheet": {
+  "category": "pictures",
+  "summary": "Resimleri ya da hareketli bir GIF'in karelerini, oyun motorlarının okuduğu bir JSON atlasla tek bir PNG sayfaya koyar.",
+  "details": "Sprite Sayfası resimleri tek bir PNG'ye yerleştirir ve yanına, Phaser, PixiJS, Cocos, Defold ve diğerlerinin okuduğu TexturePacker \"JSON Hash\" biçiminde, her resmin nerede olduğunu söyleyen bir JSON atlas yazar. Izgara onları tek boyutta hücrelere koyar; motor bir animasyonu böyle keser (sütunlar sayfayı kareye en yakın yapacak şekilde ya da sizin belirlediğiniz kadar). Sıkı her resmi saydam olmayan kısmına kırpar ve en küçük sayfa için sıkıca yerleştirir; atlas her birinin kendi resminde nerede olduğunu söyler. Resimler ad sırasıyla, sayılar sayı olarak alınır (walk_2, walk_10'dan önce) ve sırayla numaralanmış adlar (walk_01, walk_02…) atlasta bir animasyon olur. Hareketli bir GIF karelerini, her birinin süresiyle verir; Kareler daha küçük bir sayfa için her ikinci, üçüncü ya da dördüncü kareyi tutabilir, dışarıda kalanların süresi tutulanlara geçer. Kenar boşluğu motor ölçeklerken komşuların sızmasını önler; Kenar piksellerini tekrarla karolar arasındaki dikişleri önler; kenarlar ikinin kuvvetleri olabilir. Önizleme sayfanın kendisidir. 'ad Sprites.png' ve 'ad Sprites.json' olarak kaydedilir.",
+  "how": "Resimleri (ya da onların bir klasörünü veya hareketli bir GIF'i) sürükleyin, Ctrl'ye dokunun ve SPRITE üzerine bırakın; Izgara ya da Sıkı seçin, sonra Sprite sayfası oluştur.",
+  "examples": [
+   "Sekiz PNG'de çizilmiş bir karakterin koşusu: Phaser için 'run' animasyonlu tek bir sayfa.",
+   "Bir oyunun menüleri için kırk simge ve düğme: tek bir küçük atlasa sıkıştırılmış.",
+   "Bir patlamanın hareketli GIF'i: kareleri bir ızgarada, her biri kendi süresiyle."
+  ],
+  "worksOn": "İki ya da daha fazla resim, bir resim klasörü ya da hareketli bir GIF.",
+  "keywords": [
+   "sprite sayfası",
+   "spritesheet",
+   "doku atlası",
+   "atlas json",
+   "gif'ten sprite",
+   "animasyon kareleri",
+   "phaser",
+   "pixijs",
+   "texturepacker"
   ]
  },
  "tool:DescribePicture": {
@@ -652,6 +699,29 @@
    "sesi sansürle",
    "özel bilgi",
    "küfür kapatma"
+  ]
+ },
+ "tool:GameSound": {
+  "category": "audio",
+  "summary": "Bir sesi oyuna hazırlar: sese kırpılmış, eşit yükseklikte bir OGG ve müzik için tıklamasız birleşen bir döngü.",
+  "details": "Oyun Sesi; Unity, Godot, GameMaker, RPG Maker, Phaser ve diğer tüm motorların okuduğu, kimseye ücret ödenmeyen bir OGG (Ogg Vorbis) kaydeder. İki uçtaki sessizliği kes, sesin oyun onu çaldığı anda başlamasını sağlar. Eşit ses yüksekliği onu seçtiğiniz yüksekliğe (varsayılan −16 LUFS) çıkarır ya da indirir, tepelerini −1 dB'yi aşırmadan; böylece oyunun sesleri birbirine uyar. Mono boyutu yarıya indirir ve sesi uzayda motorun yerleştirmesine bırakır. Kesintisiz döngü müzik ve ortam sesleri içindir: son, seçtiğiniz geçiş süresince başla harmanlanır; tekrar tekrar çalınınca tıklama ya da boşluk olmaz; döngünün başı ve uzunluğu dosyaya LOOPSTART ve LOOPLENGTH olarak yazılır. Dinle, sesi kaydedileceği gibi hazırlayıp çalar; döngüyü birleşme yerleri duyulsun diye üç kez art arda. Birden çok dosya aynı ayarları alır, her biri 'ad Game.ogg' olarak kaydedilir.",
+  "how": "Bir sesi (ya da birkaçını) sürükleyin, Ctrl'ye dokunun ve OYUN SESİ üzerine bırakın; ne yapılacağını seçin, Dinle ile dinleyin, sonra Oyun için kaydet.",
+  "examples": [
+   "Farklı seviyelerde kaydedilmiş adım ve jeton sesleri: hepsi için tek bir eşit yükseklik.",
+   "Bir bölümün müziği: yeniden başlarken tıklamayan kesintisiz bir döngü.",
+   "Önünde bir saniye sessizlik olan bir replik: karakter konuştuğu anda çalsın diye kırpılır."
+  ],
+  "worksOn": "Bir ses dosyası ya da aynı ayarlarla birkaç dosya.",
+  "keywords": [
+   "oyun sesi",
+   "ogg",
+   "ses efekti",
+   "döngü müzik",
+   "kesintisiz döngü",
+   "oyun ses",
+   "eşit ses",
+   "sessizlik kırp",
+   "loopstart"
   ]
  },
  "tool:RemoveAudio": {

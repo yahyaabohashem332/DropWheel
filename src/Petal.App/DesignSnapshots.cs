@@ -529,6 +529,9 @@ internal static partial class DesignSnapshots
             ("timetracker", () => new Work.TimeTrackerWindow(SampleTimeLog())),
             ("checksum", () => new Actions.ChecksumWindow(file("landscape.jpg"), "0000000000000000000000000000000000000000000000000000000000000000")),
             ("tracesvg", () => new Tools.Windows.TraceToSvgWindow(T(Petal.Core.Tools.ToolId.TraceToSvg), [file("figures.png")], jobs, at)),
+            ("gamesound", () => new Tools.Windows.GameSoundWindow(T(Petal.Core.Tools.ToolId.GameSound), [file("mixtape.mp3")], jobs, at)),
+            ("sprites", () => new Tools.Windows.SpriteSheetWindow(T(Petal.Core.Tools.ToolId.SpriteSheet), [SampleAnimation()], jobs, at)),
+            ("texture", () => new Tools.Windows.GameTextureWindow(T(Petal.Core.Tools.ToolId.GameTexture), [file("figures.png")], jobs, at)),
             ("idphoto", () => new Tools.Windows.IdPhotoWindow(T(Petal.Core.Tools.ToolId.IdPhoto), file("landscape.jpg"), jobs, at)),
             ("translatepicture", () => new Tools.Windows.TranslatePictureWindow(T(Petal.Core.Tools.ToolId.TranslatePicture), [file("figures.png")], jobs, at)),
             ("translatedpicture", () => new Tools.Windows.TranslatePictureWindow(T(Petal.Core.Tools.ToolId.TranslatePicture), [file("figures.png")], jobs, at, TranslatedSample(), Localization.L.Code == "ar" ? "ar" : "es")),
@@ -1184,6 +1187,29 @@ internal static partial class DesignSnapshots
     }
 
     /// <summary>A few made-up history entries in a scratch file, so snapshots never show the user's own.</summary>
+    /// <summary>A ball bouncing in eight frames, as an animated GIF, for Sprite Sheet.</summary>
+    private static string SampleAnimation()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "Petal", "snapshot-sprites");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "bounce.gif");
+        using var frames = new ImageMagick.MagickImageCollection();
+        for (int i = 0; i < 8; i++)
+        {
+            var frame = new ImageMagick.MagickImage(ImageMagick.MagickColors.Transparent, 64, 64) { AnimationDelay = 8, GifDisposeMethod = ImageMagick.GifDisposeMethod.Background };
+            double y = 12 + 38 * Math.Abs(Math.Sin(Math.PI * i / 8));
+            new ImageMagick.Drawing.Drawables()
+                .FillColor(new ImageMagick.MagickColor(255, 140, 40))
+                .StrokeColor(new ImageMagick.MagickColor(120, 50, 10))
+                .StrokeWidth(2)
+                .Ellipse(32, 64 - y, i is 0 ? 13 : 11, i is 0 ? 9 : 11, 0, 360)
+                .Draw(frame);
+            frames.Add(frame);
+        }
+        frames.Write(path, ImageMagick.MagickFormat.Gif);
+        return path;
+    }
+
     private static void SampleHistory(Func<string, string> file)
     {
         Jobs.History.FilePath = Path.Combine(Path.GetTempPath(), "petal-snapshot-history.json");

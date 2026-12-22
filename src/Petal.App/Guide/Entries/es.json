@@ -298,6 +298,30 @@
    "svg"
   ]
  },
+ "tool:GameTexture": {
+  "category": "pictures",
+  "summary": "Guarda una imagen como textura de juego: DDS o KTX2, con mipmaps y, si quieres, en potencias de dos.",
+  "details": "Textura de juego guarda una imagen tal como la cargan los juegos. El DDS lo leen Unity, Unreal, Godot y los juegos y mods de DirectX: Comprimida (BC) la guarda como BC1, o BC3 si tiene transparencia, que la tarjeta gráfica guarda en un cuarto a un octavo de la memoria; Completa (RGBA) mantiene cada píxel tal cual. El KTX2, el formato Khronos de Vulkan, OpenGL, WebGL (three.js, Babylon.js) y Godot, se guarda como RGBA8 con su espacio de color, así que no se pierde nada. Los mipmaps son las copias reducidas que un juego dibuja a lo lejos, cada una la mitad de la anterior, hasta un píxel; para KTX2, DropWheel los calcula en luz lineal y según la cobertura, para que los patrones finos no se oscurezcan ni los bordes transparentes se manchen. Redimensionar a potencias de dos elige el 64, 128, 256… más cercano en cada lado, como piden los motores antiguos. Para mapas de normales, rugosidad o altura elige Datos, no color, para que el KTX2 indique que no son sRGB. La ventana muestra el tamaño, los niveles y cuánto pesará más o menos el archivo. Se guarda como «nombre Texture.dds» o «nombre Texture.ktx2».",
+  "how": "Arrastra una imagen (o varias), toca Ctrl y suéltala en TEXTURA; elige DDS o KTX2 y luego Guardar textura.",
+  "examples": [
+   "Una pared para un mod de Unity: DDS comprimido, con mipmaps.",
+   "Una escena WebGL en three.js: el suelo como KTX2 de 1024 × 1024.",
+   "Un mapa de normales para Godot: KTX2 con Datos, no color."
+  ],
+  "worksOn": "Una imagen, o varias con los mismos ajustes.",
+  "keywords": [
+   "textura",
+   "dds",
+   "ktx2",
+   "textura de juego",
+   "mipmaps",
+   "bc1",
+   "bc3",
+   "dxt5",
+   "potencia de dos",
+   "mapa de normales"
+  ]
+ },
  "tool:TranslatePicture": {
   "category": "pictures",
   "summary": "Traduce el texto de una imagen en el lugar donde está: un menú, un cartel, una diapositiva, una captura.",
@@ -465,6 +489,29 @@
    "mosaico de fotos",
    "grid de instagram",
    "fotomontaje"
+  ]
+ },
+ "tool:SpriteSheet": {
+  "category": "pictures",
+  "summary": "Pone imágenes, o los fotogramas de un GIF animado, en una sola hoja PNG con un atlas JSON que leen los motores de juego.",
+  "details": "Hoja de sprites coloca las imágenes en un solo PNG y escribe a su lado un atlas JSON en el formato «JSON Hash» de TexturePacker, que leen Phaser, PixiJS, Cocos, Defold y otros, y que dice dónde está cada imagen. Cuadrícula las pone en celdas de un mismo tamaño, que es como un motor corta una animación (columnas elegidas para que la hoja quede lo más cuadrada posible, o las que indiques). Compacta recorta cada imagen a lo que no es transparente y las encaja de cerca, para la hoja más pequeña; el atlas dice dónde estaba cada una en su imagen. Las imágenes se toman por orden de nombre, contando los números como números (walk_2 antes de walk_10), y los nombres numerados seguidos (walk_01, walk_02…) se convierten en una animación del atlas. Un GIF animado da sus fotogramas, cada uno con su duración; Fotogramas puede quedarse con uno de cada dos, tres o cuatro para una hoja más pequeña, y el tiempo de los descartados pasa a los que quedan. El relleno evita que los vecinos se cuelen cuando el motor escala; Repetir los píxeles del borde evita costuras entre teselas; los lados pueden ser potencias de dos. La vista previa es la propia hoja. Se guarda como «nombre Sprites.png» con «nombre Sprites.json».",
+  "how": "Arrastra las imágenes (o una carpeta de ellas, o un GIF animado), toca Ctrl y suéltalas en SPRITES; elige Cuadrícula o Compacta y luego Crear hoja de sprites.",
+  "examples": [
+   "La carrera de un personaje dibujada en ocho PNG: una hoja con la animación «run» para Phaser.",
+   "Cuarenta iconos y botones para los menús de un juego: encajados en un atlas pequeño.",
+   "El GIF animado de una explosión: sus fotogramas en una cuadrícula, cada uno con su tiempo."
+  ],
+  "worksOn": "Dos imágenes o más, una carpeta de imágenes o un GIF animado.",
+  "keywords": [
+   "hoja de sprites",
+   "spritesheet",
+   "atlas de texturas",
+   "atlas json",
+   "gif a sprites",
+   "fotogramas de animación",
+   "phaser",
+   "pixijs",
+   "texturepacker"
   ]
  },
  "tool:DescribePicture": {
@@ -666,6 +713,29 @@
    "censurar audio",
    "información privada",
    "beep"
+  ]
+ },
+ "tool:GameSound": {
+  "category": "audio",
+  "summary": "Prepara un sonido para un juego: un OGG recortado al sonido, con volumen uniforme y, para la música, un bucle que se une sin clic.",
+  "details": "Sonido de juego guarda un OGG (Ogg Vorbis), que leen Unity, Godot, GameMaker, RPG Maker, Phaser y todos los demás motores, sin pagar a nadie. Cortar el silencio de ambos extremos hace que el sonido empiece en cuanto el juego lo reproduce. Volumen uniforme lo sube o lo baja a la sonoridad que elijas (−16 LUFS por defecto), sin dejar que sus picos pasen de −1 dB, para que los sonidos de un juego encajen. Mono reduce el tamaño a la mitad y deja que el motor sitúe el sonido en el espacio. Bucle sin cortes es para música y ambiente: el final se funde con el principio durante el fundido cruzado que elijas, así que al repetirse no hay clic ni hueco; el inicio y la duración del bucle se escriben en el archivo como LOOPSTART y LOOPLENGTH. Escuchar prepara el sonido tal como se guardará y lo reproduce, el bucle tres veces seguidas para oír las uniones. Varios archivos reciben los mismos ajustes, cada uno guardado como «nombre Game.ogg».",
+  "how": "Arrastra un sonido (o varios), toca Ctrl y suéltalo en SONIDO JUEGO; elige qué hacer, escucha con Escuchar y luego Guardar para el juego.",
+  "examples": [
+   "Pasos y monedas grabados a niveles distintos: un mismo volumen para todos.",
+   "La música de un nivel: un bucle sin cortes que no hace clic al empezar de nuevo.",
+   "Una frase de voz con un segundo de silencio delante: recortada para que suene en cuanto habla el personaje."
+  ],
+  "worksOn": "Un archivo de audio, o varios con los mismos ajustes.",
+  "keywords": [
+   "sonido de juego",
+   "ogg",
+   "efecto de sonido",
+   "música en bucle",
+   "bucle sin cortes",
+   "audio de juego",
+   "volumen uniforme",
+   "cortar silencio",
+   "loopstart"
   ]
  },
  "tool:RemoveAudio": {

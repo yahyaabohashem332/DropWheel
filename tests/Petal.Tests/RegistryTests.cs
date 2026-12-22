@@ -71,10 +71,10 @@ public class RegistryTests
     }
 
     [Fact]
-    public void There_are_73_tools_and_17_actions()
+    public void There_are_76_tools_and_17_actions()
     {
-        Assert.Equal(73, ToolRegistry.All.Count);
-        Assert.Equal(73, ToolRegistry.All.Select(t => t.Id).Distinct().Count());
+        Assert.Equal(76, ToolRegistry.All.Count);
+        Assert.Equal(76, ToolRegistry.All.Select(t => t.Id).Distinct().Count());
         Assert.Equal(Enum.GetValues<ToolId>().Length, ToolRegistry.All.Count);
         Assert.Equal(17, Petal.Core.Actions.FileActionRegistry.All.Count);
     }
@@ -82,9 +82,9 @@ public class RegistryTests
     [Fact]
     public void Tools_change_with_selection_size()
     {
-        Assert.Equal(19, ToolRegistry.ToolsFor([F.Jpg]).Count);
+        Assert.Equal(20, ToolRegistry.ToolsFor([F.Jpg]).Count);
         var multi = ToolRegistry.ToolsFor([F.Jpg, F.Png]).Select(t => t.Id).ToList();
-        Assert.Equal([ToolId.Compress, ToolId.Metadata, ToolId.CheckBeforeSending, ToolId.ResizeImage, ToolId.CropImage, ToolId.Watermark, ToolId.RemoveBackground, ToolId.TranslatePicture, ToolId.TraceToSvg, ToolId.CreatePdf, ToolId.MakeSearchable, ToolId.CreateCollage, ToolId.TableFromImage, ToolId.CompareFiles], multi);
+        Assert.Equal([ToolId.Compress, ToolId.Metadata, ToolId.CheckBeforeSending, ToolId.ResizeImage, ToolId.CropImage, ToolId.Watermark, ToolId.RemoveBackground, ToolId.TranslatePicture, ToolId.TraceToSvg, ToolId.GameTexture, ToolId.CreatePdf, ToolId.MakeSearchable, ToolId.CreateCollage, ToolId.SpriteSheet, ToolId.TableFromImage, ToolId.CompareFiles], multi);
         Assert.Contains(ToolId.Transcribe, ToolRegistry.ToolsFor([F.Mp3]).Select(t => t.Id));
         Assert.Contains(ToolId.Transcribe, ToolRegistry.ToolsFor([F.Mp4, F.Mov]).Select(t => t.Id));
         Assert.Contains(ToolId.Watermark, ToolRegistry.ToolsFor([F.Mp4]).Select(t => t.Id));

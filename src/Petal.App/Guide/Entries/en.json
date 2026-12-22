@@ -289,6 +289,30 @@
    "svg"
   ]
  },
+ "tool:GameTexture": {
+  "category": "pictures",
+  "summary": "Saves a picture as a game texture: DDS or KTX2, with mipmaps, in powers of two if you want.",
+  "details": "Game Texture saves a picture the way games load it. DDS is read by Unity, Unreal, Godot and DirectX games and mods: Compressed (BC) stores it as BC1, or BC3 when it has transparency, which the graphics card keeps in a quarter to an eighth of the memory; Full (RGBA) keeps every pixel as it is. KTX2, the Khronos format of Vulkan, OpenGL, WebGL (three.js, Babylon.js) and Godot, is stored as RGBA8 with its colour space, so nothing is lost. Mipmaps are the smaller copies a game draws far away, each half the last, down to one pixel; for KTX2 DropWheel works them out in linear light and by coverage, so fine patterns don't darken and clear edges don't bleed. Resize to powers of two picks the nearest 64, 128, 256… on each side, as older engines need. For normal, roughness or height maps choose Data, not colour, so the KTX2 says they aren't sRGB. The window shows the size, the levels and about how large the file will be. It is saved as 'name Texture.dds' or 'name Texture.ktx2'.",
+  "how": "Drag a picture (or several), tap Ctrl and drop on TEXTURE; choose DDS or KTX2, then Save Texture.",
+  "examples": [
+   "A wall for a Unity mod: DDS, compressed, with mipmaps.",
+   "A WebGL scene in three.js: the floor as KTX2 at 1024 × 1024.",
+   "A normal map for Godot: KTX2 with Data, not colour."
+  ],
+  "worksOn": "One picture, or several with the same settings.",
+  "keywords": [
+   "dds",
+   "ktx2",
+   "texture",
+   "game texture",
+   "mipmaps",
+   "bc1",
+   "bc3",
+   "dxt5",
+   "power of two",
+   "normal map"
+  ]
+ },
  "tool:TranslatePicture": {
   "category": "pictures",
   "summary": "Translates the text on a picture where it stands: a menu, a sign, a slide, a screenshot.",
@@ -453,6 +477,29 @@
    "montage",
    "instagram grid",
    "merge pictures"
+  ]
+ },
+ "tool:SpriteSheet": {
+  "category": "pictures",
+  "summary": "Puts pictures, or an animated GIF's frames, on one PNG sheet with a JSON atlas game engines read.",
+  "details": "Sprite Sheet lays the pictures out on one PNG and writes beside it a JSON atlas in TexturePacker's \"JSON Hash\" form, which Phaser, PixiJS, Cocos, Defold and others read, saying where each picture is. Grid puts them in cells of one size, which is how an engine cuts an animation (columns chosen to make the sheet nearest a square, or as many as you set). Packed cuts each picture to what isn't clear and fits them closely, for the smallest sheet; the atlas says where each one was in its picture. Pictures are taken in name order, counting numbers as numbers (walk_2 before walk_10), and names numbered in order (walk_01, walk_02…) become an animation in the atlas. An animated GIF gives its frames, each with how long it shows; Frames can keep every second, third or fourth one for a smaller sheet, the time of those left out going to the ones kept. Padding keeps neighbours from bleeding in when the engine scales; Repeat the edge pixels stops seams between tiles; the sides can be powers of two. The preview is the sheet itself. It is saved as 'name Sprites.png' with 'name Sprites.json'.",
+  "how": "Drag the pictures (or a folder of them, or one animated GIF), tap Ctrl and drop on SPRITES; choose Grid or Packed, then Make Sprite Sheet.",
+  "examples": [
+   "A character's run drawn in eight PNGs: one sheet with a 'run' animation for Phaser.",
+   "Forty icons and buttons for a game's menus: packed into one small atlas.",
+   "An animated GIF of an explosion: its frames on a grid, each with its time."
+  ],
+  "worksOn": "Two or more pictures, a folder of pictures, or one animated GIF.",
+  "keywords": [
+   "sprite sheet",
+   "spritesheet",
+   "texture atlas",
+   "atlas json",
+   "gif to sprite sheet",
+   "animation frames",
+   "phaser",
+   "pixijs",
+   "texturepacker"
   ]
  },
  "tool:DescribePicture": {
@@ -646,6 +693,29 @@
    "mute a word",
    "censor audio",
    "private information"
+  ]
+ },
+ "tool:GameSound": {
+  "category": "audio",
+  "summary": "Makes a sound ready for a game: an OGG cut to the sound, at an even loudness, and for music a loop that joins without a click.",
+  "details": "Game Sound saves an OGG (Ogg Vorbis), which Unity, Godot, GameMaker, RPG Maker, Phaser and every other engine read, with no fee to anyone. Cut the silence at both ends makes the sound start the moment the game plays it. Even loudness raises or lowers it to the loudness you choose (−16 LUFS by default), never letting its peaks past −1 dB, so a game's sounds sit together. Mono halves the size and lets the engine place the sound in space. Seamless loop is for music and ambience: the end is blended into the start over the crossfade you choose, so played over and over there is no click or gap; the loop's start and length are written in the file as LOOPSTART and LOOPLENGTH. Hear It makes the sound as it will be saved and plays it, a loop three times over so you can hear the joins. Several files get the same settings, each saved as 'name Game.ogg'.",
+  "how": "Drag a sound (or several), tap Ctrl and drop on GAME SOUND; choose what to do, listen with Hear It, then Save for the Game.",
+  "examples": [
+   "Footsteps and coins recorded at different levels: one even loudness for all of them.",
+   "A level's music: a seamless loop with no click when it starts again.",
+   "A voice line with a second of silence before it: cut so it plays the instant the character speaks."
+  ],
+  "worksOn": "One audio file, or several with the same settings.",
+  "keywords": [
+   "game sound",
+   "ogg",
+   "sound effect",
+   "loop music",
+   "seamless loop",
+   "game audio",
+   "even loudness",
+   "trim silence",
+   "loopstart"
   ]
  },
  "tool:RemoveAudio": {

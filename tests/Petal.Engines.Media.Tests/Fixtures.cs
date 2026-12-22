@@ -89,6 +89,10 @@ internal static class Fixtures
         // A tone for 0.3 s of every second, 130 times: 129 pauses, 130 parts to keep.
         ["many-pauses.mp4"] = ["-f", "lavfi", "-i", "testsrc2=s=160x120:r=15:d=130", "-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,1),0.3),0.3*sin(2*PI*440*t),0)':s=44100:d=130",
             "-c:v", "h264_mf", "-rate_control", "quality", "-quality", "80", "-compression_level", "0", "-pix_fmt", "nv12", "-c:a", "aac_mf", "-b:a", "128k", "-ar", "44100", "-sample_fmt", "s16", "-shortest"],
+        // Silence 0–0.5 s, a quiet tone to 2 s, silence to 2.7 s.
+        ["game.wav"] = ["-f", "lavfi", "-i", "aevalsrc='if(between(t,0.5,2),0.03*sin(2*PI*437*t),0)':s=48000:d=2.7", "-ac", "2", "-c:a", "pcm_s16le"],
+        // 1.5 s of a tone that starts and stops half way up a wave: looped as it is, it clicks where it joins.
+        ["loop.wav"] = ["-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*437*t+1)':s=48000:d=1.5", "-ac", "2", "-c:a", "pcm_s16le"],
         ["quiet.wav"] = ["-f", "lavfi", "-i", "aevalsrc=0.03*sin(2*PI*440*t):s=44100:d=6", "-ac", "2", "-c:a", "pcm_s16le"],
         // Twelve seconds of a wide picture with "speech" (a wavering tone) at 1–3, 4.5–6.5, 7–9.5 and 10–11.5 s.
         ["talk.mp4"] = ["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=12", "-f", "lavfi", "-i",
