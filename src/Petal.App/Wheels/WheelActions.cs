@@ -204,6 +204,16 @@ public static class WheelActions
             Note = () => Screen.ScreenRecorder.IsRecording ? "Recording" : null,
             Run = async c => { await Task.Delay(180); Screen.ScreenRecorder.Toggle(Open(c)); },
         },
+        new("screen.replay", "REPLAY", "Instant Replay", "history", "While it is on, the last moments of the screen and its sound are kept in memory; its shortcut saves them as a video, as a game console does.", "Screen")
+        {
+            State = () => Screen.InstantReplay.IsOn,
+            Run = Do(Screen.InstantReplay.Toggle),
+        },
+        new("screen.replaysave", "SAVE REPLAY", "Save the Last Moments", "history", "Saves what Instant Replay kept (30 seconds unless you chose otherwise) as a video in the recordings folder.", "Screen")
+        {
+            Note = () => Screen.InstantReplay.IsOn ? Screen.InstantReplay.Length(Screen.InstantReplay.Seconds) : null,
+            Run = Do(() => _ = Screen.InstantReplay.SaveAsync()),
+        },
         new("screen.scroll", "SCROLL SHOT", "Scrolling Screenshot", "scrollCapture", "A whole long page in one picture: DropWheel scrolls it and joins what it sees.", "Screen")
         {
             Run = async c => { await Task.Delay(180); Screen.ScrollCapture.Toggle(Open(c)); },

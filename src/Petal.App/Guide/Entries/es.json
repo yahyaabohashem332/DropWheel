@@ -2978,6 +2978,49 @@
    "gif"
   ]
  },
+ "do:screen.replay": {
+  "category": "screen",
+  "summary": "Guarda en la memoria los últimos momentos de la pantalla y su sonido, para que un atajo guarde como vídeo lo que acaba de pasar.",
+  "details": "Actívala y DropWheel conserva los últimos 30 segundos de la pantalla, con el sonido del PC, en la memoria y nunca en el disco; los momentos antiguos dejan sitio a los nuevos. Cuando pase algo que valga la pena, en un juego, una llamada o una demostración, pulsa Ctrl+Alt+F10 (o elige GUARDAR CLIP en la rueda Pantalla, o Guardar los últimos momentos (30 segundos) en el menú de la bandeja) y se guardan como «Replay 2026-12-22 21.40.05.mp4» en la carpeta Screen Recordings dentro de Vídeos; una tarjeta muestra dónde, con Mostrar en la carpeta y Abrir. La tarjeta gráfica codifica la imagen sobre la marcha, así el juego mantiene su velocidad; en un PC cuya tarjeta no codifica vídeo lo hace el procesador, a 720p y 30 imágenes por segundo como máximo. En Configuración › Pantalla elige cuánto conservar, cualquier duración de 5 segundos a 10 minutos (arrastra el control o escríbela, como 1:30), el tamaño de la imagen (el de la pantalla, 1080p o 720p), 60 o 30 imágenes por segundo, el sonido del PC y el micrófono, y qué pantalla cuando hay varias; la línea de abajo dice cuánta memoria ocupa; se usa como mucho una cuarta parte de la memoria del PC y, cuando una duración larga a gran tamaño necesita más, dice cuánto cabe. Se vuelve a activar cada vez que se inicia DropWheel hasta que la desactives. El pétalo REPETICIÓN la activa y la desactiva. Necesita FFmpeg y Windows 10 versión 1903 o posterior.",
+  "how": "Elige REPETICIÓN en la rueda Pantalla (o Repetición instantánea en el menú de la bandeja, o activa Conservar los últimos momentos en Configuración › Pantalla); después pulsa Ctrl+Alt+F10 cuando quieras los últimos momentos.",
+  "worksOn": "",
+  "examples": [
+   "Ganas una ronda difícil en un juego que no estabas grabando: pulsa Ctrl+Alt+F10 y los últimos 30 segundos quedan en vídeo.",
+   "Una aplicación muestra un error y se cierra antes de que puedas leerlo: guarda los últimos momentos y míralos despacio.",
+   "Un momento divertido en una videollamada con la familia: guárdalo en MP4 para enviárselo más tarde."
+  ],
+  "keywords": [
+   "repetición instantánea",
+   "guardar los últimos 30 segundos",
+   "clip de juego",
+   "grabar lo que acaba de pasar",
+   "mejor momento",
+   "replay",
+   "shadowplay",
+   "game bar",
+   "clip"
+  ]
+ },
+ "do:screen.replaysave": {
+  "category": "screen",
+  "summary": "Guarda como vídeo lo que conservó la repetición instantánea, los últimos 30 segundos salvo que elijas otra cosa.",
+  "details": "Guarda los últimos momentos que la repetición instantánea conserva en la memoria como «Replay 2026-12-22 21.40.05.mp4» en la carpeta Screen Recordings dentro de Vídeos, con el sonido del PC y el micrófono si están activados en Configuración › Pantalla; una tarjeta muestra dónde, con Mostrar en la carpeta y Abrir. El vídeo termina en el momento en que lo pediste y empieza como mucho un segundo antes de la duración elegida. El pétalo muestra cuánto conserva. Cuando la repetición instantánea está desactivada, una tarjeta ofrece activarla; justo después de empezar puede que aún no haya nada que guardar. Ctrl+Alt+F10 hace lo mismo, y puedes cambiarlo en Configuración › Pantalla.",
+  "how": "Con la repetición instantánea activada, elige GUARDAR CLIP en la rueda Pantalla, pulsa Ctrl+Alt+F10 o elige Guardar los últimos momentos (30 segundos) en el menú de la bandeja.",
+  "worksOn": "",
+  "examples": [
+   "Un gol inesperado en un juego de fútbol: guárdalo antes de que se pierda.",
+   "Tu PC acaba de hacer algo raro: guarda los últimos momentos para enseñárselos al equipo de soporte.",
+   "Conserva el mejor momento de una emisión en directo que estabas viendo, para verlo otra vez."
+  ],
+  "keywords": [
+   "guardar repetición",
+   "guardar clip",
+   "últimos 30 segundos",
+   "guardar el último minuto",
+   "guardar partida",
+   "repetición"
+  ]
+ },
  "do:screen.scroll": {
   "category": "screen",
   "summary": "Hace una sola captura alta de toda una página larga: DropWheel la desplaza y une lo que ve.",

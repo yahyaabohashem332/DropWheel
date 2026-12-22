@@ -32,7 +32,7 @@ internal sealed class SoundConverter
     public static bool Readable(WaveFormat f) =>
         f.Channels > 0 && f.SampleRate > 0 && (IsFloat(f) ? f.BitsPerSample == 32 : f.BitsPerSample is 16 or 24 or 32);
 
-    private static bool IsFloat(WaveFormat f) =>
+    internal static bool IsFloat(WaveFormat f) =>
         f.Encoding == WaveFormatEncoding.IeeeFloat
         || f is WaveFormatExtensible x && x.SubFormat == FloatSamples;
 

@@ -2944,6 +2944,49 @@
    "gif"
   ]
  },
+ "do:screen.replay": {
+  "category": "screen",
+  "summary": "Garde en mémoire les derniers instants de l'écran et du son, pour qu'un raccourci enregistre en vidéo ce qui vient de se passer.",
+  "details": "Activez-la et DropWheel garde les 30 dernières secondes de l'écran, avec le son du PC, en mémoire et jamais sur le disque ; les instants anciens laissent la place aux nouveaux. Quand il se passe quelque chose qui mérite d'être gardé, dans un jeu, un appel ou une démo, appuyez sur Ctrl+Alt+F10 (ou choisissez GARDER LE CLIP dans la roue Écran, ou Enregistrer les derniers instants (30 secondes) dans le menu de la zone de notification) : ils sont enregistrés sous « Replay 2026-12-22 21.40.05.mp4 » dans le dossier Screen Recordings de Vidéos ; une carte indique où, avec Afficher dans le dossier et Ouvrir. La carte graphique encode l'image au fil de l'eau, le jeu garde donc sa vitesse ; sur un PC dont la carte n'encode pas la vidéo, c'est le processeur qui s'en charge, en 720p et 30 images par seconde au plus. Dans Paramètres › Écran, choisissez combien garder, n'importe quelle durée de 5 secondes à 10 minutes (faites glisser le curseur ou tapez-la, par exemple 1:30), la taille de l'image (celle de l'écran, 1080p ou 720p), 60 ou 30 images par seconde, le son du PC et le micro, et l'écran voulu quand il y en a plusieurs ; la ligne en dessous indique la mémoire utilisée ; au plus un quart de la mémoire du PC sert, et quand une longue durée à grande taille en demande plus, elle dit combien de temps tient. Elle se réactive à chaque démarrage de DropWheel jusqu'à ce que vous la désactiviez. Le pétale RELECTURE l'active et la désactive. Il faut FFmpeg et Windows 10 version 1903 ou plus récent.",
+  "how": "Choisissez RELECTURE dans la roue Écran (ou Relecture instantanée dans le menu de la zone de notification, ou activez Garder les derniers instants dans Paramètres › Écran) ; puis appuyez sur Ctrl+Alt+F10 dès que vous voulez les derniers instants.",
+  "worksOn": "",
+  "examples": [
+   "Vous gagnez une manche difficile dans un jeu que vous n'enregistriez pas : appuyez sur Ctrl+Alt+F10 et les 30 dernières secondes deviennent une vidéo.",
+   "Une application affiche une erreur et se ferme avant que vous puissiez la lire : enregistrez les derniers instants et regardez-les au ralenti.",
+   "Un moment drôle pendant un appel vidéo en famille : gardez-le en MP4 pour l'envoyer plus tard."
+  ],
+  "keywords": [
+   "relecture instantanée",
+   "enregistrer les 30 dernières secondes",
+   "clip de jeu",
+   "enregistrer ce qui vient de se passer",
+   "meilleur moment",
+   "replay",
+   "shadowplay",
+   "game bar",
+   "clip"
+  ]
+ },
+ "do:screen.replaysave": {
+  "category": "screen",
+  "summary": "Enregistre en vidéo ce que la relecture instantanée a gardé, les 30 dernières secondes sauf si vous avez choisi autrement.",
+  "details": "Enregistre les derniers instants que la relecture instantanée garde en mémoire sous « Replay 2026-12-22 21.40.05.mp4 » dans le dossier Screen Recordings de Vidéos, avec le son du PC et le micro s'ils sont activés dans Paramètres › Écran ; une carte indique où, avec Afficher dans le dossier et Ouvrir. La vidéo s'arrête au moment de la demande et commence au plus une seconde avant la durée choisie. Le pétale indique la durée gardée. Quand la relecture instantanée est désactivée, une carte propose de l'activer ; juste après son démarrage, il peut n'y avoir encore rien à enregistrer. Ctrl+Alt+F10 fait la même chose ; vous pouvez le changer dans Paramètres › Écran.",
+  "how": "Pendant que la relecture instantanée est activée, choisissez GARDER LE CLIP dans la roue Écran, appuyez sur Ctrl+Alt+F10 ou choisissez Enregistrer les derniers instants (30 secondes) dans le menu de la zone de notification.",
+  "worksOn": "",
+  "examples": [
+   "Un but inattendu dans un jeu de football : enregistrez-le avant qu'il ne disparaisse.",
+   "Votre PC vient de faire quelque chose d'étrange : enregistrez les derniers instants pour les montrer au service informatique.",
+   "Gardez le plus beau moment d'un direct que vous regardiez, pour le revoir."
+  ],
+  "keywords": [
+   "enregistrer la relecture",
+   "enregistrer le clip",
+   "30 dernières secondes",
+   "dernière minute",
+   "enregistrer la partie",
+   "relecture"
+  ]
+ },
  "do:screen.scroll": {
   "category": "screen",
   "summary": "Fait une seule capture haute de toute une longue page : DropWheel la fait défiler et assemble ce qu'il voit.",

@@ -194,6 +194,19 @@ public sealed class AppSettings
     /// <summary>Circle Anything's shortcut: the screen stands still to circle something on it.</summary>
     public string CircleShortcut { get; set; } = "Ctrl+Win+C";
 
+    /// <summary>
+    /// Instant Replay: the last moments of the screen kept in memory while it is on, saved by its shortcut. Its length in
+    /// seconds, the picture's height (0 is the screen's own), pictures a second, the sounds, and which screen (0 the main).
+    /// </summary>
+    public bool ReplayOn { get; set; }
+    public int ReplaySeconds { get; set; } = 30;
+    public int ReplayHeight { get; set; } = 1080;
+    public int ReplayFps { get; set; } = 60;
+    public bool ReplaySystemSound { get; set; } = true;
+    public bool ReplayMicrophone { get; set; }
+    public int ReplayScreen { get; set; }
+    public string ReplayShortcut { get; set; } = "Ctrl+Alt+F10";
+
     /// <summary>Voice commands: say what you want and the command palette opens with it.</summary>
     public string VoiceShortcut { get; set; } = "Ctrl+Win+M";
 

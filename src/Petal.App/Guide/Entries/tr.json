@@ -3012,6 +3012,49 @@
    "gif"
   ]
  },
+ "do:screen.replay": {
+  "category": "screen",
+  "summary": "Ekranın ve sesinin son anlarını bellekte tutar; tek bir kısayol az önce olanı video olarak kaydeder.",
+  "details": "Açtığınızda DropWheel ekranın son 30 saniyesini, bilgisayarın sesiyle birlikte diskte değil bellekte tutar; eski anlar yenilerine yer açar. Saklamaya değer bir şey olduğunda, bir oyunda, bir görüşmede ya da bir sunumda, Ctrl+Alt+F10'a basın (ya da Ekran çarkında KLİBİ KAYDET'i veya tepsi menüsünde Kaydet: son 30 saniye'yi seçin); Videolar içindeki Screen Recordings klasörüne 'Replay 2026-12-22 21.40.05.mp4' olarak kaydedilir ve bir kart, Klasörde Göster ve Aç ile yerini gösterir. Ekran kartı görüntüyü geldikçe kodlar, böylece oyun hızını korur; kartı video kodlamayan bir bilgisayarda bunu işlemci yapar, en fazla 720p ve saniyede 30 kare. Ayarlar › Ekran'da ne kadar tutulacağını, 5 saniyeden 10 dakikaya kadar istediğiniz süreyi (kaydırıcıyı sürükleyin ya da 1:30 gibi yazın), görüntü boyutunu (ekranın kendi boyutu, 1080p ya da 720p), saniyede 60 ya da 30 kareyi, bilgisayarın sesini ve mikrofonu, birden fazla ekran varsa hangisini seçersiniz; alttaki satır bunun ne kadar bellek tuttuğunu söyler; bilgisayarın belleğinin en fazla dörtte biri kullanılır, büyük bir görüntüde uzun bir süre daha fazlasını isterse ne kadarının sığdığını söyler. Siz kapatana kadar DropWheel her başladığında yeniden açılır. TEKRAR yaprağı onu açar ve kapatır. FFmpeg ve Windows 10 sürüm 1903 veya üstü gerekir.",
+  "how": "Ekran çarkında TEKRAR'ı seçin (ya da tepsi menüsünde Anında Tekrar'ı veya Ayarlar › Ekran'da Son anları tut'u açın); sonra son anları istediğinizde Ctrl+Alt+F10'a basın.",
+  "worksOn": "",
+  "examples": [
+   "Kaydetmediğiniz bir oyunda zor bir turu kazandınız: Ctrl+Alt+F10'a basın, son 30 saniye video olsun.",
+   "Bir uygulama hata gösterip siz okuyamadan kapanıyor: son anları kaydedip yavaşça izleyin.",
+   "Ailenizle görüntülü görüşmede komik bir an: sonra göndermek için MP4 olarak saklayın."
+  ],
+  "keywords": [
+   "anında tekrar",
+   "son 30 saniyeyi kaydet",
+   "oyun klibi",
+   "tekrar arabelleği",
+   "az önce olanı kaydet",
+   "en iyi an",
+   "shadowplay",
+   "game bar",
+   "klip"
+  ]
+ },
+ "do:screen.replaysave": {
+  "category": "screen",
+  "summary": "Anında Tekrar'ın tuttuğunu, başka seçmediyseniz son 30 saniyeyi, video olarak kaydeder.",
+  "details": "Anında Tekrar'ın bellekte tuttuğu son anları Videolar içindeki Screen Recordings klasörüne 'Replay 2026-12-22 21.40.05.mp4' olarak kaydeder; Ayarlar › Ekran'da açıksa bilgisayarın sesi ve mikrofon da girer. Bir kart, Klasörde Göster ve Aç ile yerini gösterir. Video istediğiniz anda biter ve seçilen süreden en fazla bir saniye önce başlar. Yaprak ne kadar tuttuğunu gösterir. Anında Tekrar kapalıyken bir kart onu açmayı önerir; başladıktan hemen sonra henüz kaydedilecek bir şey olmayabilir. Aynı işi Ayarlar › Ekran'da değiştirebileceğiniz Ctrl+Alt+F10 yapar.",
+  "how": "Anında Tekrar açıkken Ekran çarkında KLİBİ KAYDET'i seçin, Ctrl+Alt+F10'a basın ya da tepsi menüsünde Kaydet: son 30 saniye'yi seçin.",
+  "worksOn": "",
+  "examples": [
+   "Bir futbol oyununda beklemediğiniz bir gol: kaybolmadan kaydedin.",
+   "Bilgisayarınız az önce tuhaf bir şey yaptı: BT ekibine göstermek için son anları kaydedin.",
+   "İzlediğiniz canlı yayının en güzel anını yeniden izlemek için saklayın."
+  ],
+  "keywords": [
+   "tekrarı kaydet",
+   "klibi kaydet",
+   "son 30 saniye",
+   "son dakikayı kaydet",
+   "oyunu kaydet",
+   "tekrar"
+  ]
+ },
  "do:screen.scroll": {
   "category": "screen",
   "summary": "Uzun bir sayfanın tamamının tek bir uzun ekran görüntüsünü alır: DropWheel sayfayı kaydırır ve gördüklerini birleştirir.",

@@ -277,7 +277,11 @@ public partial class App : Application
                 Log.Info($"{settings.VoiceShortcut} is already used by another program");
             if (!Screen.CircleWindow.RegisterShortcut())
                 Log.Info($"{settings.CircleShortcut} is already used by another program");
+            if (!Screen.InstantReplay.RegisterShortcut())
+                Log.Info($"{settings.ReplayShortcut} is already used by another program");
         });
+        if (settings.ReplayOn)
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => StartupParts.Run("Instant Replay", () => _ = Screen.InstantReplay.StartAsync(quiet: true)));
         StartupParts.Run("Snippets", Words.TextExpander.Start);
         _ = Task.Run(Shell.VirtualDrop.Tidy);
         var thumbnails = settings.ExplorerThumbnails;
@@ -551,6 +555,10 @@ public partial class App : Application
         drawItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Screen.DrawOverlay.Toggle(Screen.DrawBoard.Live, OpenFilesFromTray); };
         var recordItem = new MenuItem { Header = L.T(Screen.ScreenRecorder.IsRecording ? "Stop Recording" : "Record the Screen…") };
         recordItem.Click += (_, _) => { if (Screen.ScreenRecorder.IsRecording || !Shell.Packaged.Refuse()) Screen.ScreenRecorder.Toggle(OpenFilesFromTray); };
+        var replayItem = new MenuItem { Header = L.T("Instant Replay"), IsCheckable = true, IsChecked = Screen.InstantReplay.IsOn };
+        replayItem.Click += (_, _) => { if (Screen.InstantReplay.IsOn || !Shell.Packaged.Refuse()) Screen.InstantReplay.Toggle(); };
+        var saveReplayItem = new MenuItem { Header = L.F("Save the Last {0}", Screen.InstantReplay.Length(Screen.InstantReplay.Seconds)), IsEnabled = Screen.InstantReplay.IsOn };
+        saveReplayItem.Click += (_, _) => _ = Screen.InstantReplay.SaveAsync();
         var textItem = new MenuItem { Header = L.T("Text from the Screen…") };
         textItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Screen.ScreenTextWindow.Start(new Input.ScreenPoint(0, 0)); };
         var clipsItem = new MenuItem { Header = L.T("Clipboard History…") };
@@ -568,7 +576,7 @@ public partial class App : Application
         var focusItem = new MenuItem { Header = L.T(Screen.FocusMode.IsOn ? "End the Focus Session" : "Focus…") };
         focusItem.Click += (_, _) => { if (Screen.FocusMode.IsOn || !Shell.Packaged.Refuse()) Screen.FocusMode.Toggle(); };
         var screenMenu = new MenuItem { Header = L.T("Screen & Text") };
-        foreach (var item in new[] { snipItem, recordItem, drawItem, textItem, clipsItem, noteItem, timerItem })
+        foreach (var item in new[] { snipItem, recordItem, replayItem, saveReplayItem, drawItem, textItem, clipsItem, noteItem, timerItem })
             screenMenu.Items.Add(item);
         var workMenu = new MenuItem { Header = L.T("Work") };
         foreach (var item in new[] { captionsItem, meetingItem, stepsItem, focusItem })
@@ -786,6 +794,8 @@ public partial class App : Application
         Work.TimeTracker.Flush();
         // Windows shutting down ends DropWheel without Quit: a focus session gives the sound back and counts its minutes.
         Screen.FocusMode.Leave();
+        // FFmpeg stops with it; Instant Replay comes back on at the next start, as it was.
+        Screen.InstantReplay.Stop(remember: false);
         _tray?.Dispose();
         _instanceMutex?.Dispose();
         base.OnExit(e);

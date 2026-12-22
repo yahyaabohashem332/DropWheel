@@ -174,6 +174,8 @@ public sealed partial class SettingsWindow
         };
         panel.Children.Add(folder);
 
+        InstantReplaySettings(panel);
+
         panel.Children.Add(Text("Clipboard history", "Petal.Label").WithMargin(0, 18, 0, 0));
         panel.Children.Add(Switch("Keep a clipboard history", "What you copy (text, pictures and files) can be pasted again from the Clipboard wheel. Passwords that apps mark as private are never kept.", _s.KeepClipboardHistory, v => _s.KeepClipboardHistory = v, top: 6));
         panel.Children.Add(Switch("Remember it after DropWheel closes", "Kept on this PC beside the settings. Pinned clips are always remembered.", _s.RememberClipboardHistory, v => _s.RememberClipboardHistory = v));
@@ -329,6 +331,189 @@ public sealed partial class SettingsWindow
     }
 
     /// <summary>A shortcut row: click, then press the keys; with the default back and off.</summary>
+    /// <summary>Instant Replay: on or off, its shortcut, how long, how sharp, the sounds and the screen.</summary>
+    private void InstantReplaySettings(StackPanel panel)
+    {
+        panel.Children.Add(Text("Instant Replay", "Petal.Label").WithMargin(0, 18, 0, 0));
+        panel.Children.Add(Text("While it is on, the last moments of the screen and its sound are kept in memory, never on disk. When something worth keeping happens (in a game, a call or a demo), press the shortcut and they are saved as a video in the recordings folder.", "Petal.Caption").WithMargin(0, 4, 0, 0));
+        var on = (CheckBox)Switch("Keep the last moments", "Turned on again each time DropWheel starts, until you turn it off.", Screen.InstantReplay.IsOn || _s.ReplayOn, v =>
+        {
+            if (v)
+                _ = Screen.InstantReplay.StartAsync();
+            else
+                Screen.InstantReplay.Stop();
+        }, top: 6);
+        // A start that failed turns the switch back off; starting again after a change leaves it on.
+        void Reflect() => Dispatcher.BeginInvoke(() =>
+        {
+            bool want = Screen.InstantReplay.IsOn || _s.ReplayOn;
+            if (on.IsChecked != want)
+                on.IsChecked = want;
+        });
+        Screen.InstantReplay.Changed += Reflect;
+        Closed += (_, _) => Screen.InstantReplay.Changed -= Reflect;
+        panel.Children.Add(on);
+        panel.Children.Add(ShortcutRow(() => _s.ReplayShortcut, v => _s.ReplayShortcut = v, Screen.InstantReplay.RegisterShortcut, "Ctrl+Alt+F10"));
+
+        var memory = Text("", "Petal.Caption").WithMargin(150, 6, 0, 0);
+        var tooLong = Text("", "Petal.Caption").WithMargin(150, 2, 0, 0);
+        tooLong.SetResourceReference(TextBlock.ForegroundProperty, "Petal.Danger");
+        void Changed()
+        {
+            Save();
+            ShowMemory();
+            _ = Screen.InstantReplay.ApplyAsync();
+        }
+        panel.Children.Add(Row("Keep the last", ReplayLength(ShowMemory), 150, 10));
+        var size = Segments([(0, "As the screen"), (1080, "1080p"), (720, "720p")], _s.ReplayHeight is 0 or 720 ? _s.ReplayHeight : 1080);
+        size.Changed += v =>
+        {
+            _s.ReplayHeight = v;
+            Changed();
+        };
+        panel.Children.Add(Row("Picture size", size, 150, 8));
+        var fps = Segments([(60, "60"), (30, "30")], _s.ReplayFps == 30 ? 30 : 60);
+        fps.Changed += v =>
+        {
+            _s.ReplayFps = v;
+            Changed();
+        };
+        panel.Children.Add(Row("Pictures a second", fps, 150, 8));
+        var monitors = Screen.ScreenNative.Monitors();
+        if (monitors.Count > 1)
+        {
+            var screens = Choice(monitors.Select((m, i) => (i, L.F(i == 0 ? "Screen {0} (main) · {1} × {2}" : "Screen {0} · {1} × {2}", i + 1, m.Bounds.Width, m.Bounds.Height))), Math.Clamp(_s.ReplayScreen, 0, monitors.Count - 1));
+            screens.SelectionChanged += (_, _) =>
+            {
+                _s.ReplayScreen = ValueOf<int>(screens);
+                Changed();
+            };
+            panel.Children.Add(Row("Screen", screens, 150, 8));
+        }
+        panel.Children.Add(memory);
+        panel.Children.Add(tooLong);
+        void ShowMemory()
+        {
+            var screen = Screen.InstantReplay.Screen();
+            var (w, h) = Petal.Engines.Media.Replay.ReplayOptions.SizeFor(screen.Bounds.Width, screen.Bounds.Height, _s.ReplayHeight);
+            int fps = _s.ReplayFps == 30 ? 30 : 60, sounds = Screen.InstantReplay.SoundsWanted;
+            memory.Text = L.F("{0} × {1} · about {2} MB of memory", w, h, Screen.InstantReplay.MegabytesFor(w, h, fps, Screen.InstantReplay.Seconds, sounds));
+            int fit = Screen.InstantReplay.SecondsThatFit(w, h, fps, sounds);
+            tooLong.Text = fit < Screen.InstantReplay.Seconds
+                ? L.F("This PC can spare memory for {0} at this picture size. For longer, choose a smaller picture or 30 pictures a second.", Screen.InstantReplay.Length(fit))
+                : "";
+            tooLong.Visibility = fit < Screen.InstantReplay.Seconds ? Visibility.Visible : Visibility.Collapsed;
+        }
+        ShowMemory();
+        var encoder = Text("", "Petal.Caption").WithMargin(150, 2, 0, 0);
+        panel.Children.Add(encoder);
+        _ = ShowEncoderAsync();
+        async Task ShowEncoderAsync()
+        {
+            bool card = await Petal.Engines.Media.MediaEncoders.HardwareH264Async();
+            encoder.Text = L.T(card
+                ? "The graphics card encodes the picture as it comes, so a game keeps its speed."
+                : "This PC's graphics card doesn't encode video, so the processor does: 30 pictures a second at 720p at most.");
+        }
+        panel.Children.Add(Switch("Keep the PC's sound", "The game's or the call's sound goes into the video.", _s.ReplaySystemSound, v =>
+        {
+            _s.ReplaySystemSound = v;
+            ShowMemory();
+            _ = Screen.InstantReplay.ApplyAsync();
+        }, top: 10));
+        panel.Children.Add(Switch("Keep the microphone", "Your voice too, mixed with the PC's sound.", _s.ReplayMicrophone, v =>
+        {
+            _s.ReplayMicrophone = v;
+            ShowMemory();
+            _ = Screen.InstantReplay.ApplyAsync();
+        }));
+    }
+
+    /// <summary>
+    /// The length kept, anything from 5 seconds to 10 minutes: a slider in steps that grow with the length (5 seconds
+    /// under a minute, 15 up to five, 30 above), and a box to type any length exactly ("90", "1:30").
+    /// </summary>
+    private FrameworkElement ReplayLength(Action changed)
+    {
+        int[] steps = [.. Enumerable.Range(1, 12).Select(i => i * 5), .. Enumerable.Range(1, 16).Select(i => 60 + i * 15), .. Enumerable.Range(1, 10).Select(i => 300 + i * 30)];
+        int Nearest(int seconds) => Enumerable.Range(0, steps.Length).MinBy(i => Math.Abs(steps[i] - seconds));
+        var slider = new Slider
+        {
+            Minimum = 0,
+            Maximum = steps.Length - 1,
+            Value = Nearest(Screen.InstantReplay.Seconds),
+            SmallChange = 1,
+            LargeChange = 4,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = L.T("From 5 seconds to 10 minutes"),
+        };
+        var box = new TextBox
+        {
+            Width = 72,
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            FlowDirection = FlowDirection.LeftToRight,
+            Text = Screen.InstantReplay.Clock(Screen.InstantReplay.Seconds),
+            ToolTip = L.T("Type any length: 90 for 90 seconds, or 1:30"),
+        };
+        var said = Text(Screen.InstantReplay.Length(Screen.InstantReplay.Seconds), "Petal.Caption").WithMargin(12, 0, 0, 0);
+        said.VerticalAlignment = VerticalAlignment.Center;
+        bool moving = false;
+        void Use(int seconds)
+        {
+            Screen.InstantReplay.SetLength(seconds);
+            said.Text = Screen.InstantReplay.Length(Screen.InstantReplay.Seconds);
+            SaveSoon();
+            changed();
+        }
+        slider.ValueChanged += (_, e) =>
+        {
+            if (moving)
+                return;
+            int seconds = steps[(int)Math.Round(e.NewValue)];
+            box.Text = Screen.InstantReplay.Clock(seconds);
+            box.ClearValue(Control.BorderBrushProperty);
+            Use(seconds);
+        };
+        void Typed()
+        {
+            if (Screen.InstantReplay.ParseLength(box.Text) is not { } seconds)
+            {
+                box.SetResourceReference(Control.BorderBrushProperty, "Petal.Danger");
+                return;
+            }
+            box.ClearValue(Control.BorderBrushProperty);
+            box.Text = Screen.InstantReplay.Clock(seconds);
+            // The slider goes near it without changing what was typed.
+            moving = true;
+            slider.Value = Nearest(seconds);
+            moving = false;
+            Use(seconds);
+        }
+        box.LostKeyboardFocus += (_, _) => Typed();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Typed();
+                e.Handled = true;
+            }
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        Grid.SetColumn(box, 1);
+        Grid.SetColumn(said, 2);
+        grid.Children.Add(slider);
+        grid.Children.Add(box);
+        grid.Children.Add(said);
+        return grid;
+    }
+
     private UIElement ShortcutRow(Func<string> get, Action<string> set, Func<bool> register, string usual)
     {
         var warning = Text("", "Petal.Caption");

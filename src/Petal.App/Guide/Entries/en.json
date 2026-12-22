@@ -2929,6 +2929,53 @@
    "gif"
   ]
  },
+ "do:screen.replay": {
+  "category": "screen",
+  "summary": "Keeps the last moments of the screen and its sound in memory, so one shortcut saves what just happened as a video.",
+  "details": "Turn it on and DropWheel keeps the last 30 seconds of the screen, with the PC's sound, in memory and never on disk; older moments make way for new ones. When something worth keeping happens, in a game, a call or a demo, press Ctrl+Alt+F10 (or choose SAVE REPLAY on the Screen wheel, or Save the Last 30 Seconds in the tray menu) and they are saved as 'Replay 2026-12-22 21.40.05.mp4' in the Screen Recordings folder inside Videos; a card shows where with Show in Folder and Open. The graphics card encodes the picture as it comes, so a game keeps its speed; on a PC whose card doesn't encode video the processor does, at 720p and 30 pictures a second at most. In Settings › Screen choose how long to keep, any length from 5 seconds to 10 minutes (drag the slider or type it, such as 1:30), the picture's size (the screen's own, 1080p or 720p), 60 or 30 pictures a second, the PC's sound and the microphone, and which screen when there are several; the line below says how much memory that takes, and at most a quarter of the PC's memory is used: when a long length at a large picture needs more, it says how long fits. It comes back on each time DropWheel starts until you turn it off. The petal REPLAY turns it on and off. It needs FFmpeg and Windows 10 version 1903 or later.",
+  "how": "Choose REPLAY on the Screen wheel (or Instant Replay in the tray menu, or turn on Keep the last moments in Settings › Screen); then press Ctrl+Alt+F10 whenever you want the last moments.",
+  "worksOn": "",
+  "examples": [
+   "You win a hard round in a game you weren't recording: press Ctrl+Alt+F10 and the last 30 seconds are a video.",
+   "An app shows an error and closes before you can read it: save the last moments and watch them slowly.",
+   "A funny moment in a video call with family: keep it as an MP4 to send to them later."
+  ],
+  "keywords": [
+   "instant replay",
+   "save last 30 seconds",
+   "clip that",
+   "game clip",
+   "replay buffer",
+   "shadowplay",
+   "game bar",
+   "record what just happened",
+   "highlight",
+   "gameplay clip",
+   "save the moment",
+   "save last 10 minutes"
+  ]
+ },
+ "do:screen.replaysave": {
+  "category": "screen",
+  "summary": "Saves what Instant Replay kept, the last 30 seconds unless you chose otherwise, as a video.",
+  "details": "Saves the last moments Instant Replay keeps in memory as 'Replay 2026-12-22 21.40.05.mp4' in the Screen Recordings folder inside Videos, with the PC's sound and the microphone if they are on in Settings › Screen; a card shows where with Show in Folder and Open. The video ends at the moment you asked and starts at most a second earlier than the length chosen. The petal shows how long it keeps. When Instant Replay is off a card offers to turn it on; just after it starts there may be nothing to save yet. The same is done by Ctrl+Alt+F10, which you can change in Settings › Screen.",
+  "how": "Choose SAVE REPLAY on the Screen wheel, press Ctrl+Alt+F10, or choose Save the Last 30 Seconds in the tray menu, while Instant Replay is on.",
+  "worksOn": "",
+  "examples": [
+   "A goal you didn't expect in a football game: save it before it is gone.",
+   "Your PC did something strange a moment ago: save the last moments to show the IT team.",
+   "Keep the best moment of a live stream you were watching, to watch again."
+  ],
+  "keywords": [
+   "save replay",
+   "save clip",
+   "clip last 30 seconds",
+   "save last minute",
+   "save gameplay",
+   "replay",
+   "clip it"
+  ]
+ },
  "do:screen.scroll": {
   "category": "screen",
   "summary": "Takes one tall screenshot of a whole long page: DropWheel scrolls it and joins what it sees.",

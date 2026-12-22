@@ -3031,6 +3031,49 @@
    "gif"
   ]
  },
+ "do:screen.replay": {
+  "category": "screen",
+  "summary": "Menyimpan saat-saat terakhir layar dan suaranya di memori, sehingga satu pintasan menyimpan apa yang baru saja terjadi sebagai video.",
+  "details": "Nyalakan dan DropWheel menyimpan 30 detik terakhir layar, bersama suara PC, di memori dan tidak pernah di disk; saat-saat lama memberi tempat bagi yang baru. Saat terjadi sesuatu yang layak disimpan, dalam game, panggilan, atau demo, tekan Ctrl+Alt+F10 (atau pilih SIMPAN KLIP di roda Layar, atau Simpan 30 detik Terakhir di menu baki) dan semuanya disimpan sebagai 'Replay 2026-12-22 21.40.05.mp4' di folder Screen Recordings di dalam Videos; sebuah kartu menunjukkan tempatnya dengan Tampilkan di Folder dan Buka. Kartu grafis mengodekan gambar saat datang, sehingga game tetap secepat biasanya; di PC yang kartunya tidak mengodekan video, prosesor yang melakukannya, paling banyak 720p dan 30 gambar per detik. Di Pengaturan › Layar pilih berapa lama disimpan, durasi apa saja dari 5 detik sampai 10 menit (geser penggeser atau ketik, misalnya 1:30), ukuran gambar (ukuran layar, 1080p, atau 720p), 60 atau 30 gambar per detik, suara PC dan mikrofon, serta layar mana jika ada beberapa; baris di bawahnya menyebut berapa memori yang dipakai; paling banyak seperempat memori PC yang digunakan, dan jika durasi panjang pada gambar besar butuh lebih, baris itu menyebut berapa lama yang muat. Menyala lagi setiap kali DropWheel dimulai sampai Anda mematikannya. Kelopak ULANG menyalakan dan mematikannya. Perlu FFmpeg dan Windows 10 versi 1903 atau lebih baru.",
+  "how": "Pilih ULANG di roda Layar (atau Putar Ulang Instan di menu baki, atau nyalakan Simpan saat-saat terakhir di Pengaturan › Layar); lalu tekan Ctrl+Alt+F10 kapan pun Anda ingin saat-saat terakhir.",
+  "worksOn": "",
+  "examples": [
+   "Anda memenangkan ronde sulit dalam game yang tidak direkam: tekan Ctrl+Alt+F10 dan 30 detik terakhir menjadi video.",
+   "Sebuah aplikasi menampilkan galat lalu tertutup sebelum sempat dibaca: simpan saat-saat terakhir dan tonton perlahan.",
+   "Momen lucu dalam panggilan video dengan keluarga: simpan sebagai MP4 untuk dikirim nanti."
+  ],
+  "keywords": [
+   "putar ulang instan",
+   "simpan 30 detik terakhir",
+   "klip game",
+   "rekam yang baru terjadi",
+   "momen terbaik",
+   "replay",
+   "shadowplay",
+   "game bar",
+   "klip"
+  ]
+ },
+ "do:screen.replaysave": {
+  "category": "screen",
+  "summary": "Menyimpan apa yang disimpan Putar Ulang Instan, 30 detik terakhir kecuali Anda memilih lain, sebagai video.",
+  "details": "Menyimpan saat-saat terakhir yang disimpan Putar Ulang Instan di memori sebagai 'Replay 2026-12-22 21.40.05.mp4' di folder Screen Recordings di dalam Videos, dengan suara PC dan mikrofon jika dinyalakan di Pengaturan › Layar; sebuah kartu menunjukkan tempatnya dengan Tampilkan di Folder dan Buka. Video berakhir pada saat Anda memintanya dan dimulai paling lama satu detik sebelum durasi yang dipilih. Kelopak menunjukkan berapa lama yang disimpan. Saat Putar Ulang Instan mati, sebuah kartu menawarkan untuk menyalakannya; tepat setelah dimulai mungkin belum ada yang bisa disimpan. Hal yang sama dilakukan Ctrl+Alt+F10, yang bisa diubah di Pengaturan › Layar.",
+  "how": "Selagi Putar Ulang Instan menyala, pilih SIMPAN KLIP di roda Layar, tekan Ctrl+Alt+F10, atau pilih Simpan 30 detik Terakhir di menu baki.",
+  "worksOn": "",
+  "examples": [
+   "Gol yang tak terduga dalam game sepak bola: simpan sebelum hilang.",
+   "PC Anda melakukan hal aneh barusan: simpan saat-saat terakhir untuk ditunjukkan ke tim TI.",
+   "Simpan momen terbaik siaran langsung yang Anda tonton, untuk ditonton lagi."
+  ],
+  "keywords": [
+   "simpan replay",
+   "simpan klip",
+   "30 detik terakhir",
+   "simpan menit terakhir",
+   "simpan permainan",
+   "putar ulang"
+  ]
+ },
  "do:screen.scroll": {
   "category": "screen",
   "summary": "Mengambil satu cuplikan layar panjang dari seluruh halaman yang panjang: DropWheel menggulirnya dan menyambung apa yang dilihatnya.",
