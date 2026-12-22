@@ -186,13 +186,15 @@ internal static class SearchService
         {
             try
             {
-                if (DateTime.UtcNow - _lastScan > ScanEvery)
+                // In game mode the index waits (a game played with a controller leaves the PC looking idle), unless asked to hurry.
+                bool game = Screen.GameMode.IsOn;
+                if (!game && DateTime.UtcNow - _lastScan > ScanEvery)
                 {
                     _indexer!.Scan(Folders, stop);
                     _lastScan = DateTime.UtcNow;
                     Changed?.Invoke();
                 }
-                if (Idle() || DateTime.UtcNow < _busyUntil)
+                if (!game && Idle() || DateTime.UtcNow < _busyUntil)
                 {
                     if (_indexer!.ReadNextAsync(stop).GetAwaiter().GetResult())
                     {

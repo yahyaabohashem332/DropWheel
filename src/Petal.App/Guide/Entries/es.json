@@ -2836,6 +2836,70 @@
    "alertas"
   ]
  },
+ "do:system.quiet": {
+  "category": "system",
+  "summary": "Activa el No molestar de Windows (una sesión de concentración) mientras juegas o trabajas, hasta cuatro horas, y lo apaga.",
+  "details": "No molestar inicia una sesión de concentración en Windows: las notificaciones esperan en silencio en el centro de notificaciones en lugar de aparecer en pantalla, y las aplicaciones de la barra de tareas dejan de parpadear, hasta cuatro horas o hasta que lo elijas de nuevo. Una tarjeta dice hasta cuándo. Es la sesión de concentración del propio Windows, así que también termina desde el reloj de la barra de tareas o el centro de notificaciones, y el pétalo muestra si está activa, la haya iniciado quien la haya iniciado. Necesita Windows 11 (2022 o posterior); en Windows 10 el pétalo aparece atenuado y dice Requiere Windows 11. Qué notificaciones pueden pasar igualmente (alarmas, llamadas, aplicaciones que elegiste) se ajusta en Configuración de Windows › Sistema › Notificaciones.",
+  "how": "Elige SILENCIO en la rueda Juego (o añádelo a cualquier rueda); elígelo de nuevo para apagarlo.",
+  "worksOn": "",
+  "examples": [
+   "Va a empezar una partida clasificatoria: SILENCIO mantiene fuera de la pantalla los avisos de chat y de correo hasta que termine.",
+   "Grabas un vídeo de juego: no aparece ninguna notificación en medio.",
+   "Dos horas de estudio: las notificaciones esperan en el centro de notificaciones hasta que termines."
+  ],
+  "keywords": [
+   "no molestar",
+   "sesión de concentración",
+   "silenciar notificaciones",
+   "ocultar notificaciones",
+   "asistente de concentración",
+   "modo juego",
+   "do not disturb",
+   "focus session"
+  ]
+ },
+ "do:system.discord": {
+  "category": "system",
+  "summary": "Silencia el sonido de Discord, las voces y los avisos, y lo devuelve, sin tocar el sonido del juego ni tu micrófono.",
+  "details": "Silenciar Discord hace lo que hace el interruptor propio de Discord en el mezclador de volumen de Windows: todo lo que reproduce Discord (las personas del canal de voz, los sonidos de mensajes, las llamadas sonando) se calla en cada altavoz y auricular, y vuelve cuando lo eliges de nuevo. El juego, la música y el resto del PC conservan su sonido, y tu micrófono no se toca: los demás te siguen oyendo (para silenciarte a ti, usa MICRO). El pétalo muestra si Discord está silenciado. Discord solo aparece en el mezclador después de haber emitido un sonido desde que se inició; hasta entonces el pétalo aparece atenuado y dice Discord no tiene sonido abierto. Las versiones de prueba de Discord (PTB y Canary) también se silencian.",
+  "how": "Elige DISCORD en la rueda Juego (o añádelo a cualquier rueda); elígelo de nuevo para oír Discord.",
+  "worksOn": "",
+  "examples": [
+   "Una cinemática con diálogos: silencia a tus amigos del canal de voz un minuto y luego devuélvelos.",
+   "Los avisos de mensajes no paran durante una partida: calla Discord sin salir del canal.",
+   "Retransmites un juego: las voces de Discord quedan fuera de lo que tus espectadores oyen por tus altavoces."
+  ],
+  "keywords": [
+   "silenciar discord",
+   "sonido de discord",
+   "callar discord",
+   "volumen del chat de voz",
+   "volumen de una aplicación",
+   "mezclador de volumen",
+   "mute discord"
+  ]
+ },
+ "do:system.gamemode": {
+  "category": "system",
+  "summary": "El trabajo propio de DropWheel cede el paso al juego: el índice de búsqueda espera, las conversiones y la IA van por debajo de él, y las tarjetas que aparecen solas esperan.",
+  "details": "El modo juego trata de DropWheel, nunca del juego. Mientras está activo, el índice de búsqueda deja de leer tus carpetas (un juego con mando deja quietos el teclado y el ratón, y parecía un PC que nadie usaba); DropWheel y los programas que inicia (FFmpeg para las conversiones, los servidores de los modelos de IA) van por debajo del juego, así que Windows le da el procesador primero al juego; y las tarjetas que aparecen solas (una actualización, el Repaso de hoy) esperan hasta que se apague. Todo lo que pides sigue ejecutándose, solo que detrás del juego. Mientras DropWheel graba la pantalla, conserva su lugar para que el vídeo mantenga el ritmo. Se activa solo cuando un juego o una película llena la pantalla (Configuración › Pantalla y texto › Modo juego) y se apaga cuando deja de hacerlo; apagarlo desde la rueda lo deja apagado para ese juego.",
+  "how": "Elige MODO JUEGO en la rueda Juego (o añádelo a cualquier rueda); también se activa solo cuando un juego llena la pantalla.",
+  "worksOn": "",
+  "examples": [
+   "Conviertes un vídeo largo mientras juegas: sigue detrás del juego sin quitarle fotogramas.",
+   "Un juego con mando: DropWheel ya no cree que el PC está inactivo ni empieza a indexar archivos.",
+   "Sale una actualización durante una partida: la tarjeta espera tras el punto del icono de la bandeja hasta que termines."
+  ],
+  "keywords": [
+   "modo juego",
+   "rendimiento al jugar",
+   "pausar trabajo en segundo plano",
+   "prioridad baja",
+   "detener indexación",
+   "sin ventanas al jugar",
+   "game mode"
+  ]
+ },
  "do:system.bluetooth": {
   "category": "system",
   "summary": "Activa o desactiva el Bluetooth.",
@@ -2932,6 +2996,47 @@
    "copiar pantalla",
    "recortar pantalla",
    "pantallazo"
+  ]
+ },
+ "do:screen.quickshot": {
+  "category": "screen",
+  "summary": "Guarda toda la pantalla y la copia al instante, sin abrir nada sobre el juego; una tarjeta dice dónde.",
+  "details": "Captura rápida toma la pantalla donde está el puntero en cuanto se cierra la rueda, la guarda como 'Screenshot 2026-12-23 21.40.05.png' en la carpeta Capturas de pantalla dentro de Imágenes y la pone en el portapapeles para pegarla donde quieras; una pequeña tarjeta en la esquina muestra dónde, con Mostrar en la carpeta, Abrir y Añadir fondo. No se abre nada sobre lo que estabas haciendo, así que el juego sigue como estaba. PANTALLA hace lo mismo pero abre la rueda de conversión sobre la imagen, y RECORTE te deja arrastrar sobre una parte de la pantalla.",
+  "how": "Elige CAPTURA RÁPIDA en la rueda Juego (o añádelo a cualquier rueda).",
+  "worksOn": "",
+  "examples": [
+   "Un paisaje precioso en un juego de mundo abierto: guárdalo sin salir del juego.",
+   "Tu puntuación en la pantalla final: guardada y en el portapapeles, lista para pegar en un chat.",
+   "Un fallo que acabas de encontrar en un juego: una imagen de la pantalla para enviar a sus creadores."
+  ],
+  "keywords": [
+   "captura rápida",
+   "captura de juego",
+   "guardar pantalla",
+   "impr pant",
+   "capturar pantalla",
+   "copiar pantalla"
+  ]
+ },
+ "do:screen.fps": {
+  "category": "screen",
+  "summary": "Muestra cuántas imágenes por segundo pone en pantalla el juego en primer plano, y su 1 % bajo, en una esquina; no se inyecta nada en el juego.",
+  "details": "El contador de fotogramas muestra, en un pequeño panel en una esquina de la pantalla del juego, los fotogramas del último segundo, en verde desde 60, en amarillo desde 30 y en rojo por debajo, y el 1 % bajo: la tasa de la centésima más lenta de los fotogramas de los últimos diez segundos, que es lo que se siente como un tirón. No se inyecta nada en el juego, así que el antitrampas no tiene nada que objetar: Windows avisa a DropWheel, mediante la captura de ventanas que usan los grabadores de pantalla, cada vez que la ventana del juego muestra una imagen nueva, y las imágenes se sueltan al instante. Sigue a la ventana que esté en primer plano, y una ventana que no cambia muestra 0. Cuenta lo que llega a la pantalla, así que nunca muestra más que la frecuencia de la propia pantalla (60, 144…), y un juego en pantalla completa exclusiva puede no mostrar nada: juégalo en ventana sin bordes. El panel deja pasar los clics y queda fuera de capturas y grabaciones. Su esquina se elige en Configuración › Pantalla y texto › Modo juego.",
+  "how": "Elige FPS en la rueda Juego (o añádelo a cualquier rueda); elígelo de nuevo para ocultarlo.",
+  "worksOn": "",
+  "examples": [
+   "Pruebas ajustes gráficos: ves al instante si las sombras en alto te mantienen por encima de 60.",
+   "Un juego que se nota a tirones a 90 estables: el 1 % bajo muestra los tirones que la media oculta.",
+   "Comprobar que un juego limitado aguanta de verdad sus 144."
+  ],
+  "keywords": [
+   "contador de fps",
+   "tasa de fotogramas",
+   "fotogramas por segundo",
+   "1 % bajo",
+   "tirones",
+   "superposición de rendimiento",
+   "mostrar fps"
   ]
  },
  "do:screen.full": {

@@ -2884,6 +2884,70 @@
    "pesan"
   ]
  },
+ "do:system.quiet": {
+  "category": "system",
+  "summary": "Menyalakan jangan ganggu di Windows (sesi fokus) selagi Anda bermain atau bekerja, hingga empat jam, lalu mematikannya lagi.",
+  "details": "Jangan Ganggu memulai sesi fokus di Windows: notifikasi menunggu dengan tenang di pusat notifikasi alih-alih muncul di layar, dan aplikasi di taskbar berhenti berkedip, hingga empat jam atau sampai Anda memilihnya lagi. Sebuah kartu memberi tahu sampai kapan. Ini adalah sesi fokus milik Windows sendiri, jadi juga bisa diakhiri dari jam di taskbar atau pusat notifikasi, dan kelopak menunjukkan apakah sedang aktif, di mana pun dimulai. Perlu Windows 11 (2022 atau lebih baru); di Windows 10 kelopak tampak redup dan bertuliskan Perlu Windows 11. Notifikasi mana yang tetap boleh muncul (alarm, panggilan, aplikasi pilihan Anda) diatur di Pengaturan Windows › Sistem › Notifikasi.",
+  "how": "Pilih SENYAP di roda Game (atau tambahkan ke roda mana pun); pilih lagi untuk mematikannya.",
+  "worksOn": "",
+  "examples": [
+   "Pertandingan ranked akan dimulai: SENYAP menjauhkan pop-up obrolan dan peringatan email dari layar sampai selesai.",
+   "Merekam video gameplay: tidak ada notifikasi yang muncul di tengahnya.",
+   "Dua jam belajar: notifikasi menunggu di pusat notifikasi sampai Anda selesai."
+  ],
+  "keywords": [
+   "jangan ganggu",
+   "sesi fokus",
+   "senyapkan notifikasi",
+   "sembunyikan notifikasi",
+   "bantuan fokus",
+   "mode game",
+   "do not disturb",
+   "focus session"
+  ]
+ },
+ "do:system.discord": {
+  "category": "system",
+  "summary": "Membisukan suara Discord, suara orang dan notifikasinya, lalu mengembalikannya, tanpa mengubah suara game dan mikrofon Anda.",
+  "details": "Bisukan Discord melakukan apa yang dilakukan sakelar Discord sendiri di mixer volume Windows: semua yang diputar Discord (orang di saluran suara, suara pesan, panggilan berdering) senyap di setiap speaker dan headset, dan kembali saat Anda memilihnya lagi. Game, musik, dan bagian PC lainnya tetap bersuara, dan mikrofon Anda tidak disentuh: orang lain tetap mendengar Anda (untuk membisukan diri sendiri, gunakan MIK). Kelopak menunjukkan apakah Discord sedang dibisukan. Discord baru muncul di mixer setelah mengeluarkan suara sejak dijalankan; sampai saat itu kelopak tampak redup dan bertuliskan Discord tidak sedang punya suara. Versi uji Discord (PTB dan Canary) juga dibisukan.",
+  "how": "Pilih DISCORD di roda Game (atau tambahkan ke roda mana pun); pilih lagi untuk mendengar Discord.",
+  "worksOn": "",
+  "examples": [
+   "Cut-scene dengan dialog: bisukan teman di saluran suara selama semenit, lalu kembalikan.",
+   "Suara pesan terus berbunyi selama pertandingan: senyapkan Discord tanpa keluar dari saluran.",
+   "Anda melakukan streaming game: suara Discord tidak ikut terdengar penonton dari speaker Anda."
+  ],
+  "keywords": [
+   "bisukan discord",
+   "suara discord",
+   "senyapkan discord",
+   "volume obrolan suara",
+   "volume aplikasi",
+   "mixer volume",
+   "mute discord"
+  ]
+ },
+ "do:system.gamemode": {
+  "category": "system",
+  "summary": "Pekerjaan DropWheel sendiri memberi jalan bagi game: indeks pencarian menunggu, konversi dan AI berjalan di bawahnya, dan kartu yang muncul sendiri menunggu.",
+  "details": "Mode Game menyangkut DropWheel sendiri, bukan game-nya. Selama aktif, indeks pencarian berhenti membaca folder Anda (game yang dimainkan dengan kontroler membuat keyboard dan mouse diam, sehingga PC tampak tidak dipakai); DropWheel dan program yang dijalankannya (FFmpeg untuk konversi, server model AI) berjalan di bawah game, sehingga Windows memberi prosesor ke game lebih dulu; dan kartu yang muncul sendiri (pembaruan, Ulasan Hari Ini) menunggu sampai mode dimatikan. Apa pun yang Anda minta tetap berjalan, hanya di belakang game. Saat DropWheel merekam layar, ia mempertahankan posisinya agar waktu video tetap tepat. Mode ini menyala sendiri saat game atau film memenuhi layar (Pengaturan › Layar & Teks › Mode game) dan mati saat tidak lagi; mematikannya dari roda membuatnya tetap mati untuk game itu.",
+  "how": "Pilih MODE GAME di roda Game (atau tambahkan ke roda mana pun); juga menyala sendiri saat game memenuhi layar.",
+  "worksOn": "",
+  "examples": [
+   "Mengonversi video panjang sambil bermain: terus berjalan di belakang game tanpa mengambil frame-nya.",
+   "Game yang dimainkan dengan kontroler: DropWheel tidak lagi mengira PC menganggur lalu mulai mengindeks file.",
+   "Pembaruan keluar saat pertandingan: kartu menunggu di balik titik ikon baki sampai Anda selesai."
+  ],
+  "keywords": [
+   "mode game",
+   "performa saat bermain",
+   "jeda pekerjaan latar",
+   "prioritas rendah",
+   "hentikan pengindeksan",
+   "tanpa pop-up saat bermain",
+   "game mode"
+  ]
+ },
  "do:system.bluetooth": {
   "category": "system",
   "summary": "Menyalakan atau mematikan Bluetooth.",
@@ -2983,6 +3047,47 @@
    "salin layar",
    "potong layar",
    "ambil gambar layar"
+  ]
+ },
+ "do:screen.quickshot": {
+  "category": "screen",
+  "summary": "Menyimpan dan menyalin seluruh layar sekaligus, tanpa membuka apa pun di atas game; sebuah kartu memberi tahu letaknya.",
+  "details": "Tangkapan Layar Cepat mengambil layar tempat penunjuk berada begitu roda tertutup, menyimpannya sebagai 'Screenshot 2026-12-23 21.40.05.png' di folder Screenshots di dalam Pictures, dan menaruhnya di clipboard untuk ditempel di mana saja; kartu kecil di sudut menunjukkan letaknya, dengan Tampilkan di Folder, Buka, dan Tambah Latar Belakang. Tidak ada yang dibuka di atas apa yang sedang Anda lakukan, jadi game berjalan seperti semula. LAYAR melakukan hal yang sama tetapi membuka roda konversi pada gambar, dan CUPLIK memungkinkan Anda menyeret di atas sebagian layar.",
+  "how": "Pilih TANGKAP CEPAT di roda Game (atau tambahkan ke roda mana pun).",
+  "worksOn": "",
+  "examples": [
+   "Pemandangan indah di game dunia terbuka: simpan tanpa meninggalkan game.",
+   "Skor Anda di layar akhir: tersimpan dan ada di clipboard, siap ditempel ke obrolan.",
+   "Bug yang baru saja Anda temui di game: gambar layar untuk dikirim ke pembuatnya."
+  ],
+  "keywords": [
+   "tangkapan layar cepat",
+   "screenshot game",
+   "simpan layar",
+   "print screen",
+   "tangkap layar",
+   "salin layar"
+  ]
+ },
+ "do:screen.fps": {
+  "category": "screen",
+  "summary": "Menampilkan berapa gambar per detik yang ditaruh game di depan ke layar, dan 1% low-nya, di sudut; tidak ada yang dimasukkan ke dalam game.",
+  "details": "Penghitung Frame menampilkan, di panel kecil di sudut layar game, frame detik terakhir, hijau mulai 60, kuning mulai 30, dan merah di bawahnya, serta 1% low: laju seperseratus frame paling lambat dari sepuluh detik terakhir, yang terasa sebagai patah-patah. Tidak ada yang dimasukkan ke dalam game, jadi anti-cheat tidak punya alasan untuk keberatan: Windows memberi tahu DropWheel, lewat tangkapan jendela yang dipakai perekam layar, setiap kali jendela game menampilkan gambar baru, dan gambarnya sendiri langsung dilepas. Ia mengikuti jendela mana pun yang ada di depan, dan jendela yang tidak berubah menampilkan 0. Karena menghitung apa yang sampai ke layar, ia tidak pernah melebihi laju layar itu sendiri (60, 144…), dan game dalam layar penuh eksklusif mungkin tidak menampilkan apa-apa: mainkan tanpa bingkai. Panel meneruskan klik dan tidak ikut dalam tangkapan layar maupun rekaman. Sudutnya dipilih di Pengaturan › Layar & Teks › Mode game.",
+  "how": "Pilih FPS di roda Game (atau tambahkan ke roda mana pun); pilih lagi untuk menyembunyikannya.",
+  "worksOn": "",
+  "examples": [
+   "Menguji pengaturan grafis: langsung lihat apakah bayangan tinggi membuat Anda tetap di atas 60.",
+   "Game yang terasa patah-patah di 90 yang stabil: 1% low menunjukkan patah-patah yang disembunyikan rata-rata.",
+   "Memastikan game yang dibatasi benar-benar bertahan di 144."
+  ],
+  "keywords": [
+   "penghitung fps",
+   "frame rate",
+   "frame per detik",
+   "1% low",
+   "patah-patah",
+   "overlay performa",
+   "tampilkan fps"
   ]
  },
  "do:screen.full": {

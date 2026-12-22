@@ -75,6 +75,9 @@ public sealed class ReplayCapture : IDisposable
 
     public bool Running => _process is { HasExited: false };
 
+    /// <summary>The FFmpeg that keeps the moments, while it runs.</summary>
+    public int? ProcessId => Running ? _process!.Id : null;
+
     /// <summary>The bytes a second the stream takes, for the memory it needs.</summary>
     public long BytesPerSecond => Kbps * 1000L / 8;
 

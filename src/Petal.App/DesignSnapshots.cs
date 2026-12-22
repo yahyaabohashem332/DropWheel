@@ -1062,6 +1062,9 @@ internal static partial class DesignSnapshots
         ("livetranslate", () => Screen.LiveTranslation.ForSnapshot(Localization.L.IsArabic
             ? ["العجوز مارا", "سقط الجسر المؤدي إلى الشمال في العاصفة. عليك أن تجد طريقاً آخر لعبور النهر قبل حلول الليل."]
             : ["La vieja Mara", "El puente hacia el norte cayó en la tormenta. Debes encontrar otro camino para cruzar el río antes del anochecer."])),
+        ("fps", Screen.FpsMeter.ForSnapshot),
+        // Screen & Text all the way down (Instant Replay, game mode and the frame counter come last).
+        ("settingsscreen", () => Settings.SettingsWindow.ForPage(8, 1680, 4400)),
         ("savedreplay", () => Hud.HudCard.SavedForSnapshot("Replay saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Screen Recordings", "Replay 2026-12-22 21.40.05.mp4"), Localization.L.F("The last {0}", Screen.InstantReplay.Length(30)))),
         ("savedrecording", () => Hud.HudCard.SavedForSnapshot("Recording saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Recording 2026-10-23 09.42.30.mp4"), Localization.L.T("The camera couldn't be added; the recording is saved without it."))),
         ("timer", Private<Screen.TimerWindow>),
@@ -1421,6 +1424,10 @@ internal static partial class DesignSnapshots
         Shot("ring-work", () => wheel.Snapshot([], WheelMode.Conversions, 0, background, pages: work, page: 0, keyboard: true));
         Shot("ring-work-spaces", () => wheel.Snapshot([], WheelMode.Conversions, null, background, pages: work, page: 0,
             openGroup: s.Wheels.First(w => w.Template == "work").Items.FindIndex(e => e.Kind == Wheels.EntryKind.Workspaces)));
+        // The Game wheel, its petals named, and with Do Not Disturb under the pointer.
+        RingPage[] game = [Of("game"), Of("work")];
+        Shot("ring-game", () => wheel.Snapshot([], WheelMode.Conversions, null, background, pages: game, page: 0, keyboard: true));
+        Shot("ring-game-hover", () => wheel.Snapshot([], WheelMode.Conversions, 4, background, pages: game, page: 0));
         // A file with more conversions than one ring holds (a PDF has 14): a second ring, with the keys, the names below,
         // and with nine favourites more (24 petals).
         Shot("two-rings-keys", () => wheel.Snapshot(files, WheelMode.Conversions, 6, background, keyboard: true));

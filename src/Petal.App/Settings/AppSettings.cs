@@ -210,6 +210,12 @@ public sealed class AppSettings
     /// <summary>Turns Live Translation (a game's text translated over it as it changes) on and off.</summary>
     public string LiveTranslateShortcut { get; set; } = "Ctrl+Win+T";
 
+    /// <summary>Game mode turns on by itself while a game or a film fills the screen.</summary>
+    public bool GameModeAuto { get; set; } = true;
+
+    /// <summary>The corner of the screen the frame counter sits in: "TopLeft", "TopRight", "BottomLeft" or "BottomRight".</summary>
+    public string FpsCorner { get; set; } = "TopRight";
+
     /// <summary>What Make Shorts last cut: "talk" (a talk, an interview, a lesson) or "game" (a gameplay recording).</summary>
     public string ShortsKind { get; set; } = "talk";
 

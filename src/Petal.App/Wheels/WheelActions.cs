@@ -172,6 +172,44 @@ public static class WheelActions
                     c.Host.Card(c.At, Localization.L.T("Bluetooth"), Localization.L.T("Windows didn't allow the change."), false);
             },
         },
+        new("system.quiet", "QUIET", "Do Not Disturb", "bellOff", "Windows holds notifications (a focus session) while you play or work, up to four hours, until you turn it off.", "Windows")
+        {
+            State = () => SystemToggles.IsQuiet,
+            Unavailable = () => SystemToggles.CanQuiet ? null : "Needs Windows 11",
+            Run = c =>
+            {
+                bool on = !(SystemToggles.IsQuiet ?? false);
+                if (!SystemToggles.SetQuiet(on))
+                    c.Host.Card(c.At, Localization.L.T("Windows didn't change it"), Localization.L.T("Do not disturb can also be turned on in the notification centre."), false);
+                else if (on)
+                    c.Host.Card(c.At, Localization.L.T("Do not disturb"), Localization.L.F("Notifications wait until {0}, or until you turn it off.", DateTime.Now.Add(SystemToggles.QuietFor).ToString("t")), true);
+                return Task.CompletedTask;
+            },
+        },
+        new("system.discord", "DISCORD", "Mute Discord", "headphones", "Silence Discord's sound (voices and pings) or bring it back, leaving the game's sound and your microphone as they are.", "Windows")
+        {
+            State = () => SystemToggles.IsAppMuted(SystemToggles.Discord),
+            Unavailable = () => SystemToggles.IsAppMuted(SystemToggles.Discord) is null ? "Discord has no sound open" : null,
+            Run = Do(() => SystemToggles.SetAppMuted(SystemToggles.Discord, !(SystemToggles.IsAppMuted(SystemToggles.Discord) ?? false))),
+        },
+        new("system.gamemode", "GAME MODE", "Game Mode", "gamepad", "DropWheel's own work gives way to the game: the search index waits, conversions and AI run below it, and cards that come by themselves wait. On by itself while a game fills the screen.", "Windows")
+        {
+            State = () => Screen.GameMode.IsOn,
+            Run = c =>
+            {
+                Screen.GameMode.Toggle();
+                if (Screen.GameMode.IsOn)
+                    c.Host.Card(c.At, Localization.L.T("Game mode on"), Localization.L.T("DropWheel's own work waits or runs below the game until you turn it off."), true);
+                else
+                    c.Host.Card(c.At, Localization.L.T("Game mode off"), Localization.L.T("DropWheel works as usual again."), true);
+                return Task.CompletedTask;
+            },
+        },
+        new("screen.fps", "FPS", "Frame Counter", "gauge", "How many pictures a second the game in front shows, and its 1% low, in a corner of the screen; nothing is put into the game.", "Screen")
+        {
+            State = () => Screen.FpsMeter.IsOn,
+            Run = async _ => { await Task.Delay(180); Screen.FpsMeter.Toggle(); },
+        },
         new("system.settings", "SETTINGS", "Windows Settings", "settings", "Open Windows Settings.", "Windows") { Run = Do(() => SystemToggles.Open("ms-settings:")) },
 
         // ---------- the screen ----------
@@ -186,6 +224,15 @@ public static class WheelActions
                 // Let the wheel leave the screen first.
                 await Task.Delay(180);
                 Screenshots.ChooseArea((picture, middle) => c.Host.OpenFiles([Screenshots.Keep(picture)], middle));
+            },
+        },
+        new("screen.quickshot", "QUICK SHOT", "Quick Screenshot", "camera", "The whole screen saved and copied at once, with nothing opened over a game; a card says where.", "Screen")
+        {
+            Run = async _ =>
+            {
+                await Task.Delay(180);
+                if (Screenshots.CaptureScreenUnderPointer() is { } shot)
+                    Screenshots.Keep(shot.Picture);
             },
         },
         new("screen.full", "SCREEN", "Screenshot the Screen", "monitor", "The whole screen under the pointer, straight onto the conversion wheel.", "Screen")

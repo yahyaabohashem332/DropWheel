@@ -2802,6 +2802,70 @@
    "messages"
   ]
  },
+ "do:system.quiet": {
+  "category": "system",
+  "summary": "Active le mode Ne pas déranger de Windows (une session de concentration) pendant que vous jouez ou travaillez, jusqu'à quatre heures, et le coupe.",
+  "details": "Ne pas déranger lance une session de concentration dans Windows : les notifications attendent sans bruit dans le centre de notifications au lieu d'apparaître à l'écran, et les applications de la barre des tâches cessent de clignoter, jusqu'à quatre heures ou jusqu'à ce que vous le choisissiez de nouveau. Une carte indique jusqu'à quand. C'est la session de concentration de Windows lui-même : elle se termine aussi depuis l'horloge de la barre des tâches ou le centre de notifications, et le pétale montre si elle est active, où qu'elle ait été lancée. Il faut Windows 11 (2022 ou plus récent) ; sous Windows 10, le pétale est grisé et indique Nécessite Windows 11. Les notifications qui passent malgré tout (alarmes, appels, applications choisies) se règlent dans Paramètres Windows › Système › Notifications.",
+  "how": "Choisissez SILENCE sur la roue Jeu (ou ajoutez-le à n'importe quelle roue) ; choisissez-le de nouveau pour l'arrêter.",
+  "worksOn": "",
+  "examples": [
+   "Une partie classée commence : SILENCE écarte les fenêtres de discussion et les alertes de courriel jusqu'à la fin.",
+   "Vous enregistrez une vidéo de jeu : aucune notification n'apparaît au milieu.",
+   "Deux heures de révisions : les notifications attendent dans le centre de notifications jusqu'à ce que vous ayez fini."
+  ],
+  "keywords": [
+   "ne pas déranger",
+   "session de concentration",
+   "couper les notifications",
+   "masquer les notifications",
+   "assistant de concentration",
+   "mode jeu",
+   "do not disturb",
+   "focus session"
+  ]
+ },
+ "do:system.discord": {
+  "category": "system",
+  "summary": "Coupe le son de Discord, les voix et les notifications, et le rétablit, sans toucher au son du jeu ni à votre micro.",
+  "details": "Couper le son de Discord fait ce que fait l'interrupteur de Discord dans le mélangeur de volume de Windows : tout ce que joue Discord (les personnes du salon vocal, les sons des messages, les appels qui sonnent) se tait sur chaque haut-parleur et casque, et revient quand vous le choisissez de nouveau. Le jeu, la musique et le reste du PC gardent leur son, et votre micro n'est pas touché : les autres vous entendent toujours (pour vous couper vous-même, utilisez MICRO). Le pétale montre si Discord est coupé. Discord n'apparaît dans le mélangeur qu'après avoir émis un son depuis son lancement ; jusque-là, le pétale est grisé et indique Discord n'a aucun son ouvert. Les versions de test de Discord (PTB et Canary) sont coupées aussi.",
+  "how": "Choisissez DISCORD sur la roue Jeu (ou ajoutez-le à n'importe quelle roue) ; choisissez-le de nouveau pour entendre Discord.",
+  "worksOn": "",
+  "examples": [
+   "Une cinématique avec des dialogues : coupez vos amis du salon vocal une minute, puis faites-les revenir.",
+   "Les sons de messages s'enchaînent pendant une partie : faites taire Discord sans quitter le salon.",
+   "Vous diffusez un jeu : les voix de Discord restent hors de ce que vos spectateurs entendent par vos haut-parleurs."
+  ],
+  "keywords": [
+   "couper discord",
+   "son de discord",
+   "discord muet",
+   "volume du chat vocal",
+   "volume d'une application",
+   "mélangeur de volume",
+   "mute discord"
+  ]
+ },
+ "do:system.gamemode": {
+  "category": "system",
+  "summary": "Le travail de DropWheel laisse la place au jeu : l'index de recherche attend, les conversions et l'IA passent après lui, et les cartes qui viennent d'elles-mêmes attendent.",
+  "details": "Le mode jeu concerne DropWheel lui-même, jamais le jeu. Tant qu'il est actif, l'index de recherche cesse de lire vos dossiers (un jeu joué à la manette laisse le clavier et la souris immobiles, ce qui ressemblait à un PC inutilisé) ; DropWheel et les programmes qu'il lance (FFmpeg pour les conversions, les serveurs des modèles d'IA) passent après le jeu, pour que Windows donne d'abord le processeur au jeu ; et les cartes qui viennent d'elles-mêmes (une mise à jour, la Révision du jour) attendent qu'il soit arrêté. Tout ce que vous demandez s'exécute quand même, simplement derrière le jeu. Pendant que DropWheel enregistre l'écran, il garde sa place pour que la vidéo reste dans les temps. Il s'active tout seul quand un jeu ou un film remplit l'écran (Paramètres › Écran et texte › Mode jeu) et s'arrête quand ce n'est plus le cas ; l'arrêter depuis la roue le laisse arrêté pour ce jeu.",
+  "how": "Choisissez MODE JEU sur la roue Jeu (ou ajoutez-le à n'importe quelle roue) ; il s'active aussi tout seul quand un jeu remplit l'écran.",
+  "worksOn": "",
+  "examples": [
+   "Vous convertissez une longue vidéo en jouant : elle continue derrière le jeu sans lui prendre d'images.",
+   "Un jeu joué à la manette : DropWheel ne croit plus le PC inactif et ne se met plus à indexer les fichiers.",
+   "Une mise à jour sort pendant une partie : la carte attend derrière le point de l'icône de la barre jusqu'à ce que vous ayez fini."
+  ],
+  "keywords": [
+   "mode jeu",
+   "performances en jeu",
+   "suspendre le travail en arrière-plan",
+   "priorité basse",
+   "arrêter l'indexation",
+   "pas de fenêtres en jouant",
+   "game mode"
+  ]
+ },
  "do:system.bluetooth": {
   "category": "system",
   "summary": "Active ou désactive le Bluetooth.",
@@ -2898,6 +2962,47 @@
    "rogner l'écran",
    "screenshot",
    "faire une capture"
+  ]
+ },
+ "do:screen.quickshot": {
+  "category": "screen",
+  "summary": "Enregistre tout l'écran et le copie d'un coup, sans rien ouvrir par-dessus le jeu ; une carte indique où.",
+  "details": "Capture d'écran rapide prend l'écran où se trouve le pointeur dès que la roue s'est fermée, l'enregistre sous « Screenshot 2026-12-23 21.40.05.png » dans le dossier Captures d'écran des Images et la met dans le presse-papiers, à coller où vous voulez ; une petite carte dans le coin montre où, avec Afficher dans le dossier, Ouvrir et Ajouter un arrière-plan. Rien ne s'ouvre par-dessus ce que vous faisiez : le jeu continue comme avant. ÉCRAN fait de même mais ouvre la roue de conversion sur l'image, et CAPTURE vous laisse glisser sur une partie de l'écran.",
+  "how": "Choisissez CAPTURE RAPIDE sur la roue Jeu (ou ajoutez-le à n'importe quelle roue).",
+  "worksOn": "",
+  "examples": [
+   "Un beau paysage dans un jeu en monde ouvert : gardez-le sans quitter le jeu.",
+   "Votre score sur l'écran de fin : enregistré et dans le presse-papiers, prêt à coller dans une discussion.",
+   "Un bug que vous venez de rencontrer dans un jeu : une image de l'écran à envoyer à ses créateurs."
+  ],
+  "keywords": [
+   "capture d'écran rapide",
+   "capture de jeu",
+   "enregistrer l'écran",
+   "impr écran",
+   "capturer l'écran",
+   "copier l'écran"
+  ]
+ },
+ "do:screen.fps": {
+  "category": "screen",
+  "summary": "Affiche combien d'images par seconde le jeu au premier plan met à l'écran, et son 1 % bas, dans un coin ; rien n'est injecté dans le jeu.",
+  "details": "Le compteur d'images affiche, dans un petit panneau dans un coin de l'écran du jeu, les images de la dernière seconde, en vert à partir de 60, en jaune à partir de 30 et en rouge en dessous, et le 1 % bas : le débit du centième le plus lent des images des dix dernières secondes, c'est-à-dire ce que l'on ressent d'une saccade. Rien n'est injecté dans le jeu, l'anti-triche n'a donc rien à redire : Windows signale à DropWheel, par la capture de fenêtre qu'utilisent les enregistreurs d'écran, chaque nouvelle image affichée par la fenêtre du jeu, et les images elles-mêmes sont aussitôt lâchées. Il suit la fenêtre au premier plan, quelle qu'elle soit, et une fenêtre qui ne change pas affiche 0. Il compte ce qui arrive à l'écran : il n'affiche donc jamais plus que la fréquence de l'écran lui-même (60, 144…), et un jeu en plein écran exclusif peut n'afficher rien : jouez-le en fenêtre sans bordure. Le panneau laisse passer les clics et reste hors des captures et des enregistrements. Son coin se choisit dans Paramètres › Écran et texte › Mode jeu.",
+  "how": "Choisissez FPS sur la roue Jeu (ou ajoutez-le à n'importe quelle roue) ; choisissez-le de nouveau pour le masquer.",
+  "worksOn": "",
+  "examples": [
+   "Vous essayez des réglages graphiques : voyez aussitôt si les ombres en élevé vous gardent au-dessus de 60.",
+   "Un jeu qui semble saccadé à 90 stables : le 1 % bas montre les saccades que la moyenne cache.",
+   "Vérifier qu'un jeu plafonné tient vraiment ses 144."
+  ],
+  "keywords": [
+   "compteur fps",
+   "fréquence d'images",
+   "images par seconde",
+   "1 % bas",
+   "saccades",
+   "overlay de performances",
+   "afficher les fps"
   ]
  },
  "do:screen.full": {

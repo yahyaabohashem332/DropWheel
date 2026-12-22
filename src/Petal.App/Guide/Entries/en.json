@@ -2786,6 +2786,73 @@
    "messages"
   ]
  },
+ "do:system.quiet": {
+  "category": "system",
+  "summary": "Turns on Windows' do not disturb (a focus session) while you play or work, for up to four hours, and off again.",
+  "details": "Do Not Disturb starts a focus session in Windows: notifications wait quietly in the notification centre instead of popping up, and apps on the taskbar stop flashing, for up to four hours or until you choose it again. A card says until when. It is Windows' own focus session, so it also ends from the clock on the taskbar or the notification centre, and the petal shows whether one is on, wherever it was started. It needs Windows 11 (2022 or later); on Windows 10 the petal is dimmed and says Needs Windows 11. Which notifications may still come through (alarms, calls, apps you chose) is set in Windows Settings › System › Notifications.",
+  "how": "Choose QUIET on the Game wheel (or add it to any wheel); choose it again to turn it off.",
+  "worksOn": "",
+  "examples": [
+   "A ranked match is starting: QUIET keeps chat pop-ups and mail alerts off the screen until it is over.",
+   "Recording a gameplay video: no notification appears in the middle of it.",
+   "Two hours of studying: notifications wait in the notification centre until you're done."
+  ],
+  "keywords": [
+   "do not disturb",
+   "focus session",
+   "quiet notifications",
+   "mute notifications",
+   "hide notifications",
+   "focus assist",
+   "game mode notifications",
+   "dnd",
+   "silence pop-ups"
+  ]
+ },
+ "do:system.discord": {
+  "category": "system",
+  "summary": "Mutes Discord's sound, the voices and the pings, and brings it back, leaving the game's sound and your microphone as they are.",
+  "details": "Mute Discord does what Discord's own switch in Windows' volume mixer does: everything Discord plays (the people in a voice channel, message sounds, calls ringing) goes quiet on every speaker and headset, and comes back when you choose it again. The game, music and the rest of the PC keep their sound, and your microphone is not touched: the others still hear you (to mute yourself, use MIC). The petal shows whether Discord is muted now. Discord appears in the mixer only after it has made a sound since it started; until then the petal is dimmed and says Discord has no sound open. Discord's test builds (PTB and Canary) are muted too.",
+  "how": "Choose DISCORD on the Game wheel (or add it to any wheel); choose it again to hear Discord.",
+  "worksOn": "",
+  "examples": [
+   "A cut-scene with dialogue: mute the friends in your voice channel for a minute, then bring them back.",
+   "Message pings keep coming during a match: silence Discord without leaving the channel.",
+   "You stream a game: Discord's voices stay out of what your viewers hear on your speakers."
+  ],
+  "keywords": [
+   "mute discord",
+   "discord sound",
+   "silence discord",
+   "deafen",
+   "voice chat volume",
+   "app volume",
+   "volume mixer",
+   "discord pings"
+  ]
+ },
+ "do:system.gamemode": {
+  "category": "system",
+  "summary": "DropWheel's own work gives way to the game: the search index waits, conversions and AI run below it, and cards that come by themselves wait.",
+  "details": "Game Mode is about DropWheel itself, never the game. While it is on, the search index stops reading your folders (a game played with a controller leaves the keyboard and mouse still, which looked like a PC nobody was using); DropWheel and the programs it starts (FFmpeg for conversions, the AI models' servers) run below the game, so Windows gives the game the processor first; and the cards that come by themselves (an update, Today's Review) wait until it is off. Whatever you ask for still runs, only behind the game. While DropWheel records the screen, it keeps its place so the video keeps time. It turns on by itself while a game or a film fills the screen (Settings › Screen & Text › Game mode) and off when it no longer does; turning it off from the wheel keeps it off for that game.",
+  "how": "Choose GAME MODE on the Game wheel (or add it to any wheel); it also turns on by itself while a game fills the screen.",
+  "worksOn": "",
+  "examples": [
+   "Converting a long video while you play: it carries on, behind the game, without taking its frames.",
+   "A game played with a controller: DropWheel no longer thinks the PC is idle and starts indexing files.",
+   "An update comes out during a match: the card waits behind the tray's dot until you're done."
+  ],
+  "keywords": [
+   "game mode",
+   "gaming mode",
+   "pause background work",
+   "lower priority",
+   "performance while gaming",
+   "stop indexing",
+   "no pop-ups while playing",
+   "dropwheel gaming"
+  ]
+ },
  "do:system.bluetooth": {
   "category": "system",
   "summary": "Turns Bluetooth on or off.",
@@ -2883,6 +2950,49 @@
    "copy screen",
    "crop screen",
    "grab picture"
+  ]
+ },
+ "do:screen.quickshot": {
+  "category": "screen",
+  "summary": "Saves the whole screen and copies it at once, with nothing opened over a game; a card says where.",
+  "details": "Quick Screenshot takes the screen the pointer is on as soon as the wheel has closed, saves it as 'Screenshot 2026-12-23 21.40.05.png' in the Screenshots folder inside Pictures and puts it on the clipboard, to paste anywhere; a small card in the corner shows where, with Show in Folder, Open and Add Background. Nothing is opened over what you were doing, so a game goes on as it was. SCREEN does the same but opens the conversion wheel on the picture, and SNIP lets you drag over part of the screen.",
+  "how": "Choose QUICK SHOT on the Game wheel (or add it to any wheel).",
+  "worksOn": "",
+  "examples": [
+   "A beautiful view in an open-world game: keep it without leaving the game.",
+   "Your score on the end screen: saved and on the clipboard, ready to paste into a chat.",
+   "A bug you just hit in a game: a picture of the screen to send to its makers."
+  ],
+  "keywords": [
+   "quick screenshot",
+   "game screenshot",
+   "save screen",
+   "print screen",
+   "capture screen",
+   "screenshot without wheel",
+   "copy screen"
+  ]
+ },
+ "do:screen.fps": {
+  "category": "screen",
+  "summary": "Shows how many pictures a second the game in front puts on the screen, and its 1% low, in a corner; nothing is put into the game.",
+  "details": "The Frame Counter shows, in a small panel in a corner of the game's screen, the frames of the last second, in green from 60, yellow from 30 and red under, and the 1% low: the rate of the slowest hundredth of the last ten seconds' frames, which is what a stutter feels like. Nothing is put into the game, so anti-cheat has nothing to object to: Windows tells DropWheel, through the window capture screen recorders use, each time the game's window shows a new picture, and the pictures themselves are let go at once. It follows whichever window is in front, and a window that doesn't change shows 0. It counts what reaches the screen, so it never shows more than the screen's own rate (60, 144…), and a game in exclusive full screen may show nothing: play it borderless. The panel lets clicks through and stays out of screenshots and recordings. Its corner is chosen in Settings › Screen & Text › Game mode.",
+  "how": "Choose FPS on the Game wheel (or add it to any wheel); choose it again to hide it.",
+  "worksOn": "",
+  "examples": [
+   "Testing graphics settings: see at once whether shadows on high keep you above 60.",
+   "A game that feels choppy at a steady 90: the 1% low shows the stutters the average hides.",
+   "Checking that a capped game really holds its 144."
+  ],
+  "keywords": [
+   "fps counter",
+   "frame rate",
+   "frames per second",
+   "1% low",
+   "stutter",
+   "performance overlay",
+   "show fps",
+   "frame counter"
   ]
  },
  "do:screen.full": {

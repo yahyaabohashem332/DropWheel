@@ -285,6 +285,7 @@ public partial class App : Application
         if (settings.ReplayOn)
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => StartupParts.Run("Instant Replay", () => _ = Screen.InstantReplay.StartAsync(quiet: true)));
         StartupParts.Run("Snippets", Words.TextExpander.Start);
+        StartupParts.Run("Game mode", Screen.GameMode.Start);
         _ = Task.Run(Shell.VirtualDrop.Tidy);
         var thumbnails = settings.ExplorerThumbnails;
         _ = Task.Run(() => Shell.ExplorerThumbnails.Apply(thumbnails));
@@ -481,7 +482,8 @@ public partial class App : Application
     {
         var settings = SettingsStore.Current;
         var today = DateOnly.FromDateTime(now);
-        if (!Tools.Windows.CardReviewWindow.ShouldRemind(settings.ReviewReminder, settings.LastReviewReminder, settings.Paused, now))
+        // In game mode the reminder waits for the next quarter of an hour.
+        if (Screen.GameMode.IsOn || !Tools.Windows.CardReviewWindow.ShouldRemind(settings.ReviewReminder, settings.LastReviewReminder, settings.Paused, now))
             return;
         int due;
         try

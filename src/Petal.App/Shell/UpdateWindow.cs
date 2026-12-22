@@ -131,8 +131,8 @@ public static class UpdateService
             if (update is null || Skipped(update))
                 return;
             Offer(update);
-            // An optional update waits quietly behind the tray's dot.
-            if (update.Level == UpdateUrgency.Optional)
+            // An optional update waits quietly behind the tray's dot, and so does any while a game is played.
+            if (update.Level == UpdateUrgency.Optional || Screen.GameMode.IsOn)
                 return;
             var card = HudCard.ShowAt(HudCard.CornerPoint(), "", "");
             if (update.Level == UpdateUrgency.Required)

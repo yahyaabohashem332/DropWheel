@@ -37,6 +37,9 @@ internal static class InstantReplay
 
     public static bool IsOn => _capture is not null;
 
+    /// <summary>The program that keeps the moments, which always runs below everything else.</summary>
+    internal static int? ProcessId => _capture?.ProcessId;
+
     /// <summary>The seconds a clip holds now.</summary>
     public static int Seconds => Math.Clamp(SettingsStore.Current.ReplaySeconds, Shortest, Longest);
 

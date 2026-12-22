@@ -288,7 +288,7 @@ public sealed class WorkFeatureTests : IDisposable
         screen.Items.RemoveAll(e => e.Action == "screen.private");
         var settings = new AppSettings { WheelsVersion = 2, Wheels = [WheelTemplates.Quick(), WheelTemplates.Media(), screen, WheelTemplates.Clipboard(), WheelTemplates.Custom("Mine")] };
         Assert.True(WheelTemplates.Upgrade(settings));
-        Assert.Equal(["quick", "media", "screen", "clipboard", "work", null], settings.Wheels.Select(w => w.Template));
+        Assert.Equal(["quick", "media", "screen", "clipboard", "work", "game", null], settings.Wheels.Select(w => w.Template));
         Assert.Single(screen.Items, e => e.Action == "screen.private");
         Assert.False(WheelTemplates.Upgrade(settings));
         Assert.Single(settings.Wheels, w => w.Template == "work");

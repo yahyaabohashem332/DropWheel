@@ -179,6 +179,7 @@ public sealed partial class SettingsWindow
         panel.Children.Add(folder);
 
         InstantReplaySettings(panel);
+        GameSettings(panel);
 
         panel.Children.Add(Text("Clipboard history", "Petal.Label").WithMargin(0, 18, 0, 0));
         panel.Children.Add(Switch("Keep a clipboard history", "What you copy (text, pictures and files) can be pasted again from the Clipboard wheel. Passwords that apps mark as private are never kept.", _s.KeepClipboardHistory, v => _s.KeepClipboardHistory = v, top: 6));
@@ -335,6 +336,30 @@ public sealed partial class SettingsWindow
     }
 
     /// <summary>A shortcut row: click, then press the keys; with the default back and off.</summary>
+    /// <summary>Game mode by itself, and where the frame counter sits.</summary>
+    private void GameSettings(StackPanel panel)
+    {
+        panel.Children.Add(Text("Game mode", "Petal.Label").WithMargin(0, 18, 0, 0));
+        panel.Children.Add(Text("While a game is played, DropWheel's own work gives way to it: the search index waits, conversions and AI run below the game, and cards that come by themselves wait. Turn it on from the Game wheel.", "Petal.Caption").WithMargin(0, 4, 0, 0));
+        panel.Children.Add(Switch("On by itself while a game fills the screen", "A film played full screen counts too. Turning it off from the wheel keeps it off for that window.", _s.GameModeAuto, v =>
+        {
+            _s.GameModeAuto = v;
+            Save();
+        }, top: 6));
+        var corner = Segments([("TopLeft", "Top left"), ("TopRight", "Top right"), ("BottomLeft", "Bottom left"), ("BottomRight", "Bottom right")], _s.FpsCorner);
+        corner.Changed += v =>
+        {
+            _s.FpsCorner = v;
+            Save();
+            if (Screen.FpsMeter.IsOn)
+            {
+                Screen.FpsMeter.Stop();
+                Screen.FpsMeter.Start();
+            }
+        };
+        panel.Children.Add(Row("Frame counter", corner, 150, 10));
+    }
+
     /// <summary>Instant Replay: on or off, its shortcut, how long, how sharp, the sounds and the screen.</summary>
     private void InstantReplaySettings(StackPanel panel)
     {

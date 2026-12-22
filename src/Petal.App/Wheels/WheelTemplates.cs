@@ -7,7 +7,7 @@ namespace Petal.App.Wheels;
 public static class WheelTemplates
 {
     /// <summary>Raised to add wheels made after the user's settings were: see <see cref="Upgrade"/>.</summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     private static WheelEntry A(string action) => new() { Kind = EntryKind.Action, Action = action };
 
@@ -128,6 +128,22 @@ public static class WheelTemplates
         [
             A("petal.palette"), A("work.focus"), A("work.meeting"), A("work.captions"),
             A("text.dictate"), new WheelEntry { Kind = EntryKind.Workspaces }, A("draw.timer"), A("notes.new"),
+        ],
+    };
+
+    /// <summary>
+    /// Beside a game: a screenshot, recording, the last moments kept and saved, quiet notifications, Discord and the
+    /// microphone muted, and the game's text translated.
+    /// </summary>
+    public static UserWheel Game() => new()
+    {
+        Kind = WheelKind.Custom,
+        Name = "Game",
+        Template = "game",
+        Items =
+        [
+            A("screen.quickshot"), A("screen.record"), A("screen.replay"), A("screen.replaysave"),
+            A("system.gamemode"), A("screen.fps"), A("system.quiet"), A("system.discord"), A("system.mic"), A("screen.translate"),
         ],
     };
 
@@ -297,7 +313,7 @@ public static class WheelTemplates
 
     /// <summary>Every ready-made wheel, in the order they are first added.</summary>
     public static IReadOnlyList<UserWheel> All() =>
-        [Quick(), Media(), Screen(), Present(), Text(), Windows(), Clipboard(), Work(), .. Apps()];
+        [Quick(), Media(), Screen(), Present(), Text(), Windows(), Clipboard(), Work(), Game(), .. Apps()];
 
     /// <summary>A new custom wheel to fill in.</summary>
     public static UserWheel Custom(string name) => new()
@@ -318,6 +334,7 @@ public static class WheelTemplates
         "windows" => Windows(),
         "clipboard" => Clipboard(),
         "work" => Work(),
+        "game" => Game(),
         null => null,
         _ => Apps().FirstOrDefault(a => a.Template == template),
     };
@@ -372,6 +389,12 @@ public static class WheelTemplates
                 int after = screen.Items.FindIndex(e => e.Action == "screen.private");
                 screen.Items.Insert(after < 0 ? screen.Items.Count : after + 1, A("screen.beautify"));
             }
+        }
+        if (settings.WheelsVersion < 6)
+        {
+            // The Game wheel, after the other ready-made wheels and before the app wheels and the user's own.
+            int at = settings.Wheels.FindLastIndex(w => w.Template is "quick" or "media" or "screen" or "present" or "text" or "windows" or "clipboard" or "work") + 1;
+            settings.Wheels.Insert(at, Game());
         }
         settings.WheelsVersion = Version;
         return true;

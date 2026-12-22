@@ -2869,6 +2869,70 @@
    "bildirimleri gör"
   ]
  },
+ "do:system.quiet": {
+  "category": "system",
+  "summary": "Oynarken veya çalışırken Windows'un rahatsız etmeyin özelliğini (bir odak oturumu) dört saate kadar açar ve yeniden kapatır.",
+  "details": "Rahatsız Etmeyin, Windows'ta bir odak oturumu başlatır: bildirimler ekranda belirmek yerine bildirim merkezinde sessizce bekler ve görev çubuğundaki uygulamalar yanıp sönmeyi bırakır; dört saate kadar ya da onu yeniden seçene dek. Bir kart ne zamana kadar olduğunu söyler. Windows'un kendi odak oturumudur; bu yüzden görev çubuğundaki saatten veya bildirim merkezinden de sonlanır ve yaprak, nerede başlatılmış olursa olsun açık olup olmadığını gösterir. Windows 11 (2022 veya sonrası) gerekir; Windows 10'da yaprak soluk görünür ve Windows 11 gerekir der. Yine de hangi bildirimlerin gelebileceği (alarmlar, aramalar, seçtiğiniz uygulamalar) Windows Ayarlar › Sistem › Bildirimler'de belirlenir.",
+  "how": "Oyun çarkında SESSİZ'i seçin (veya herhangi bir çarka ekleyin); kapatmak için yeniden seçin.",
+  "worksOn": "",
+  "examples": [
+   "Dereceli bir maç başlıyor: SESSİZ, maç bitene kadar sohbet pencerelerini ve posta uyarılarını ekrandan uzak tutar.",
+   "Bir oyun videosu kaydediyorsunuz: ortasında hiçbir bildirim görünmez.",
+   "İki saatlik ders çalışma: bildirimler siz bitirene kadar bildirim merkezinde bekler."
+  ],
+  "keywords": [
+   "rahatsız etmeyin",
+   "odak oturumu",
+   "bildirimleri sustur",
+   "bildirimleri gizle",
+   "odak yardımı",
+   "oyun modu",
+   "do not disturb",
+   "focus session"
+  ]
+ },
+ "do:system.discord": {
+  "category": "system",
+  "summary": "Discord'un sesini, konuşmaları ve bildirim seslerini kapatır ve geri getirir; oyunun sesine ve mikrofonunuza dokunmaz.",
+  "details": "Discord'u Sustur, Windows ses karıştırıcısındaki Discord'a ait düğmenin yaptığını yapar: Discord'un çaldığı her şey (ses kanalındaki kişiler, mesaj sesleri, çalan aramalar) tüm hoparlör ve kulaklıklarda susar, onu yeniden seçtiğinizde geri gelir. Oyun, müzik ve bilgisayarın geri kalanı seslerini korur, mikrofonunuza da dokunulmaz: diğerleri sizi duymaya devam eder (kendinizi susturmak için MİKROFON'u kullanın). Yaprak, Discord'un şu anda susturulmuş olup olmadığını gösterir. Discord karıştırıcıda ancak başladıktan sonra bir ses çıkarınca görünür; o zamana dek yaprak soluktur ve Discord'un açık bir sesi yok der. Discord'un test sürümleri (PTB ve Canary) de susturulur.",
+  "how": "Oyun çarkında DISCORD'u seçin (veya herhangi bir çarka ekleyin); Discord'u duymak için yeniden seçin.",
+  "worksOn": "",
+  "examples": [
+   "Diyaloglu bir ara sahne: ses kanalındaki arkadaşlarınızı bir dakika susturun, sonra geri getirin.",
+   "Maç sırasında mesaj sesleri durmuyor: kanaldan ayrılmadan Discord'u susturun.",
+   "Oyun yayını yapıyorsunuz: Discord'daki konuşmalar izleyicilerin hoparlörünüzden duyduklarının dışında kalır."
+  ],
+  "keywords": [
+   "discord'u sustur",
+   "discord sesi",
+   "discord kapat",
+   "sesli sohbet sesi",
+   "uygulama sesi",
+   "ses karıştırıcı",
+   "mute discord"
+  ]
+ },
+ "do:system.gamemode": {
+  "category": "system",
+  "summary": "DropWheel'in kendi işleri oyuna yol verir: arama dizini bekler, dönüştürmeler ve yapay zekâ oyunun altında çalışır, kendiliğinden gelen kartlar bekler.",
+  "details": "Oyun Modu oyunla değil, DropWheel'in kendisiyle ilgilidir. Açıkken arama dizini klasörlerinizi okumayı bırakır (kumandayla oynanan bir oyun klavyeyi ve fareyi hareketsiz bırakır; bu da kimsenin kullanmadığı bir bilgisayar gibi görünürdü); DropWheel ve başlattığı programlar (dönüştürmeler için FFmpeg, yapay zekâ modellerinin sunucuları) oyunun altında çalışır, böylece Windows işlemciyi önce oyuna verir; kendiliğinden gelen kartlar (bir güncelleme, Günlük Tekrar) mod kapanana dek bekler. İstediğiniz her şey yine çalışır, yalnızca oyunun arkasında. DropWheel ekranı kaydederken, video zamanlamasını korusun diye yerini korur. Bir oyun veya film ekranı doldururken kendiliğinden açılır (Ayarlar › Ekran ve Metin › Oyun modu), doldurmayınca kapanır; çarktan kapatmak onu o oyun için kapalı tutar.",
+  "how": "Oyun çarkında OYUN MODU'nu seçin (veya herhangi bir çarka ekleyin); bir oyun ekranı doldurunca kendiliğinden de açılır.",
+  "worksOn": "",
+  "examples": [
+   "Oynarken uzun bir video dönüştürüyorsunuz: oyunun karelerinden almadan, arkasında sürer.",
+   "Kumandayla oynanan bir oyun: DropWheel artık bilgisayarı boşta sanıp dosyaları dizinlemeye başlamaz.",
+   "Maç sırasında bir güncelleme çıkıyor: kart, siz bitirene kadar görev çubuğundaki noktanın arkasında bekler."
+  ],
+  "keywords": [
+   "oyun modu",
+   "oyun performansı",
+   "arka plan işini durdur",
+   "düşük öncelik",
+   "dizinlemeyi durdur",
+   "oynarken açılır pencere yok",
+   "game mode"
+  ]
+ },
  "do:system.bluetooth": {
   "category": "system",
   "summary": "Bluetooth'u açar veya kapatır.",
@@ -2965,6 +3029,48 @@
    "ekranı kopyala",
    "ekranı kırp",
    "ss al"
+  ]
+ },
+ "do:screen.quickshot": {
+  "category": "screen",
+  "summary": "Tüm ekranı hemen kaydeder ve kopyalar, oyunun üzerinde hiçbir şey açmaz; bir kart nerede olduğunu söyler.",
+  "details": "Hızlı Ekran Görüntüsü, çark kapanır kapanmaz işaretçinin bulunduğu ekranı alır, Resimler içindeki Ekran Görüntüleri klasörüne 'Screenshot 2026-12-23 21.40.05.png' olarak kaydeder ve her yere yapıştırmak için panoya koyar; köşedeki küçük bir kart, Klasörde göster, Aç ve Arka Plan Ekle ile nerede olduğunu gösterir. Yaptığınız şeyin üzerinde hiçbir şey açılmaz, böylece oyun olduğu gibi sürer. EKRAN da aynısını yapar ama resim üzerinde dönüştürme çarkını açar; KES ise ekranın bir bölümünün üzerine sürüklemenizi sağlar.",
+  "how": "Oyun çarkında HIZLI GÖRÜNTÜ'yü seçin (veya herhangi bir çarka ekleyin).",
+  "worksOn": "",
+  "examples": [
+   "Açık dünya bir oyunda güzel bir manzara: oyundan çıkmadan saklayın.",
+   "Bitiş ekranındaki skorunuz: kaydedildi ve panoda, bir sohbete yapıştırmaya hazır.",
+   "Bir oyunda az önce karşılaştığınız bir hata: yapımcılarına göndermek için ekranın resmi."
+  ],
+  "keywords": [
+   "hızlı ekran görüntüsü",
+   "oyun ekran görüntüsü",
+   "ekranı kaydet",
+   "print screen",
+   "ekranı yakala",
+   "çarksız ekran görüntüsü",
+   "ekranı kopyala"
+  ]
+ },
+ "do:screen.fps": {
+  "category": "screen",
+  "summary": "Öndeki oyunun ekrana saniyede kaç kare koyduğunu ve %1 düşüğünü bir köşede gösterir; oyuna hiçbir şey eklenmez.",
+  "details": "Kare Sayacı, oyunun ekranının bir köşesindeki küçük bir panelde son saniyenin karelerini gösterir; 60 ve üstü yeşil, 30'dan itibaren sarı, altı kırmızı; yanında %1 düşük: son on saniyenin karelerinin en yavaş yüzde birinin hızı, yani takılmanın hissettirdiği şey. Oyuna hiçbir şey eklenmez, bu yüzden hile önleyicinin itiraz edeceği bir şey yoktur: Windows, ekran kaydedicilerin kullandığı pencere yakalama yoluyla, oyunun penceresi her yeni resim gösterdiğinde DropWheel'e söyler ve resimlerin kendisi hemen bırakılır. Öndeki pencere hangisiyse onu izler; değişmeyen bir pencere 0 gösterir. Ekrana ulaşanı saydığı için ekranın kendi hızını (60, 144…) asla aşmaz ve özel tam ekrandaki bir oyun hiçbir şey göstermeyebilir: kenarlık olmadan oynayın. Panel tıklamaları geçirir ve ekran görüntülerinin ve kayıtların dışında kalır. Köşesi Ayarlar › Ekran ve Metin › Oyun modu'nda seçilir.",
+  "how": "Oyun çarkında FPS'yi seçin (veya herhangi bir çarka ekleyin); gizlemek için yeniden seçin.",
+  "worksOn": "",
+  "examples": [
+   "Grafik ayarlarını deniyorsunuz: yüksek gölgelerin sizi 60'ın üstünde tutup tutmadığını hemen görün.",
+   "Sabit 90'da takılıyor gibi gelen bir oyun: %1 düşük, ortalamanın gizlediği takılmaları gösterir.",
+   "Sınırlanmış bir oyunun gerçekten 144'te kaldığını kontrol edin."
+  ],
+  "keywords": [
+   "fps sayacı",
+   "kare hızı",
+   "saniyedeki kare",
+   "%1 düşük",
+   "takılma",
+   "performans katmanı",
+   "fps göster"
   ]
  },
  "do:screen.full": {

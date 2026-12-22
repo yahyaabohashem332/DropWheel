@@ -222,7 +222,7 @@ internal static class LiveTranslation
     }
 
     /// <summary>A game's scene: a night sky over hills, a health bar, and a dialogue box with the speaker's name.</summary>
-    private static System.Windows.Media.Imaging.BitmapSource SampleScene(int w, int h)
+    internal static System.Windows.Media.Imaging.BitmapSource SampleScene(int w, int h)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())

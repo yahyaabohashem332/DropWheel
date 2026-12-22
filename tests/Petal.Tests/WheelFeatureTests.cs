@@ -138,7 +138,7 @@ public sealed class WheelFeatureTests : IDisposable
         Assert.Equal(0, start);
         Assert.Equal(settings.Wheels.First(w => w.Template == "browser").Id, inChrome[0].Key);
         // Other apps' wheels stay out; quick actions, media and the other ready-made wheels follow.
-        string[] others = ["Quick", "Media", "Screen", "Draw & Present", "Text", "Arrange", "Clipboard", "Work"];
+        string[] others = ["Quick", "Media", "Screen", "Draw & Present", "Text", "Arrange", "Clipboard", "Work", "Game"];
         Assert.Equal(others.Prepend("Browser"), inChrome.Select(p => p.Title));
 
         var (elsewhere, _) = Rings.ForProgram(settings, "notepad");
