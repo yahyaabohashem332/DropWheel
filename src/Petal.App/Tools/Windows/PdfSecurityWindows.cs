@@ -37,6 +37,8 @@ public sealed class PdfPasswordWindow : ToolWindow
     private readonly CheckBox _print = new() { Content = L.T("Allow printing"), IsChecked = true, Margin = new Thickness(0, 12, 0, 0) };
     private readonly CheckBox _copy = new() { Content = L.T("Allow copying text and pictures"), IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
     private readonly CheckBox _edit = new() { Content = L.T("Allow changes and comments"), Margin = new Thickness(0, 6, 0, 0) };
+    /// <summary>None of the files could be read: the footer's button only closes the window.</summary>
+    private bool _nothingToDo;
     private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private bool _unlocking;
     private IReadOnlyList<string> _targets = [];
@@ -74,7 +76,10 @@ public sealed class PdfPasswordWindow : ToolWindow
             _heading.Text = L.T(_files.Count == 1 ? "This PDF couldn't be read" : "None of these PDFs could be read");
             _form.Children.Add(Text("It may be damaged, or not really a PDF. Open it in a PDF reader to see.", "Petal.Caption").WithMarginT(4));
             _form.Visibility = Visibility.Visible;
-            PrimaryButton.Visibility = Visibility.Collapsed;
+            // Its one way out is the footer's button, made Close.
+            _nothingToDo = true;
+            PrimaryButton.Content = L.T("Close");
+            PrimaryButton.IsEnabled = true;
             return;
         }
         // A mixed selection is handled in the direction of the first file that can be read.
@@ -136,6 +141,11 @@ public sealed class PdfPasswordWindow : ToolWindow
 
     private async Task ApplyAsync()
     {
+        if (_nothingToDo)
+        {
+            Close();
+            return;
+        }
         var password = _password.Password;
         var targets = _targets;
         if (_unlocking)

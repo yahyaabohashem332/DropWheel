@@ -148,8 +148,10 @@ internal static partial class DesignSnapshots
             window.Width = width;
             window.SizeToContent = own ? SizeToContent.Manual : SizeToContent.Height;
             await Settle();
-            // (Its own height, not the one before: a waveform or a preview may have come in meanwhile.)
-            if (!own && Math.Abs(window.Scroller.ViewportHeight - window.Scroller.ExtentHeight) > 2 && window.ActualHeight < 1060)
+            // (Its own height, not the one before: a waveform or a preview may have come in meanwhile. Windows lets no
+            // window grow taller than the real screen, whatever screen the check pretends, so that is a limit too.)
+            double tallest = Math.Min(1060, SystemParameters.VirtualScreenHeight);
+            if (!own && Math.Abs(window.Scroller.ViewportHeight - window.Scroller.ExtentHeight) > 2 && window.ActualHeight < tallest)
                 bad.Add($"back at {window.ActualHeight:0} high, with {window.Scroller.ExtentHeight:0} in {window.Scroller.ViewportHeight:0}");
         }
         finally

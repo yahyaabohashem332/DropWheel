@@ -30,8 +30,13 @@ public sealed class PdfPasswordWindowTests
             var alone = await Opened([damaged]);
             Assert.Equal("This PDF couldn't be read", Field<TextBlock>(alone, "_heading").Text);
             Assert.Empty(Field<IReadOnlyList<string>>(alone, "_targets"));
-            Assert.False(Base<System.Windows.Controls.Button>(alone, "PrimaryButton").IsVisible);
-            alone.Close();
+            var button = Base<System.Windows.Controls.Button>(alone, "PrimaryButton");
+            Assert.Equal("Close", button.Content);
+            Assert.True(button.IsEnabled);
+            // Its one button closes the window and does nothing else.
+            button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(50);
+            Assert.False(alone.IsVisible);
         }
         finally
         {
