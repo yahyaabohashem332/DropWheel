@@ -782,6 +782,9 @@ internal sealed class FloatWindow : Window
         {
             var view = await FloatViews.CreateAsync(_path, CancellationToken.None);
             var old = _view;
+            // The same kind of view: the reader stays where they were (the page, the zoom, the moment, the password).
+            if (old.GetType() == view.GetType() && old.Place is { } place)
+                view.Restore(place);
             Show(view);
             old.Dispose();
         }

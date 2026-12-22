@@ -68,4 +68,126 @@ public sealed class FloatWindowLiveTests
             }
         }
     });
+
+    [Fact]
+    public void A_file_saved_again_while_it_floats_keeps_the_readers_place() => PdfEditorWindowTests.RunOnInterface(async () =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "petal-float-place-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // A log read at its end, larger: after it grows, at its end and as large.
+            var log = Path.Combine(dir, "build.log");
+            File.WriteAllLines(log, Enumerable.Range(1, 400).Select(i => $"line {i}"));
+            await InWindow(log, async window =>
+            {
+                var view = await Shown<TextFloatView>(window, null);
+                view.ZoomBy(1.21);
+                var text = Text(view);
+                text.ScrollToEnd();
+                text.UpdateLayout();
+                Assert.True(view.Place!.AtEnd);
+                File.AppendAllLines(log, Enumerable.Range(401, 50).Select(i => $"line {i}"));
+                var again = await Shown<TextFloatView>(window, view);
+                await Until(() => Text(again).VerticalOffset > 0);
+                Assert.True(again.Place!.AtEnd);
+                Assert.Equal(1.21, again.Place.Zoom, 2);
+
+                // Read in the middle: the same line after it grows again.
+                Text(again).ScrollToVerticalOffset(1000);
+                Text(again).UpdateLayout();
+                double offset = Text(again).VerticalOffset;
+                Assert.False(again.Place!.AtEnd);
+                File.AppendAllLines(log, ["line 451"]);
+                var third = await Shown<TextFloatView>(window, again);
+                await Until(() => Text(third).VerticalOffset > 0);
+                Assert.Equal(offset, Text(third).VerticalOffset, 0);
+            });
+
+            // A PDF half way down, zoomed and read at night: the same after it is written again.
+            var pdf = Path.Combine(dir, "report.pdf");
+            WritePdf(pdf, 6);
+            await InWindow(pdf, async window =>
+            {
+                var view = await Shown<PdfView>(window, null);
+                await Until(() => view.Place is { } p && p.Zoom == 1 && view.ZoomText is not null);
+                view.ZoomBy(1.5);
+                var scroll = Scroll(view);
+                await Until(() => scroll.ExtentHeight > 0);
+                scroll.ScrollToVerticalOffset(scroll.ExtentHeight / 2);
+                scroll.UpdateLayout();
+                view.MenuItems().OfType<System.Windows.Controls.MenuItem>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                var before = view.Place!;
+                Assert.True(before.Night);
+                WritePdf(pdf, 6);
+                var again = await Shown<PdfView>(window, view);
+                await Until(() => Scroll(again).VerticalOffset > 0);
+                var after = again.Place!;
+                Assert.Equal(1.5, after.Zoom, 3);
+                Assert.True(after.Night);
+                Assert.Equal(before.Down, after.Down, 2);
+            });
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(dir, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    });
+
+    private static async Task InWindow(string file, Func<FloatWindow, Task> test)
+    {
+        var window = FloatWindow.ForSnapshot(file, 520, 420);
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = -20000;
+        window.Top = -20000;
+        window.ShowActivated = false;
+        window.Show();
+        try
+        {
+            await test(window);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>The window's view once it is a <typeparamref name="T"/> other than <paramref name="before"/>.</summary>
+    private static async Task<T> Shown<T>(FloatWindow window, FloatView? before) where T : FloatView
+    {
+        await Until(() => window.View is T && !ReferenceEquals(window.View, before) && window.View.Facts.Length > 0);
+        return (T)window.View;
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (int i = 0; i < 200 && !condition(); i++)
+            await Task.Delay(50);
+        Assert.True(condition());
+    }
+
+    private static System.Windows.Controls.TextBox Text(TextFloatView view) => view.Children.OfType<System.Windows.Controls.TextBox>().Last();
+
+    private static System.Windows.Controls.ScrollViewer Scroll(PdfView view) => view.Children.OfType<System.Windows.Controls.ScrollViewer>().Single();
+
+    private static void WritePdf(string path, int pages)
+    {
+        Petal.Engines.Documents.Pdf.PdfFonts.EnsureInitialized();
+        using var document = new PdfSharp.Pdf.PdfDocument();
+        for (int i = 0; i < pages; i++)
+        {
+            var page = document.AddPage();
+            using var gfx = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+            gfx.DrawString($"Page {i + 1}", new PdfSharp.Drawing.XFont("Arial", 20), PdfSharp.Drawing.XBrushes.Black, 60, 80);
+        }
+        var temporary = path + ".new";
+        document.Save(temporary);
+        File.Move(temporary, path, true);
+    }
 }

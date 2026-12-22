@@ -44,6 +44,7 @@ internal sealed class MediaView : FloatView
     private bool _moving;
     private bool _converted;
     private int _speedAt;
+    private FloatPlace? _pending;
 
     public MediaView(string path, bool video) : base(path)
     {
@@ -99,6 +100,13 @@ internal sealed class MediaView : FloatView
         _media.MediaOpened += (_, _) =>
         {
             _length = _media.NaturalDuration.HasTimeSpan ? _media.NaturalDuration.TimeSpan : _length;
+            // Saved again while it floated: on from the same moment (when the new one is that long).
+            if (_pending is { } place)
+            {
+                _pending = null;
+                if (place.At > TimeSpan.Zero && (_length <= TimeSpan.Zero || place.At < _length))
+                    _media.Position = place.At;
+            }
             Tick();
         };
         _media.MediaEnded += (_, _) =>
@@ -129,6 +137,17 @@ internal sealed class MediaView : FloatView
     }
 
     public override FloatKind Kind => _video ? FloatKind.Video : FloatKind.Sound;
+
+    public override FloatPlace? Place => _media.Source is null
+        ? _pending
+        : new FloatPlace { At = _media.Position, Playing = _playing, Volume = _volume.Value, Muted = _media.IsMuted };
+
+    public override void Restore(FloatPlace place)
+    {
+        _pending = place;
+        _volume.Value = Math.Clamp(place.Volume, 0, 1);
+        _media.IsMuted = place.Muted;
+    }
 
     private static Button Round(string icon, string tip)
     {
@@ -168,7 +187,11 @@ internal sealed class MediaView : FloatView
             return;
         _cues = Subtitles(Path);
         _media.Source = new Uri(Path);
-        Play();
+        // Paused before it was saved again: it stays paused, at its moment.
+        if (_pending is { Playing: false })
+            Pause();
+        else
+            Play();
     }
 
     /// <summary>Subtitles beside a video with its name (.srt, .vtt, .ass, .ssa, .ttml, .smi), or none.</summary>

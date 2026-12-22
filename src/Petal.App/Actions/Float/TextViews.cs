@@ -42,6 +42,7 @@ internal sealed class TextFloatView : FloatView
     private bool _code;
     private bool _wrap;
     private int _foundAt = -1;
+    private FloatPlace? _pending;
 
     public TextFloatView(string path, bool document) : base(path)
     {
@@ -67,6 +68,17 @@ internal sealed class TextFloatView : FloatView
         };
         _ = ReadAsync();
     }
+
+    public override FloatPlace? Place => _text.Text.Length == 0
+        ? _pending
+        : new FloatPlace
+        {
+            Offset = _text.VerticalOffset,
+            AtEnd = _text.ExtentHeight > _text.ViewportHeight && _text.VerticalOffset + _text.ViewportHeight >= _text.ExtentHeight - 2,
+            Zoom = _text.FontSize / Base,
+        };
+
+    public override void Restore(FloatPlace place) => _pending = place;
 
     /// <summary>Why the words are shown and not the pages (a document Office couldn't lay out); said under its facts.</summary>
     public string? Explained { get; init; }
@@ -113,6 +125,20 @@ internal sealed class TextFloatView : FloatView
         int lines = text.Count(c => c == '\n') + 1;
         _numbers.Text = string.Join("\n", Enumerable.Range(1, lines));
         Wrap(_wrap);
+        if (_pending is { } place)
+        {
+            _pending = null;
+            _text.FontSize = Math.Clamp(Base * place.Zoom, 8, 48);
+            _numbers.FontSize = _text.FontSize;
+            // A log that grows: read at its end, it stays at its end; elsewhere, at the same line.
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (place.AtEnd)
+                    _text.ScrollToEnd();
+                else
+                    _text.ScrollToVerticalOffset(place.Offset);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         var facts = _document ? L.P(Petal.Core.Text.TextTools.Count(text).Words, "{0} word", "{0} words") : L.P(lines, "{0} line", "{0} lines");
         Tell(QuickLookWindow.Facts(Path, Explained is null ? facts : facts + " · " + Explained));
     }
@@ -235,6 +261,41 @@ internal sealed class MarkdownView : FloatView
 
     public override string? ZoomText => FloatMath.Percent(_size / 15);
 
+    private FloatPlace? _pending;
+
+    /// <summary>The reader's own scroller, inside its template.</summary>
+    private ScrollViewer? Scroller() => Find<ScrollViewer>(_reader);
+
+    private static T? Find<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found)
+                return found;
+            if (Find<T>(child) is { } deeper)
+                return deeper;
+        }
+        return null;
+    }
+
+    public override FloatPlace? Place => _reader.Document is null
+        ? _pending
+        : Scroller() is { } scroll
+            ? new FloatPlace
+            {
+                Offset = scroll.VerticalOffset,
+                AtEnd = scroll.ScrollableHeight > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 2,
+                Zoom = _size / 15,
+            }
+            : new FloatPlace { Zoom = _size / 15 };
+
+    public override void Restore(FloatPlace place)
+    {
+        _pending = place;
+        _size = Math.Clamp(15 * place.Zoom, 9, 40);
+    }
+
     private async Task ReadAsync()
     {
         try
@@ -243,6 +304,19 @@ internal sealed class MarkdownView : FloatView
             var document = MarkdownDocument.Build(text);
             document.FontSize = _size;
             _reader.Document = document;
+            if (_pending is { } place)
+            {
+                _pending = null;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (Scroller() is not { } scroll)
+                        return;
+                    if (place.AtEnd)
+                        scroll.ScrollToEnd();
+                    else
+                        scroll.ScrollToVerticalOffset(place.Offset);
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
             int words = Petal.Core.Text.TextTools.Count(text).Words;
             Tell(QuickLookWindow.Facts(Path, L.P(words, "{0} word", "{0} words")));
         }

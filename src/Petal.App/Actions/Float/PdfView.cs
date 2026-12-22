@@ -41,6 +41,7 @@ internal sealed class PdfView : FloatView
     private List<(int Page, Rect Box)> _found = [];
     private int _foundAt = -1;
     private string _sought = "";
+    private FloatPlace? _pending;
 
     /// <summary>A page: its place in the column, the picture of it, and the marks of what was found on it.</summary>
     private sealed class Slot
@@ -107,6 +108,13 @@ internal sealed class PdfView : FloatView
         catch (PdfOpenException ex) when (ex.NeedsPassword)
         {
             Children.Remove(waiting);
+            // Saved again while it floated: the password typed before opens it once more.
+            if (_password is null && _pending?.Password is { } known)
+            {
+                _password = known;
+                _ = OpenAsync();
+                return;
+            }
             AskPassword(_password is not null);
             return;
         }
@@ -140,9 +148,33 @@ internal sealed class PdfView : FloatView
         Dispatcher.BeginInvoke(() =>
         {
             Lay();
+            if (_pending is { } place)
+            {
+                _pending = null;
+                _scroll.ScrollToVerticalOffset(place.Down * _scroll.ExtentHeight);
+                _scroll.UpdateLayout();
+                Tell();
+            }
             ShowPage();
             _ = DrawVisibleAsync();
         }, DispatcherPriority.Loaded);
+    }
+
+    public override FloatPlace? Place => _pdf is null
+        ? _pending ?? (_password is null ? null : new FloatPlace { Password = _password })
+        : new FloatPlace
+        {
+            Down = _scroll.ExtentHeight > 0 ? _scroll.VerticalOffset / _scroll.ExtentHeight : 0,
+            Zoom = _zoom,
+            Night = _night,
+            Password = _password,
+        };
+
+    public override void Restore(FloatPlace place)
+    {
+        _pending = place;
+        _zoom = Math.Clamp(place.Zoom, 0.25, 4);
+        _night = place.Night;
     }
 
     /// <summary>A file with a password: a box for it, under the file's icon.</summary>
@@ -646,6 +678,18 @@ internal sealed class LayoutView : FloatView
         }
     }
 
+    private FloatPlace? _place;
+
+    public override FloatPlace? Place => _inner?.Place ?? _place;
+
+    public override void Restore(FloatPlace place)
+    {
+        if (_inner is null)
+            _place = place;
+        else
+            _inner.Restore(place);
+    }
+
     private async Task WordsAsync(string why)
     {
         var inner = new TextFloatView(Path, document: true) { Explained = why };
@@ -657,6 +701,11 @@ internal sealed class LayoutView : FloatView
     {
         Children.Clear();
         _inner = inner;
+        if (_place is { } place)
+        {
+            _place = null;
+            inner.Restore(place);
+        }
         inner.Changed += () => Tell(inner.Facts);
         Children.Add(inner);
         Tell(inner.Facts);

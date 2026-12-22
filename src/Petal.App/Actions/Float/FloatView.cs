@@ -74,6 +74,17 @@ internal abstract class FloatView : Grid, IDisposable
     /// <summary>Esc for something under way in the view (picking a colour); false when Esc should close the window.</summary>
     public virtual bool Escape() => false;
 
+    /// <summary>Where the reader is in what is shown, carried over when the file is shown again after it changed; null for nothing to keep.</summary>
+    public virtual FloatPlace? Place => null;
+
+    /// <summary>
+    /// Takes the reader back to <paramref name="place"/>: called on a new view before it has read its file, and kept until
+    /// what it shows is there.
+    /// </summary>
+    public virtual void Restore(FloatPlace place)
+    {
+    }
+
     public virtual void Dispose()
     {
     }
@@ -93,6 +104,25 @@ internal abstract class FloatView : Grid, IDisposable
         note.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         return note;
     }
+}
+
+/// <summary>
+/// A reader's place in a floating file: how far down (a share of the whole, or a text's own offset), the zoom, at the
+/// end of a growing text; for a PDF its night reading and the password typed; for a video or a song the moment, whether
+/// it was playing, and the sound.
+/// </summary>
+internal sealed record FloatPlace
+{
+    public double Down { get; init; }
+    public double Offset { get; init; }
+    public bool AtEnd { get; init; }
+    public double Zoom { get; init; } = 1;
+    public bool Night { get; init; }
+    public string? Password { get; init; }
+    public TimeSpan At { get; init; }
+    public bool Playing { get; init; } = true;
+    public double Volume { get; init; } = 0.8;
+    public bool Muted { get; init; }
 }
 
 /// <summary>Picks the view for a file and makes it.</summary>
