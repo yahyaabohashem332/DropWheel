@@ -56,26 +56,31 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
 english.Options=Options:
+english.TaskDesktop=Put a DropWheel shortcut on the desktop
 english.TaskStartup=Start DropWheel when I sign in to Windows
 english.TaskMenu=Add "Convert with DropWheel" to File Explorer's right-click menu
 english.TaskPath=Add the "petal" command to the command line (PATH)
 english.StartNow=Start DropWheel now
 arabic.Options=الخيارات:
+arabic.TaskDesktop=وضع اختصار لـ DropWheel على سطح المكتب
 arabic.TaskStartup=تشغيل DropWheel عند تسجيل الدخول إلى Windows
 arabic.TaskMenu=إضافة «التحويل بـ DropWheel» إلى قائمة النقر الأيمن في مستكشف الملفات
 arabic.TaskPath=إضافة الأمر «petal» إلى سطر الأوامر (PATH)
 arabic.StartNow=تشغيل DropWheel الآن
 turkish.Options=Seçenekler:
+turkish.TaskDesktop=Masaüstüne DropWheel kısayolu koy
 turkish.TaskStartup=Windows'ta oturum açtığımda DropWheel'i başlat
 turkish.TaskMenu=Dosya Gezgini'nin sağ tık menüsüne "DropWheel ile dönüştür" ekle
 turkish.TaskPath="petal" komutunu komut satırına ekle (PATH)
 turkish.StartNow=DropWheel'i şimdi başlat
 french.Options=Options :
+french.TaskDesktop=Placer un raccourci DropWheel sur le Bureau
 french.TaskStartup=Démarrer DropWheel à l'ouverture de ma session Windows
 french.TaskMenu=Ajouter « Convertir avec DropWheel » au menu contextuel de l'Explorateur de fichiers
 french.TaskPath=Ajouter la commande « petal » à la ligne de commande (PATH)
 french.StartNow=Démarrer DropWheel maintenant
 spanish.Options=Opciones:
+spanish.TaskDesktop=Poner un acceso directo de DropWheel en el escritorio
 spanish.TaskStartup=Iniciar DropWheel al iniciar sesión en Windows
 spanish.TaskMenu=Añadir «Convertir con DropWheel» al menú contextual del Explorador de archivos
 spanish.TaskPath=Añadir el comando «petal» a la línea de comandos (PATH)
@@ -87,6 +92,7 @@ french.DeleteOwn=Supprimer aussi vos projets du Studio d'enregistrement jamais e
 spanish.DeleteOwn=¿Eliminar también los proyectos del Estudio de grabación que nunca se guardaron como vídeo y el registro del Registro de tiempo?%n%nElige No para conservarlos por si vuelves a instalar DropWheel.
 
 [Tasks]
+Name: "desktopicon"; Description: "{cm:TaskDesktop}"; GroupDescription: "{cm:Options}"
 Name: "startup"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:Options}"
 Name: "contextmenu"; Description: "{cm:TaskMenu}"; GroupDescription: "{cm:Options}"
 Name: "path"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:Options}"; Flags: unchecked
@@ -96,6 +102,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{autoprograms}\DropWheel"; Filename: "{app}\Petal.exe"
+; On the desktop as soon as DropWheel is installed; an update made later doesn't put back one the user deleted.
+Name: "{autodesktop}\DropWheel"; Filename: "{app}\Petal.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Check: DesktopShortcutWanted
 ; In File Explorer's Send to, which hands over every selected file at once (the right-click entry takes up to 15).
 Name: "{usersendto}\DropWheel"; Filename: "{app}\Petal.exe"; WorkingDir: "{app}"; Tasks: contextmenu
 
@@ -145,6 +153,27 @@ Type: dirifempty; Name: "{localappdata}\Petal"
 Type: files; Name: "{usersendto}\DropWheel.lnk"
 
 [Code]
+var
+  HadDesktopShortcut: Boolean;
+
+{ Whether an earlier install already made the desktop shortcut: read before this install records its own tasks. }
+function InitializeSetup(): Boolean;
+var
+  Tasks: string;
+begin
+  HadDesktopShortcut := RegQueryStringValue(HKEY_CURRENT_USER,
+    'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1E3C2A-8B7D-4E59-9A41-5C0D2B7E9F13}_is1',
+    'Inno Setup: Selected Tasks', Tasks) and (Pos(',desktopicon,', ',' + Lowercase(Tasks) + ',') > 0);
+  Result := True;
+end;
+
+{ Made when DropWheel is installed, or updated from a version that hadn't made it; an update DropWheel runs by }
+{ itself (silent) leaves the desktop as the user left it. }
+function DesktopShortcutWanted(): Boolean;
+begin
+  Result := not (WizardSilent and HadDesktopShortcut);
+end;
+
 function NeedsAddPath(Dir: string): Boolean;
 var
   Current: string;
