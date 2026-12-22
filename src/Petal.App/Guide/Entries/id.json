@@ -3710,8 +3710,8 @@
  },
  "do:petal.qr": {
   "category": "petal",
-  "summary": "Membuat kode QR untuk teks, tautan, atau jaringan Wi-Fi, untuk disimpan sebagai PNG atau SVG, atau disalin.",
-  "details": "Buat Kode QR menggambar kode saat Anda mengetik. Pilih Teks atau tautan, atau Wi-Fi, tempat Anda memasukkan Jaringan dan Kata sandi serta mencentang Jaringan tersembunyi jika perlu; ponsel yang memindainya langsung tersambung tanpa mengetik kata sandi. Anda bisa mengubah kedua Warna dan Kekuatan (Standar, Kuat, Terkuat): kode yang lebih kuat tetap terbaca saat tergores atau sebagian tertutup, tetapi lebih padat. Salin Gambar menyalin kode, dan Simpan menyimpannya sebagai PNG atau SVG, dimulai di folder Gambar. Teks yang terlalu banyak ditolak dengan pesan Teks ini terlalu panjang untuk kode QR. Warna lain apa pun juga bisa dipilih: palet bebas, dengan kode hex untuk diketik atau ditempel. Selain teks, tautan, dan Wi-Fi, kode dapat memuat Email untuk ditulis (alamat, subjek, dan pesan), nomor Telepon untuk ditelepon, SMS yang siap dikirim, atau Kontak untuk disimpan (nama, nomor, dan e-mail). Di halamannya kode ditampilkan besar di samping pilihannya, dan PNG disimpan Kecil, Sedang, atau Besar, dengan ukurannya dalam piksel di bawah pilihan.",
+  "summary": "Membuat kode QR, Data Matrix, Aztec, atau PDF417, atau barcode untuk produk dan label (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF-14), untuk disimpan sebagai PNG atau SVG atau disalin.",
+  "details": "Buat Kode QR menggambar kode saat Anda mengetik. Pilih Teks atau tautan, atau Wi-Fi, tempat Anda memasukkan Jaringan dan Kata sandi serta mencentang Jaringan tersembunyi jika perlu; ponsel yang memindainya langsung tersambung tanpa mengetik kata sandi. Anda bisa mengubah kedua Warna dan Kekuatan (Standar, Kuat, Terkuat): kode yang lebih kuat tetap terbaca saat tergores atau sebagian tertutup, tetapi lebih padat. Salin Gambar menyalin kode, dan Simpan menyimpannya sebagai PNG atau SVG, dimulai di folder Gambar. Teks yang terlalu banyak ditolak dengan pesan Teks ini terlalu panjang untuk kode QR. Warna lain apa pun juga bisa dipilih: palet bebas, dengan kode hex untuk diketik atau ditempel. Selain teks, tautan, dan Wi-Fi, kode dapat memuat Email untuk ditulis (alamat, subjek, dan pesan), nomor Telepon untuk ditelepon, SMS yang siap dikirim, atau Kontak untuk disimpan (nama, nomor, dan e-mail). Di halamannya kode ditampilkan besar di samping pilihannya, dan PNG disimpan Kecil, Sedang, atau Besar, dengan ukurannya dalam piksel di bawah pilihan.\n\nJenis kode memilih di antara sepuluh. QR Code, Data Matrix, Aztec, dan PDF417 memuat semua di atas (teks, tautan, Wi-Fi…); EAN-13, EAN-8, UPC-A, dan ITF-14 memuat nomor, sedangkan Code 128 dan Code 39 satu baris teks. Untuk nomor, ketik angkanya tanpa yang terakhir: digit pemeriksa dihitung dengan cara GS1 dan ditampilkan di bawah kotak bersama apa yang akan dibaca pemindai; ketik lengkap dan digit pemeriksa yang salah ditunjukkan beserta yang benar. Setiap jenis punya pengaturannya sendiri: Kekuatan untuk QR (Rendah 7%, Standar 15%, Kuat 25%, Terkuat 30% kode boleh rusak), Aztec (10 sampai 60% disediakan untuk perbaikan), dan PDF417 (tingkat koreksi kesalahan yang disarankan standar untuk teks sebanyak itu, atau satu di bawah atau di atasnya); Bentuk (persegi atau persegi panjang) untuk Data Matrix; Lebar untuk PDF417; Tinggi dan Tampilkan teks di bawah batang untuk kode batang, digambar seperti standar menggambarnya, dengan angka EAN dan UPC di antara batang pengaman; karakter pemeriksa modulo 43 untuk Code 39; serta Batang pelindung (bingkai, atas dan bawah, atau tidak ada) untuk ITF-14. Setiap kode mempertahankan zona tenang yang diminta standarnya. Di halamannya, Sedang menyimpan kode batang pada ukuran nominalnya di 300 dpi, dan ukurannya dalam milimeter juga ditampilkan.",
   "how": "Kelopak ini awalnya tidak ada di roda: pilih Buat Kode QR di menu baki sistem, ketik 'qr' di palet perintah (Ctrl+Win+K), atau salin tautan lalu pilih PAPAN KLIP di roda Cepat.",
   "worksOn": "",
   "examples": [
@@ -3729,7 +3729,13 @@
    "barcode",
    "kata sandi wifi",
    "qr untuk situs web",
-   "cetak qr"
+   "cetak qr",
+   "ean-13",
+   "barcode upc",
+   "data matrix",
+   "pdf417",
+   "code 128",
+   "digit pemeriksa"
   ]
  },
  "do:petal.stats": {

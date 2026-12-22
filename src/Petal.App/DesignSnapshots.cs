@@ -478,6 +478,12 @@ internal static partial class DesignSnapshots
                 return window;
             }),
             ("qr", Private<Tools.Windows.QrWindow>),
+            ("qrean13", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.Ean13, "590123412345")),
+            ("qrwrongcheck", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.Ean13, "5901234123458")),
+            ("qritf14", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.Itf14, "1001234567890")),
+            ("qrcode39", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.Code39, "PART-77", new Petal.Engines.Imaging.BarcodeOptions { CheckCharacter = true })),
+            ("qrpdf417", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.Pdf417, "Name: Sara Ali\nID: 123456789\nValid: 2030-01-31")),
+            ("qrdatamatrix", () => Tools.Windows.QrWindow.ForSnapshot(Petal.Engines.Imaging.BarcodeKind.DataMatrix, "LOT 2026-12", new Petal.Engines.Imaging.BarcodeOptions { Rectangle = true })),
             ("removebg", () => new Tools.Windows.RemoveBackgroundWindow(T(Petal.Core.Tools.ToolId.RemoveBackground), [file("figures.png")], jobs, at)),
             ("transcribe", () => new Tools.Windows.TranscribeWindow(T(Petal.Core.Tools.ToolId.Transcribe), video, jobs, at)),
             ("history", () => { SampleHistory(file); return Private<Tools.Windows.HistoryWindow>(); }),

@@ -3586,8 +3586,8 @@
  },
  "do:petal.qr": {
   "category": "petal",
-  "summary": "Makes a QR code for text, a link or a Wi-Fi network, to save as PNG or SVG or copy.",
-  "details": "Create QR Code draws the code as you type. Choose Text or link, or Wi-Fi, where you enter the Network and Password and tick Hidden network if needed; phones that scan it join without typing the password. You can change the two Colours and the Strength (Standard, Strong, Strongest): stronger codes still read when scratched or partly covered, but are denser. Copy Image copies the code, and Save saves it as PNG or SVG, starting in Pictures. Too much text is refused with This is too much text for a QR code. Any other colour can be chosen too: a free palette, with its hex code to type or paste. Besides text, links and Wi-Fi, a code can hold an E-mail to write (address, subject and message), a Phone number to call, an SMS ready to send, or a Contact to save (name, number and e-mail). On its page the code is shown large beside its options, and a PNG is saved Small, Medium or Large, its size in pixels shown under the choice.",
+  "summary": "Makes a QR code, a Data Matrix, Aztec or PDF417, or a barcode for products and labels (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF-14), to save as PNG or SVG or copy.",
+  "details": "Create QR Code draws the code as you type. Choose Text or link, or Wi-Fi, where you enter the Network and Password and tick Hidden network if needed; phones that scan it join without typing the password. You can change the two Colours and the Strength (Standard, Strong, Strongest): stronger codes still read when scratched or partly covered, but are denser. Copy Image copies the code, and Save saves it as PNG or SVG, starting in Pictures. Too much text is refused with This is too much text for a QR code. Any other colour can be chosen too: a free palette, with its hex code to type or paste. Besides text, links and Wi-Fi, a code can hold an E-mail to write (address, subject and message), a Phone number to call, an SMS ready to send, or a Contact to save (name, number and e-mail). On its page the code is shown large beside its options, and a PNG is saved Small, Medium or Large, its size in pixels shown under the choice.\n\nKind of code chooses among ten. QR Code, Data Matrix, Aztec and PDF417 hold anything above (text, links, Wi-Fi…); EAN-13, EAN-8, UPC-A and ITF-14 hold a number, and Code 128 and Code 39 a line of text. For a number type the digits without the last one and its check digit is worked out the GS1 way and shown under the box with what scanners will read; type it whole and a wrong check digit is pointed out with the right one. Each kind has its own settings: Strength for QR (Low 7 %, Standard 15 %, Strong 25 %, Strongest 30 % of the code can be damaged), Aztec (10 to 60 % kept for repairs) and PDF417 (the error correction level the standard recommends for that much text, or one below or above); Shape (square or rectangle) for Data Matrix; Width for PDF417; Height and Show the text under the bars for the codes of bars, drawn as the standards draw them, with EAN and UPC digits between the guard bars; a modulo 43 check character for Code 39; and Bearer bars (a frame, top and bottom, or none) for ITF-14. Every code keeps the quiet zone its standard asks for. On the page, Medium saves a code of bars at its nominal size at 300 dpi, and the size in millimetres is shown too.",
   "how": "It is not on a wheel at first: choose Create QR Code in the tray menu, type 'qr' in the command palette (Ctrl+Win+K), or copy a link and choose CLIPBOARD on the Quick wheel.",
   "examples": [
    "Guests always ask for the Wi-Fi password: print a Wi-Fi QR code and stick it on the fridge.",
@@ -3604,7 +3604,13 @@
    "barcode",
    "wifi password",
    "qr for website",
-   "print qr"
+   "print qr",
+   "ean-13",
+   "upc barcode",
+   "data matrix",
+   "pdf417",
+   "code 128",
+   "check digit"
   ]
  },
  "do:petal.stats": {

@@ -3688,8 +3688,8 @@
  },
  "do:petal.qr": {
   "category": "petal",
-  "summary": "Metin, bağlantı ya da Wi-Fi ağı için PNG veya SVG olarak kaydedilebilen ya da kopyalanabilen bir QR kod yapar.",
-  "details": "QR Kodu Oluştur, sen yazdıkça kodu çizer. Metin veya bağlantı'yı ya da Ağ ve Parola girip gerekirse Gizli ağ'ı işaretlediğin Wi-Fi'yi seç; kodu tarayan telefonlar parolayı yazmadan bağlanır. İki Renk'i ve Güç'ü (Standart, Güçlü, En güçlü) değiştirebilirsin: daha güçlü kodlar çizildiğinde ya da kısmen kapandığında bile okunur ama daha yoğundur. Resmi Kopyala kodu kopyalar; Kaydet onu Resimler'den başlayarak PNG veya SVG olarak kaydeder. Fazla uzun metin 'Bu, bir QR kod için fazla uzun bir metin.' mesajıyla reddedilir. Başka herhangi bir renk de seçilebilir: serbest bir renk paleti ve yazılıp yapıştırılabilen hex kodu. Metin, bağlantı ve Wi-Fi'nin yanı sıra bir kod yazılacak bir E-posta (adres, konu ve ileti), aranacak bir Telefon numarası, gönderilmeye hazır bir SMS ya da kaydedilecek bir Kişi (ad, numara ve e-posta) taşıyabilir. Kendi sayfasında kod seçeneklerinin yanında büyük gösterilir ve PNG Küçük, Orta ya da Büyük kaydedilir; piksel boyutu seçimin altında görünür.",
+  "summary": "QR kod, Data Matrix, Aztec veya PDF417 ya da ürünler ve etiketler için barkod (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF-14) oluşturur; PNG veya SVG olarak kaydedin ya da kopyalayın.",
+  "details": "QR Kodu Oluştur, sen yazdıkça kodu çizer. Metin veya bağlantı'yı ya da Ağ ve Parola girip gerekirse Gizli ağ'ı işaretlediğin Wi-Fi'yi seç; kodu tarayan telefonlar parolayı yazmadan bağlanır. İki Renk'i ve Güç'ü (Standart, Güçlü, En güçlü) değiştirebilirsin: daha güçlü kodlar çizildiğinde ya da kısmen kapandığında bile okunur ama daha yoğundur. Resmi Kopyala kodu kopyalar; Kaydet onu Resimler'den başlayarak PNG veya SVG olarak kaydeder. Fazla uzun metin 'Bu, bir QR kod için fazla uzun bir metin.' mesajıyla reddedilir. Başka herhangi bir renk de seçilebilir: serbest bir renk paleti ve yazılıp yapıştırılabilen hex kodu. Metin, bağlantı ve Wi-Fi'nin yanı sıra bir kod yazılacak bir E-posta (adres, konu ve ileti), aranacak bir Telefon numarası, gönderilmeye hazır bir SMS ya da kaydedilecek bir Kişi (ad, numara ve e-posta) taşıyabilir. Kendi sayfasında kod seçeneklerinin yanında büyük gösterilir ve PNG Küçük, Orta ya da Büyük kaydedilir; piksel boyutu seçimin altında görünür.\n\nKod türü on tür arasından seçer. QR Code, Data Matrix, Aztec ve PDF417 yukarıdakilerin hepsini alır (metin, bağlantılar, Wi-Fi…); EAN-13, EAN-8, UPC-A ve ITF-14 bir numara, Code 128 ve Code 39 bir satır metin alır. Numarada son rakam olmadan yazın: kontrol basamağı GS1 yöntemiyle hesaplanır ve okuyucuların okuyacağı şeyle birlikte kutunun altında gösterilir; tamamını yazarsanız yanlış kontrol basamağı doğrusuyla birlikte belirtilir. Her türün kendi ayarları vardır: QR için Güç (Düşük %7, Standart %15, Güçlü %25, En güçlü %30 hasar görebilir), Aztec (%10–60 onarım için ayrılır) ve PDF417 (standardın bu kadar metin için önerdiği hata düzeltme düzeyi ya da bir altı veya üstü); Data Matrix için Şekil (kare veya dikdörtgen); PDF417 için Genişlik; çubuklu kodlar için Yükseklik ve Çubukların altında metni göster, standartların çizdiği gibi, EAN ve UPC rakamları koruma çubuklarının arasında; Code 39 için mod 43 kontrol karakteri; ITF-14 için Koruma çubukları (çerçeve, üst ve alt veya hiç). Her kod, standardının istediği sessiz bölgeyi korur. Sayfada Orta, çubuklu kodu 300 dpi'de nominal boyutunda kaydeder ve milimetre cinsinden boyut da gösterilir.",
   "how": "İlk başta bir çarkta değildir: bildirim alanı menüsünde QR Kodu Oluştur'u seç, komut paletine (Ctrl+Win+K) 'qr' yaz ya da bir bağlantı kopyalayıp Hızlı çarkında PANO'yu seç.",
   "worksOn": "",
   "examples": [
@@ -3707,7 +3707,13 @@
    "barkod",
    "wifi parolası",
    "web sitesi için qr",
-   "qr bas"
+   "qr bas",
+   "ean-13",
+   "upc barkod",
+   "data matrix",
+   "pdf417",
+   "code 128",
+   "kontrol basamağı"
   ]
  },
  "do:petal.stats": {

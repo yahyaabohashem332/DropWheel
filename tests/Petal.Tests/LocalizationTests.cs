@@ -19,7 +19,7 @@ public partial class LocalizationTests
     private static readonly HashSet<string> NotTranslated = new(StringComparer.Ordinal)
     {
         // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
-        "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.", "What surrounds a cell and keeps what is inside it?", "The cell membrane", "Page 4", "Where does photosynthesis take place?", "In the chloroplasts", "Page 9", "What is the unit of life?", "The cell", "Page 3", "kind:assistant.desktop", "kind:assistant.files", "do:work.review", "do:screen.beautify", "do:text.fixarabic",
+        "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.", "What surrounds a cell and keeps what is inside it?", "The cell membrane", "Page 4", "Where does photosynthesis take place?", "In the chloroplasts", "Page 9", "What is the unit of life?", "The cell", "Page 3", "kind:assistant.desktop", "kind:assistant.files", "PART-77", "Name: Sara Ali\nID: 123456789\nValid: 2030-01-31", "LOT 2026-12", "do:work.review", "do:screen.beautify", "do:text.fixarabic",
         // A damaged PDF's bytes, for the password window's snapshot.
         "%PDF-1.7", "cut short",
         // A camera's name found in a photo, for Check Before Sending's snapshot.

@@ -3603,8 +3603,8 @@
  },
  "do:petal.qr": {
   "category": "petal",
-  "summary": "Crée un code QR pour un texte, un lien ou un réseau Wi-Fi, à enregistrer en PNG ou SVG ou à copier.",
-  "details": "Créer un code QR dessine le code à mesure que vous tapez. Choisissez Texte ou lien, ou Wi-Fi, où vous saisissez le Réseau et le Mot de passe, et cochez Réseau masqué si besoin ; les téléphones qui le scannent se connectent sans taper le mot de passe. Vous pouvez changer les deux Couleurs et l'Intensité (Standard, Fort, Le plus fort) : les codes plus forts restent lisibles quand ils sont rayés ou partiellement couverts, mais ils sont plus denses. Copier l'image copie le code, et Enregistrer l'enregistre en PNG ou en SVG, en commençant dans Images. Un texte trop long est refusé avec Il y a trop de texte pour un code QR. Toute autre couleur peut aussi être choisie : une palette libre, avec son code hexadécimal à saisir ou coller. En plus du texte, des liens et du Wi-Fi, un code peut contenir un E-mail à écrire (adresse, objet et message), un numéro de Téléphone à appeler, un SMS prêt à envoyer ou un Contact à enregistrer (nom, numéro et e-mail). Sur sa page, le code s’affiche en grand à côté de ses options, et un PNG s’enregistre en Petit, Moyen ou Grand, sa taille en pixels indiquée sous le choix.",
+  "summary": "Crée un QR code, un Data Matrix, un Aztec ou un PDF417, ou un code-barres pour produits et étiquettes (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF-14), à enregistrer en PNG ou SVG ou à copier.",
+  "details": "Créer un code QR dessine le code à mesure que vous tapez. Choisissez Texte ou lien, ou Wi-Fi, où vous saisissez le Réseau et le Mot de passe, et cochez Réseau masqué si besoin ; les téléphones qui le scannent se connectent sans taper le mot de passe. Vous pouvez changer les deux Couleurs et l'Intensité (Standard, Fort, Le plus fort) : les codes plus forts restent lisibles quand ils sont rayés ou partiellement couverts, mais ils sont plus denses. Copier l'image copie le code, et Enregistrer l'enregistre en PNG ou en SVG, en commençant dans Images. Un texte trop long est refusé avec Il y a trop de texte pour un code QR. Toute autre couleur peut aussi être choisie : une palette libre, avec son code hexadécimal à saisir ou coller. En plus du texte, des liens et du Wi-Fi, un code peut contenir un E-mail à écrire (adresse, objet et message), un numéro de Téléphone à appeler, un SMS prêt à envoyer ou un Contact à enregistrer (nom, numéro et e-mail). Sur sa page, le code s’affiche en grand à côté de ses options, et un PNG s’enregistre en Petit, Moyen ou Grand, sa taille en pixels indiquée sous le choix.\n\nType de code propose dix types. QR Code, Data Matrix, Aztec et PDF417 contiennent tout ce qui précède (texte, liens, Wi-Fi…) ; EAN-13, EAN-8, UPC-A et ITF-14 contiennent un numéro, Code 128 et Code 39 une ligne de texte. Pour un numéro, tapez les chiffres sans le dernier : la clé de contrôle est calculée selon GS1 et affichée sous la case avec ce que liront les lecteurs ; tapez-le en entier et une clé fausse est signalée avec la bonne. Chaque type a ses réglages : Force pour le QR (Faible 7 %, Standard 15 %, Fort 25 %, Le plus fort 30 % du code peut être abîmé), l’Aztec (10 à 60 % réservés aux réparations) et le PDF417 (le niveau de correction que la norme recommande pour cette quantité de texte, ou un de moins ou de plus) ; Forme (carré ou rectangle) pour le Data Matrix ; Largeur pour le PDF417 ; Hauteur et Afficher le texte sous les barres pour les codes à barres, dessinés comme les normes les dessinent, avec les chiffres EAN et UPC entre les barres de garde ; un caractère de contrôle modulo 43 pour le Code 39 ; et Barres de protection (cadre, haut et bas, ou aucune) pour l’ITF-14. Chaque code garde la zone de silence que demande sa norme. Sur la page, Moyen enregistre un code à barres à sa taille nominale à 300 dpi, et la taille en millimètres est indiquée aussi.",
   "how": "Il n'est sur aucune roue au départ : choisissez Créer un code QR dans le menu de la zone de notification, tapez « qr » dans la palette de commandes (Ctrl+Win+K), ou copiez un lien et choisissez COPIES sur la roue Rapide.",
   "worksOn": "",
   "examples": [
@@ -3622,7 +3622,13 @@
    "mot de passe wifi",
    "qr pour un site",
    "imprimer un qr",
-   "qr code"
+   "qr code",
+   "ean-13",
+   "code-barres upc",
+   "data matrix",
+   "pdf417",
+   "code 128",
+   "clé de contrôle"
   ]
  },
  "do:petal.stats": {

@@ -3642,8 +3642,8 @@
  },
  "do:petal.qr": {
   "category": "petal",
-  "summary": "Crea un código QR para un texto, un enlace o una red Wi-Fi, para guardarlo como PNG o SVG o copiarlo.",
-  "details": "Crear código QR dibuja el código mientras escribes. Elige Texto o enlace, o Wi-Fi, donde escribes la Red y la Contraseña y marcas Red oculta si hace falta; los teléfonos que lo escanean se conectan sin escribir la contraseña. Puedes cambiar los dos Colores y la Intensidad (Estándar, Fuerte, Máxima): los códigos más fuertes se siguen leyendo aunque estén rayados o tapados en parte, pero son más densos. Copiar imagen copia el código, y Guardar lo guarda como PNG o SVG, empezando en Imágenes. Si hay demasiado texto, se rechaza con Es demasiado texto para un código QR. También se puede elegir cualquier otro color: una paleta libre, con su código hexadecimal para escribirlo o pegarlo. Además de texto, enlaces y Wi-Fi, un código puede llevar un Correo para escribir (dirección, asunto y mensaje), un número de Teléfono al que llamar, un SMS listo para enviar o un Contacto que guardar (nombre, número y correo). En su página el código se ve grande junto a sus opciones, y un PNG se guarda Pequeño, Mediano o Grande, con su tamaño en píxeles bajo la elección.",
+  "summary": "Crea un código QR, un Data Matrix, un Aztec o un PDF417, o un código de barras para productos y etiquetas (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF-14), para guardar como PNG o SVG o copiar.",
+  "details": "Crear código QR dibuja el código mientras escribes. Elige Texto o enlace, o Wi-Fi, donde escribes la Red y la Contraseña y marcas Red oculta si hace falta; los teléfonos que lo escanean se conectan sin escribir la contraseña. Puedes cambiar los dos Colores y la Intensidad (Estándar, Fuerte, Máxima): los códigos más fuertes se siguen leyendo aunque estén rayados o tapados en parte, pero son más densos. Copiar imagen copia el código, y Guardar lo guarda como PNG o SVG, empezando en Imágenes. Si hay demasiado texto, se rechaza con Es demasiado texto para un código QR. También se puede elegir cualquier otro color: una paleta libre, con su código hexadecimal para escribirlo o pegarlo. Además de texto, enlaces y Wi-Fi, un código puede llevar un Correo para escribir (dirección, asunto y mensaje), un número de Teléfono al que llamar, un SMS listo para enviar o un Contacto que guardar (nombre, número y correo). En su página el código se ve grande junto a sus opciones, y un PNG se guarda Pequeño, Mediano o Grande, con su tamaño en píxeles bajo la elección.\n\nTipo de código elige entre diez. QR Code, Data Matrix, Aztec y PDF417 admiten todo lo anterior (texto, enlaces, Wi-Fi…); EAN-13, EAN-8, UPC-A e ITF-14 admiten un número, y Code 128 y Code 39 una línea de texto. Para un número, escribe los dígitos sin el último: el dígito de control se calcula al modo GS1 y aparece bajo la casilla con lo que leerán los lectores; escríbelo entero y un dígito de control erróneo se señala junto al correcto. Cada tipo tiene sus ajustes: Fuerza para QR (Baja 7 %, Estándar 15 %, Fuerte 25 %, Máxima 30 % del código puede dañarse), Aztec (del 10 al 60 % reservado para reparaciones) y PDF417 (el nivel de corrección que recomienda la norma para esa cantidad de texto, o uno menos o más); Forma (cuadrado o rectángulo) para Data Matrix; Ancho para PDF417; Alto y Mostrar el texto bajo las barras para los códigos de barras, dibujados como los dibujan las normas, con los dígitos EAN y UPC entre las barras de guarda; un carácter de control módulo 43 para Code 39; y Barras protectoras (marco, arriba y abajo, o ninguna) para ITF-14. Cada código conserva la zona de silencio que pide su norma. En la página, Mediano guarda un código de barras a su tamaño nominal a 300 ppp, y también se muestra el tamaño en milímetros.",
   "how": "Al principio no está en ninguna rueda: elige Crear código QR en el menú de la bandeja del sistema, escribe «qr» en la paleta de comandos (Ctrl+Win+K) o copia un enlace y elige COPIAS en la rueda rápida.",
   "worksOn": "",
   "examples": [
@@ -3661,7 +3661,13 @@
    "contraseña del wifi",
    "qr para una web",
    "imprimir qr",
-   "hacer qr"
+   "hacer qr",
+   "ean-13",
+   "código de barras upc",
+   "data matrix",
+   "pdf417",
+   "code 128",
+   "dígito de control"
   ]
  },
  "do:petal.stats": {
