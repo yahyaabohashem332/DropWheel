@@ -64,11 +64,24 @@ public sealed class PdfPasswordWindow : ToolWindow
 
     private async Task DetectAsync()
     {
-        var locked = await Task.Run(() => _files.Select(PdfSecurityTools.NeedsPassword).ToList());
-        // A mixed selection is handled in the direction of the first file.
-        _unlocking = locked[0];
-        _targets = _files.Where((_, i) => locked[i] == _unlocking).ToList();
-        int skipped = _files.Count - _targets.Count;
+        var locks = await Task.Run(() => _files.Select(PdfSecurityTools.LockOf).ToList());
+        if (_closed)
+            return;
+        int unreadable = locks.Count(l => l == PdfLock.Unreadable);
+        if (unreadable == _files.Count)
+        {
+            // Nothing to protect or unlock: said, instead of a form that would only fail.
+            _heading.Text = L.T(_files.Count == 1 ? "This PDF couldn't be read" : "None of these PDFs could be read");
+            _form.Children.Add(Text("It may be damaged, or not really a PDF. Open it in a PDF reader to see.", "Petal.Caption").WithMarginT(4));
+            _form.Visibility = Visibility.Visible;
+            PrimaryButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        // A mixed selection is handled in the direction of the first file that can be read.
+        _unlocking = locks.First(l => l != PdfLock.Unreadable) == PdfLock.Locked;
+        var wanted = _unlocking ? PdfLock.Locked : PdfLock.Open;
+        _targets = _files.Where((_, i) => locks[i] == wanted).ToList();
+        int skipped = _files.Count - _targets.Count - unreadable;
 
         _heading.Text = L.T(_unlocking ? "Remove the password" : "Protect with a password");
         _form.Children.Add(Row("Password", _password, 110, 12));
@@ -89,6 +102,8 @@ public sealed class PdfPasswordWindow : ToolWindow
         if (skipped > 0)
             _form.Children.Add(Text(L.P(skipped, _unlocking ? "{0} file has no password and is skipped." : "{0} file already has a password and is skipped.",
                 _unlocking ? "{0} files have no password and are skipped." : "{0} files already have a password and are skipped."), "Petal.Caption").WithMarginT(8));
+        if (unreadable > 0)
+            _form.Children.Add(Text(L.P(unreadable, "{0} file couldn't be read and is skipped.", "{0} files couldn't be read and are skipped."), "Petal.Caption").WithMarginT(8));
         _form.Children.Add(_problem);
         _form.Visibility = Visibility.Visible;
         FooterNote = FileLabel(_targets.Count == 1 ? [Output(_targets[0])] : _targets);

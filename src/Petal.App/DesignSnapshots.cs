@@ -258,6 +258,14 @@ internal static partial class DesignSnapshots
     private static string _snapshotFolder = "";
 
     /// <summary>A form in the snapshots' folder, with one field of each kind and a few lines of its own text: a visa application, say.</summary>
+    /// <summary>A file named .pdf that isn't one: what a damaged download looks like to the PDF tools.</summary>
+    private static string DamagedPdf()
+    {
+        var path = Path.Combine(_snapshotFolder, "damaged.pdf");
+        File.WriteAllText(path, "%PDF-1.7" + Environment.NewLine + "cut short");
+        return path;
+    }
+
     private static string SamplePdfForm()
     {
         var path = Path.Combine(_snapshotFolder, "sample-form.pdf");
@@ -390,6 +398,8 @@ internal static partial class DesignSnapshots
             ("watermark", () => new Tools.Windows.WatermarkWindow(T(Petal.Core.Tools.ToolId.Watermark), [file("landscape.jpg")], jobs, at)),
             ("watermarkpdf", () => new Tools.Windows.WatermarkWindow(T(Petal.Core.Tools.ToolId.Watermark), [file("album.pdf")], jobs, at)),
             ("password", () => new Tools.Windows.PdfPasswordWindow(T(Petal.Core.Tools.ToolId.ProtectPdf), [file("album.pdf")], jobs, at)),
+            ("passworddamaged", () => new Tools.Windows.PdfPasswordWindow(T(Petal.Core.Tools.ToolId.ProtectPdf), [file("album.pdf"), DamagedPdf()], jobs, at)),
+            ("passwordunreadable", () => new Tools.Windows.PdfPasswordWindow(T(Petal.Core.Tools.ToolId.ProtectPdf), [DamagedPdf()], jobs, at)),
             ("pagenumbers", () => new Tools.Windows.PageNumbersWindow(T(Petal.Core.Tools.ToolId.NumberPages), [file("album.pdf")], jobs, at)),
             ("signpdf", () => new Tools.Windows.SignPdfWindow(T(Petal.Core.Tools.ToolId.SignPdf), file("album.pdf"), jobs, at)),
             ("editpdf", () => Tools.Windows.PdfEditorWindow.ForSnapshot(T(Petal.Core.Tools.ToolId.EditPdf), SamplePdfForm(), jobs, at, SceneForm)),

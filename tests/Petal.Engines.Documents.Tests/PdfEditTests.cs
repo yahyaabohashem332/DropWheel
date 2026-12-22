@@ -1197,6 +1197,16 @@ public sealed class PdfEditTests
         var output = Path.Combine(dir, "out.pdf");
         await session.SaveAsync(new PdfEditRequest { Fields = new Dictionary<string, string> { ["name"] = "Behind a password" } }, output);
         Assert.True(PdfSecurityTools.NeedsPassword(output));
+        Assert.Equal(PdfLock.Locked, PdfSecurityTools.LockOf(output));
+        Assert.Equal(PdfLock.Open, PdfSecurityTools.LockOf(plain));
+        // A damaged PDF, or something else named .pdf, is neither: it can't be read.
+        var damaged = Path.Combine(dir, "damaged.pdf");
+        File.WriteAllBytes(damaged, File.ReadAllBytes(plain)[..200]);
+        var notPdf = Path.Combine(dir, "not.pdf");
+        File.WriteAllText(notPdf, "hello");
+        Assert.Equal(PdfLock.Unreadable, PdfSecurityTools.LockOf(damaged));
+        Assert.Equal(PdfLock.Unreadable, PdfSecurityTools.LockOf(notPdf));
+        Assert.False(PdfSecurityTools.NeedsPassword(notPdf));
         using var again = Open(output, "sesame");
         Assert.Equal("Behind a password", again.Fields[0].Value);
     }

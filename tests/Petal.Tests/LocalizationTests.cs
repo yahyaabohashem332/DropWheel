@@ -20,6 +20,8 @@ public partial class LocalizationTests
     {
         // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
         "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.",
+        // A damaged PDF's bytes, for the password window's snapshot.
+        "%PDF-1.7", "cut short",
         "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft Edge", "Firefox", "Visual Studio", "Google Chrome", "Visual Studio Code", "Telegram",
         "text/x-moz-url", "image/", "video/", "audio/", ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=",
         // Answers to other programs through the local API, which are read by scripts in English.

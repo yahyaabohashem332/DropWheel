@@ -10,6 +10,13 @@ namespace Petal.Engines.Documents.Pdf;
 /// <param name="AllowEditing">Readers may change pages, forms and comments.</param>
 public sealed record PdfProtectOptions(string OpenPassword, bool AllowPrinting = true, bool AllowCopying = true, bool AllowEditing = false);
 
+public enum PdfLock
+{
+    Open,
+    Locked,
+    Unreadable,
+}
+
 /// <summary>Password protection with AES-256, and removing it again.</summary>
 public static class PdfSecurityTools
 {
@@ -17,20 +24,23 @@ public static class PdfSecurityTools
     /// True when the PDF asks for a password before it opens. A damaged or unreadable file doesn't: the job on it then says
     /// what is wrong, instead of the window that asked never getting an answer.
     /// </summary>
-    public static bool NeedsPassword(string path)
+    public static bool NeedsPassword(string path) => LockOf(path) == PdfLock.Locked;
+
+    /// <summary>Whether a PDF opens as it is, asks for a password, or can't be read at all (damaged, not a PDF, not allowed).</summary>
+    public static PdfLock LockOf(string path)
     {
         try
         {
             using var _ = PdfSharpIO.Open(path, PdfDocumentOpenMode.InformationOnly);
-            return false;
+            return PdfLock.Open;
         }
         catch (PdfOpenException ex) when (ex.NeedsPassword)
         {
-            return true;
+            return PdfLock.Locked;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return PdfLock.Unreadable;
         }
     }
 
