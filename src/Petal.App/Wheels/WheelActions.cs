@@ -130,7 +130,7 @@ public static class WheelActions
         },
         new("system.eject", "EJECT", "Eject Drives", "usb", "Safely remove every USB drive, memory card and disc.", "Windows")
         {
-            Unavailable = () => SystemToggles.RemovableDrives().Any() ? null : "No USB drives or discs",
+            Unavailable = () => SystemToggles.AnyToEject() ? null : "No USB drives or discs",
             Run = async c =>
             {
                 var (ejected, busy) = await Task.Run(SystemToggles.EjectRemovableDrives);

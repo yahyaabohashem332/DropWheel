@@ -252,7 +252,8 @@ public static partial class SystemToggles
 
     /// <summary>
     /// Safely removes every USB drive, memory card and disc: each is locked (refused while a file on it is
-    /// open), taken offline and ejected. Returns the drives ejected and those still in use.
+    /// open), taken offline and ejected. USB hard disks and SSDs are removed as a device (<see cref="UsbDisks"/>),
+    /// with all their drives. Returns the drives ejected and those still in use.
     /// </summary>
     public static (List<string> Ejected, List<string> Busy) EjectRemovableDrives()
     {
@@ -265,8 +266,13 @@ public static partial class SystemToggles
             else
                 busy.Add(drive);
         }
+        foreach (var disk in UsbDisks.Find())
+            (UsbDisks.Eject(disk) ? ejected : busy).AddRange(disk);
         return (ejected, busy);
     }
+
+    /// <summary>Whether there is a USB drive, memory card, disc or USB disk to eject.</summary>
+    public static bool AnyToEject() => RemovableDrives().Any() || UsbDisks.Find().Count > 0;
 
     /// <summary>"E:" for each removable drive or disc drive that holds something.</summary>
     public static IEnumerable<string> RemovableDrives() => DriveInfo.GetDrives()
