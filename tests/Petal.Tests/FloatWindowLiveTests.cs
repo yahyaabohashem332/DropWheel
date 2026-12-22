@@ -140,6 +140,53 @@ public sealed class FloatWindowLiveTests
         }
     });
 
+    [Fact]
+    public void The_header_buttons_are_reached_by_the_keyboard_and_named() => PdfEditorWindowTests.RunOnInterface(async () =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "petal-float-keys-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "notes.txt");
+        File.WriteAllText(file, "a line\n");
+        try
+        {
+            await InWindow(file, async window =>
+            {
+                await Shown<TextFloatView>(window, null);
+                var buttons = Descendants(window).OfType<System.Windows.Controls.Button>().Where(b => b.IsVisible).ToList();
+                Assert.True(buttons.Count >= 4);
+                foreach (var button in buttons)
+                {
+                    Assert.True(button.Focusable);
+                    Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button)), $"{button.ToolTip} {button.Content} {System.Windows.Media.VisualTreeHelper.GetParent(button)}");
+                }
+                // A header button takes the keys (Tab reaches it).
+                Assert.True(buttons[0].Focus());
+                Assert.True(buttons[0].IsKeyboardFocused);
+            });
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(dir, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    });
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var deeper in Descendants(child))
+                yield return deeper;
+        }
+    }
+
     private static async Task InWindow(string file, Func<FloatWindow, Task> test)
     {
         var window = FloatWindow.ForSnapshot(file, 520, 420);

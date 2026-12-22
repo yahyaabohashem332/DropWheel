@@ -239,6 +239,8 @@ internal sealed class FloatWindow : Window
         _zoom.Style = (Style)Application.Current.FindResource("Petal.SubtleButton");
         _zoom.ToolTip = L.T("All of it in view (Ctrl+0)");
         _zoom.Click += (_, _) => _view.FitAll();
+        System.Windows.Automation.AutomationProperties.SetName(_zoom, L.T("All of it in view (Ctrl+0)"));
+        KeysBack(_zoom, null);
         buttons.Children.Add(_zoom);
         buttons.Children.Add(_find);
         buttons.Children.Add(HeaderButton("maximize", "Size", () => SizeMenu().IsOpen = true));
@@ -269,9 +271,12 @@ internal sealed class FloatWindow : Window
         };
     }
 
-    private Button HeaderButton(string icon, string tip, Action click)
+    /// <param name="back">Where the keys go after a click with the mouse: the view, or the search box for the find bar's buttons.</param>
+    private Button HeaderButton(string icon, string tip, Action click, Func<IInputElement>? back = null)
     {
-        var button = new Button { Padding = new Thickness(6), Margin = new Thickness(2, 0, 0, 0), ToolTip = L.T(tip), Style = (Style)Application.Current.FindResource("Petal.SubtleButton"), Focusable = false };
+        // Reached by Tab and named for a screen reader; clicked with the mouse, it hands the keys back to the view
+        // (Space plays and pauses there, and would press the button again).
+        var button = new Button { Padding = new Thickness(6), Margin = new Thickness(2, 0, 0, 0), ToolTip = L.T(tip), Style = (Style)Application.Current.FindResource("Petal.SubtleButton") };
         if (icon.Length > 0)
         {
             var glyph = Icons.Create(icon, 14, Brushes.Gray, 2);
@@ -281,7 +286,26 @@ internal sealed class FloatWindow : Window
         // A tooltip is only help text to a screen reader: the name says what the button is.
         System.Windows.Automation.AutomationProperties.SetName(button, L.T(tip));
         button.Click += (_, _) => click();
+        KeysBack(button, back);
         return button;
+    }
+
+    /// <summary>
+    /// A button clicked with the mouse hands the keys back (to the view, or <paramref name="back"/>), unless what it did put
+    /// them somewhere itself (Find opens its box); pressed from the keyboard, it keeps them.
+    /// </summary>
+    private void KeysBack(Button button, Func<IInputElement>? back)
+    {
+        button.Click += (_, _) =>
+        {
+            if (InputManager.Current.MostRecentInputDevice is not (MouseDevice or StylusDevice))
+                return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (button.IsKeyboardFocused)
+                    (back?.Invoke() ?? _view).Focus();
+            }, DispatcherPriority.Input);
+        };
     }
 
     /// <summary>The view shown, its facts and zoom in the header.</summary>
@@ -678,9 +702,9 @@ internal sealed class FloatWindow : Window
 
     private void BuildFindBar()
     {
-        var next = HeaderButton("", "Next (Enter)", () => _ = FindAsync(true));
+        var next = HeaderButton("", "Next (Enter)", () => _ = FindAsync(true), () => _sought);
         next.Content = new TextBlock { Text = "↓", FontSize = 14 };
-        var previous = HeaderButton("", "Previous (Shift+Enter)", () => _ = FindAsync(false));
+        var previous = HeaderButton("", "Previous (Shift+Enter)", () => _ = FindAsync(false), () => _sought);
         previous.Content = new TextBlock { Text = "↑", FontSize = 14 };
         var close = HeaderButton("x", "Close (Esc)", CloseFind);
         foreach (var b in new[] { close, next, previous })
