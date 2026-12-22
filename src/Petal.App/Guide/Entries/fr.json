@@ -1933,7 +1933,7 @@
  "action:Rename": {
   "category": "files",
   "summary": "Renomme plusieurs fichiers d'un coup avec un modèle, des numéros, des dates ou leur contenu, avec un aperçu d'abord.",
-  "details": "Renommer s'ouvre avec le modèle {name} et des boutons qui y ajoutent Nom, Numéro, Date, Dossier et Contenu. Numéro compte à partir de Commencer à, Date est le moment où la photo a été prise (ou la dernière modification du fichier) écrit sous la forme 2024-07-15, et Contenu lit chaque fichier sur ce PC pour trouver le titre d'un document, l'expéditeur d'une facture, les mots d'une capture d'écran ou ce que montre une photo. Rechercher et Remplacer par changent une partie des noms, et Casse règle Tel quel, minuscules, MAJUSCULES ou Majuscule à chaque mot. Une liste en direct montre les anciens et les nouveaux noms et signale un nom qui serait vide, un même nom en double ou un nom qui existe déjà ; après Renommer, cliquez sur la carte pour annuler, et l'Historique le garde aussi.",
+  "details": "Renommer s'ouvre avec le modèle {name} et des boutons qui y ajoutent Nom, Numéro, Date, Dossier et Contenu. Numéro compte à partir de Commencer à, Date est le moment où la photo a été prise (ou la dernière modification du fichier) écrit sous la forme 2024-07-15, et Contenu lit chaque fichier sur ce PC pour trouver le titre d'un document, l'expéditeur d'une facture, les mots d'une capture d'écran ou ce que montre une photo. Rechercher et Remplacer par changent une partie des noms, et Casse règle Tel quel, minuscules, MAJUSCULES ou Majuscule à chaque mot. Une liste en direct montre les anciens et les nouveaux noms et signale un nom qui serait vide, un même nom en double ou un nom qui existe déjà ; après Renommer, cliquez sur la carte pour annuler, et l'Historique le garde aussi. Avec Contenu, Langue des noms choisit la langue des nouveaux noms : celle de chaque fichier, ou l'une des huit. Le numéro de la facture vient désormais en tête, un enregistrement prend son titre (l'artiste et le titre pour une chanson) ou, avec le modèle de parole, ce qu'il dit en premier, et le modèle d'IA de ce PC (ou votre propre clé) propose un nom court pour un document. Deux fichiers qui recevraient le même nom sont numérotés (Plage, Plage 2), tout comme un nom que Windows se réserve, tel que CON.",
   "how": "Faites glisser les fichiers, appuyez sur Alt et déposez-les sur RENOMMER ; composez le nouveau nom et appuyez sur Renommer.",
   "worksOn": "Fichiers et dossiers ; un ou plusieurs.",
   "examples": [
@@ -1951,7 +1951,9 @@
    "rechercher et remplacer dans les noms",
    "changer le nom des fichiers",
    "noms séquentiels",
-   "renommer plusieurs fichiers"
+   "renommer plusieurs fichiers",
+   "renommer selon le contenu",
+   "nommer les fichiers selon leur contenu"
   ]
  },
  "action:Zip": {

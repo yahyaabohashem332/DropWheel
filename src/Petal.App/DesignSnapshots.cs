@@ -457,6 +457,17 @@ internal static partial class DesignSnapshots
             ("editpdfredact", () => Tools.Windows.PdfEditorWindow.ForSnapshot(T(Petal.Core.Tools.ToolId.EditPdf), SamplePdfForm(), jobs, at, SceneRedact)),
             ("zip", () => new Tools.Windows.ZipWindow([file("landscape.jpg"), file("album.pdf")], jobs, at)),
             ("rename", () => new Tools.Windows.RenameWindow([file("landscape.jpg"), file("figures.png"), file("weekend.mov")], at)),
+            ("renamecontent", () =>
+            {
+                string[] files = [file("landscape.jpg"), file("landscape 2.webp"), file("figures.png"), file("album.pdf"), file("weekend.mov"), file("mixtape.mp3")];
+                bool arabic = Localization.L.IsArabic;
+                string?[] names = arabic
+                    ? ["بحيرة جبلية عند الغروب", "بحيرة جبلية عند الغروب", "لقطة مبيعات الربع حسب المنطقة", "فاتورة 2041 مؤسسة النخيل 2026-05-03", "رحلة نهاية الأسبوع إلى الساحل", "Nour - Summer Evenings"]
+                    : ["Mountain lake at sunset", "Mountain lake at sunset", "Screenshot Quarterly sales by region", "Invoice 2041 Haddad Trading 2026-05-03", "Weekend trip to the coast", "Nour - Summer Evenings"];
+                var window = new Tools.Windows.RenameWindow(files, at);
+                window.Show("{content}", files.Zip(names).ToDictionary(p => p.First, p => p.Second), arabic ? "ar" : "en");
+                return window;
+            }),
             ("qr", Private<Tools.Windows.QrWindow>),
             ("removebg", () => new Tools.Windows.RemoveBackgroundWindow(T(Petal.Core.Tools.ToolId.RemoveBackground), [file("figures.png")], jobs, at)),
             ("transcribe", () => new Tools.Windows.TranscribeWindow(T(Petal.Core.Tools.ToolId.Transcribe), video, jobs, at)),

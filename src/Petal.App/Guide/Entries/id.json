@@ -1983,7 +1983,7 @@
  "action:Rename": {
   "category": "files",
   "summary": "Mengganti nama banyak file sekaligus dengan pola, nomor, tanggal, atau isinya, dengan pratinjau terlebih dahulu.",
-  "details": "Ganti Nama terbuka dengan pola {name} dan tombol yang menambahkan Nama, Nomor, Tanggal, Folder, dan Isinya ke pola itu. Nomor menghitung naik dari Mulai dari, Tanggal adalah waktu foto diambil (atau file terakhir diubah) yang ditulis sebagai 2024-07-15, dan Isinya membaca setiap file di PC ini untuk judul dokumen, pengirim faktur, kata-kata di cuplikan layar, atau apa yang ditampilkan foto. Cari dan Ganti dengan mengubah sebagian nama, dan Huruf mengatur Apa adanya, kecil, KAPITAL, atau Huruf Kapital Tiap Kata. Daftar langsung menampilkan nama lama dan baru serta menandai nama yang akan kosong, nama yang sama dua kali, atau nama yang sudah ada; setelah Ganti Nama, klik kartunya untuk membatalkan, dan Riwayat juga menyimpannya.",
+  "details": "Ganti Nama terbuka dengan pola {name} dan tombol yang menambahkan Nama, Nomor, Tanggal, Folder, dan Isinya ke pola itu. Nomor menghitung naik dari Mulai dari, Tanggal adalah waktu foto diambil (atau file terakhir diubah) yang ditulis sebagai 2024-07-15, dan Isinya membaca setiap file di PC ini untuk judul dokumen, pengirim faktur, kata-kata di cuplikan layar, atau apa yang ditampilkan foto. Cari dan Ganti dengan mengubah sebagian nama, dan Huruf mengatur Apa adanya, kecil, KAPITAL, atau Huruf Kapital Tiap Kata. Daftar langsung menampilkan nama lama dan baru serta menandai nama yang akan kosong, nama yang sama dua kali, atau nama yang sudah ada; setelah Ganti Nama, klik kartunya untuk membatalkan, dan Riwayat juga menyimpannya. Dengan Isinya, Bahasa nama memilih bahasa nama baru: bahasa masing-masing file, atau salah satu dari delapan bahasa. Nomor faktur kini muncul lebih dulu, rekaman dinamai menurut judulnya (artis dan judul untuk lagu) atau, dengan model ucapan, menurut kalimat pembukanya, dan model AI di PC ini (atau kunci Anda sendiri) menyarankan nama pendek untuk dokumen. Dua file yang akan mendapat nama sama diberi nomor (Pantai, Pantai 2), begitu juga nama yang dicadangkan Windows seperti CON.",
   "how": "Seret file, ketuk Alt, lalu lepaskan di GANTI NAMA; susun nama barunya dan tekan Ganti Nama.",
   "worksOn": "File dan folder; satu atau banyak.",
   "examples": [
@@ -2002,7 +2002,9 @@
    "ganti nama sesuai tanggal",
    "cari dan ganti nama",
    "ubah nama file",
-   "nama berurutan"
+   "nama berurutan",
+   "ganti nama sesuai isi",
+   "beri nama file menurut isinya"
   ]
  },
  "action:Zip": {

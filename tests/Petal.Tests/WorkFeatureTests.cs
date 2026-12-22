@@ -146,7 +146,7 @@ public sealed class WorkFeatureTests : IDisposable
     [Fact]
     public void Names_from_what_a_file_holds_are_short_and_safe()
     {
-        Assert.Equal("Invoice ACME Trading LLC 2026-05-03",
+        Assert.Equal("Invoice 55 ACME Trading LLC 2026-05-03",
             SmartNamer.Invoice("ACME Trading LLC\nTax Invoice No. 55\nDate: 2026/05/03\nTotal 120.00", arabic: false));
         Assert.Equal("فاتورة مؤسسة النخيل 03-05-2026",
             SmartNamer.Invoice("فاتورة ضريبية\nمؤسسة النخيل\nالتاريخ 03.05.2026", arabic: true));

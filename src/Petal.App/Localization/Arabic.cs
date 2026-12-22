@@ -2209,7 +2209,6 @@ internal static class Arabic
         ["WORKSPACES"] = "مساحات العمل",
         ["Waiting for {0} to accept…"] = "بانتظار قبول {0}…",
         ["Web"] = "الويب",
-        ["What's inside reads each file on this PC: a document's title, an invoice's sender, a screenshot's words, what a photo shows."] = "«المحتوى» يقرأ كل ملف على هذا الجهاز: عنوان المستند، ومُصدر الفاتورة، وكلمات لقطة الشاشة، وما تُظهره الصورة.",
         ["What's inside"] = "المحتوى",
         ["Wheel Gallery"] = "معرض العجلات",
         ["Wheel copied"] = "نُسخت العجلة",
@@ -4296,5 +4295,8 @@ internal static class Arabic
         ["Designs"] = "التصاميم",
         ["{0} files are open in another program and stayed"] = "ملف واحد مفتوح في برنامج آخر فبقي مكانه|ملفان مفتوحان في برنامج آخر فبقيا مكانهما|{0} ملفات مفتوحة في برنامج آخر فبقيت مكانها|{0} ملفًا مفتوحًا في برنامج آخر فبقيت مكانها|{0} ملف مفتوح في برنامج آخر فبقيت مكانها",
         ["The AI model didn't write any rules. Try saying it another way."] = "لم يكتب نموذج الذكاء الاصطناعي أي قواعد. جرّب أن تقولها بطريقة أخرى.",
+        ["What's inside reads each file on this PC: a document's title, an invoice's number and sender, a screenshot's words, what a photo shows, a recording's title or first sentence."] = "«المحتوى» يقرأ كل ملف على هذا الجهاز: عنوان المستند، ورقم الفاتورة ومُصدرها، وكلمات لقطة الشاشة، وما تُظهره الصورة، وعنوان التسجيل أو أول جملة فيه.",
+        ["Names in"] = "لغة الأسماء",
+        ["Each file's own language"] = "لغة كل ملف",
     };
 }

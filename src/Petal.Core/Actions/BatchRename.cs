@@ -29,6 +29,12 @@ public sealed record RenameRule
 
     /// <summary>Digits for {n}, padded with zeros; 0 uses as many as the largest number needs.</summary>
     public int Digits { get; init; }
+
+    /// <summary>
+    /// Names that come out the same, or that another file already has, get " 2", " 3"… instead of being refused: two
+    /// photos of a beach are "Beach" and "Beach 2". On for names made from what files hold, which often agree.
+    /// </summary>
+    public bool NumberClashes { get; init; }
 }
 
 /// <summary>Why a planned name can't be used.</summary>
@@ -66,6 +72,8 @@ public static class BatchRename
         }
 
         var selected = new HashSet<string>(paths.Select(p => Path.GetFullPath(p)), StringComparer.OrdinalIgnoreCase);
+        if (rule.NumberClashes)
+            Number(paths, names, empty, selected);
         var targets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < paths.Count; i++)
         {
@@ -89,6 +97,43 @@ public static class BatchRename
             items.Add(new RenameItem(path, name, problem));
         }
         return items;
+    }
+
+    /// <summary>
+    /// Gives each name that another of these takes first, or that a file outside the selection already has, the first free
+    /// number. A file that keeps its own name keeps it; the others are numbered in the order they come.
+    /// </summary>
+    private static void Number(IReadOnlyList<string> paths, List<string> names, List<bool> empty, HashSet<string> selected)
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // A file keeping its name holds it before any other is numbered.
+        for (int i = 0; i < paths.Count; i++)
+            if (string.Equals(names[i], Path.GetFileName(paths[i]), StringComparison.OrdinalIgnoreCase))
+                taken.Add(Path.Combine(Path.GetDirectoryName(paths[i]) ?? "", names[i]));
+        for (int i = 0; i < paths.Count; i++)
+        {
+            if (empty[i])
+                continue;
+            var folder = Path.GetDirectoryName(paths[i]) ?? "";
+            if (string.Equals(names[i], Path.GetFileName(paths[i]), StringComparison.OrdinalIgnoreCase))
+                continue;
+            bool Free(string name)
+            {
+                var target = Path.Combine(folder, name);
+                return !taken.Contains(target) && (selected.Contains(Path.GetFullPath(target)) || !File.Exists(target) && !Directory.Exists(target));
+            }
+            var name = names[i];
+            if (!Free(name))
+            {
+                bool isFolder = Directory.Exists(paths[i]);
+                var stem = isFolder ? name : Path.GetFileNameWithoutExtension(name);
+                var extension = isFolder ? "" : Path.GetExtension(name);
+                for (int n = 2; n < 10000 && !Free(name); n++)
+                    name = $"{stem} {n}{extension}";
+                names[i] = name;
+            }
+            taken.Add(Path.Combine(folder, name));
+        }
     }
 
     /// <summary>The new name, and whether it lost its name part (only an extension, or nothing, left).</summary>

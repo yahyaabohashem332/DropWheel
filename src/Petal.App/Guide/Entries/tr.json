@@ -1961,7 +1961,7 @@
  "action:Rename": {
   "category": "files",
   "summary": "Birçok dosyayı bir desenle, numaralarla, tarihlerle ya da içeriklerine göre tek seferde, önce önizleyerek yeniden adlandırır.",
-  "details": "Yeniden Adlandır, {name} deseni ve ona Ad, Numara, Tarih, Klasör ve İçerik ekleyen düğmelerle açılır. Numara, Başlangıç'tan itibaren artarak sayar; Tarih, fotoğrafın çekildiği (ya da dosyanın son değiştiği) tarihtir ve 2024-07-15 diye yazılır; İçerik ise her dosyayı bu bilgisayarda okuyarak bir belgenin başlığını, bir faturanın göndereni, bir ekran görüntüsündeki sözcükleri ya da bir fotoğrafın ne gösterdiğini bulur. Bul ve Şununla değiştir adların bir kısmını değiştirir; Harfler, Olduğu gibi, küçük harf, BÜYÜK HARF veya Başlık Düzeni'ni ayarlar. Canlı bir liste eski ve yeni adları gösterir; boş kalacak bir adı, aynı adın iki kez kullanılmasını ya da zaten var olan bir adı işaretler. Yeniden Adlandır'dan sonra geri almak için karta tıkla; Geçmiş de bunu tutar.",
+  "details": "Yeniden Adlandır, {name} deseni ve ona Ad, Numara, Tarih, Klasör ve İçerik ekleyen düğmelerle açılır. Numara, Başlangıç'tan itibaren artarak sayar; Tarih, fotoğrafın çekildiği (ya da dosyanın son değiştiği) tarihtir ve 2024-07-15 diye yazılır; İçerik ise her dosyayı bu bilgisayarda okuyarak bir belgenin başlığını, bir faturanın göndereni, bir ekran görüntüsündeki sözcükleri ya da bir fotoğrafın ne gösterdiğini bulur. Bul ve Şununla değiştir adların bir kısmını değiştirir; Harfler, Olduğu gibi, küçük harf, BÜYÜK HARF veya Başlık Düzeni'ni ayarlar. Canlı bir liste eski ve yeni adları gösterir; boş kalacak bir adı, aynı adın iki kez kullanılmasını ya da zaten var olan bir adı işaretler. Yeniden Adlandır'dan sonra geri almak için karta tıkla; Geçmiş de bunu tutar. İçerik ile Adların dili, yeni adların dilini seçer: her dosyanın kendi dili ya da sekiz dilden biri. Faturanın numarası artık başta gelir; bir kayıt başlığıyla (şarkıda sanatçı ve başlık) ya da konuşma modeliyle ilk söylenenlerle adlandırılır; bu bilgisayardaki yapay zekâ modeli (ya da kendi anahtarın) bir belge için kısa bir ad önerir. Aynı adı alacak iki dosya numaralanır (Plaj, Plaj 2); Windows'un kendine ayırdığı CON gibi bir ad da numara alır.",
   "how": "Dosyaları sürükle, Alt'a dokun ve YENİDEN ADLA yaprağına bırak; yeni adı oluştur ve Yeniden Adlandır'a bas.",
   "worksOn": "Dosyalar ve klasörler; bir tane ya da birçok tane.",
   "examples": [
@@ -1979,7 +1979,9 @@
    "adlarda bul değiştir",
    "dosya adlarını değiştir",
    "sıralı adlar",
-   "çok dosyanın adını değiştir"
+   "çok dosyanın adını değiştir",
+   "içeriğe göre adlandır",
+   "dosyaları içindekine göre adlandır"
   ]
  },
  "action:Zip": {

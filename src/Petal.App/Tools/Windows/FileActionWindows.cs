@@ -106,6 +106,10 @@ public sealed class RenameWindow : ToolWindow
     // Names from what each file holds, for {content}, as they are worked out.
     private readonly Dictionary<string, string?> _content = new(StringComparer.OrdinalIgnoreCase);
     private readonly TextBlock _reading;
+    private readonly ComboBox _language = new() { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Grid _languageRow;
+    // The language last chosen for names from what files hold, while DropWheel runs ("" for each file's own).
+    private static string? _lastLanguage;
     private CancellationTokenSource? _readingContent;
     private IReadOnlyList<RenameItem> _plan = [];
 
@@ -125,7 +129,24 @@ public sealed class RenameWindow : ToolWindow
         }
         Body.Children.Add(tokens);
         Body.Children.Add(Text("Name is the current name, Number counts up, Date is when the photo was taken (or the file last changed).", "Petal.Caption").WithMargin(110, 4, 0, 0));
-        Body.Children.Add(Text("What's inside reads each file on this PC: a document's title, an invoice's sender, a screenshot's words, what a photo shows.", "Petal.Caption").WithMargin(110, 2, 0, 0));
+        Body.Children.Add(Text("What's inside reads each file on this PC: a document's title, an invoice's number and sender, a screenshot's words, what a photo shows, a recording's title or first sentence.", "Petal.Caption").WithMargin(110, 2, 0, 0));
+        _language.Items.Add(new ComboBoxItem { Content = L.T("Each file's own language"), Tag = "" });
+        foreach (var (_, code, name, _) in L.Languages)
+            _language.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+        var last = _lastLanguage ?? "";
+        _language.SelectedItem = _language.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == last) ?? _language.Items[0];
+        _language.SelectionChanged += (_, _) =>
+        {
+            _lastLanguage = (string)((ComboBoxItem)_language.SelectedItem).Tag;
+            // Names already found were in the other language: they are worked out again.
+            _readingContent?.Cancel();
+            _readingContent = null;
+            _content.Clear();
+            Refresh();
+        };
+        _languageRow = Row("Names in", _language, 110, 8);
+        _languageRow.Visibility = Visibility.Collapsed;
+        Body.Children.Add(_languageRow);
         _reading = Text("", "Petal.Caption");
         _reading.Margin = new Thickness(110, 4, 0, 0);
         _reading.Visibility = Visibility.Collapsed;
@@ -160,6 +181,24 @@ public sealed class RenameWindow : ToolWindow
         Refresh();
     }
 
+    /// <summary>For pictures and tests: the pattern, and names already found from what the files hold.</summary>
+    internal void Show(string pattern, IReadOnlyDictionary<string, string?> found, string? language = null)
+    {
+        if (language is not null)
+            _language.SelectedItem = _language.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == language);
+        _readingContent = new CancellationTokenSource();
+        foreach (var (path, name) in found)
+            _content[path] = name;
+        _reading.Visibility = Visibility.Visible;
+        _reading.Text = L.P(found.Values.Count(v => v is not null), "A name was found for {0} file.", "Names were found for {0} files.");
+        _pattern.Text = pattern;
+    }
+
+    internal IReadOnlyList<RenameItem> Planned => _plan;
+
+    /// <summary>For tests: what the Rename button does.</summary>
+    internal void Press() => Apply();
+
     private void Insert(string token)
     {
         var caret = _pattern.CaretIndex;
@@ -171,6 +210,7 @@ public sealed class RenameWindow : ToolWindow
     private RenameRule Rule() => new()
     {
         Pattern = _pattern.Text,
+        NumberClashes = _pattern.Text.Contains("{content}", StringComparison.Ordinal),
         Find = _find.Text,
         Replace = _replace.Text,
         Case = _case.Value,
@@ -180,7 +220,9 @@ public sealed class RenameWindow : ToolWindow
     private void Refresh()
     {
         _startRow.Visibility = _pattern.Text.Contains("{n}", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
-        if (_pattern.Text.Contains("{content}", StringComparison.Ordinal) && _readingContent is null)
+        bool content = _pattern.Text.Contains("{content}", StringComparison.Ordinal);
+        _languageRow.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
+        if (content && _readingContent is null)
             _ = ReadContentAsync();
         _plan = BatchRename.Plan(_paths, Rule(), p => _taken.TryGetValue(p, out var d) ? d : null, p => _content.GetValueOrDefault(p));
         _list.Children.Clear();
@@ -204,15 +246,22 @@ public sealed class RenameWindow : ToolWindow
         Closed += (_, _) => cts.Cancel();
         _reading.Visibility = Visibility.Visible;
         var converters = App.Current.Controller.Jobs.Converters;
+        var chosen = (string)((ComboBoxItem)_language.SelectedItem).Tag;
+        string? language = chosen.Length == 0 ? null : chosen;
+        var files = _paths.Where(p => !Directory.Exists(p)).ToList();
         int done = 0;
-        foreach (var path in _paths.Where(p => !Directory.Exists(p)))
+        foreach (var path in files)
         {
             if (cts.IsCancellationRequested)
                 return;
-            _reading.Text = L.F("Reading what's inside… {0} of {1}", done + 1, _paths.Count);
+            _reading.Text = L.F("Reading what's inside… {0} of {1}", done + 1, files.Count);
             try
             {
-                _content[path] = await Petal.Recipes.SmartNamer.NameAsync(path, converters, L.IsArabic, useModel: true, cts.Token);
+                var name = await Petal.Recipes.SmartNamer.NameAsync(path, converters, language, L.Code, useModel: true, cts.Token);
+                // A name found in a language no longer asked for is left out.
+                if (cts.IsCancellationRequested)
+                    return;
+                _content[path] = name;
             }
             catch (OperationCanceledException)
             {
@@ -233,7 +282,9 @@ public sealed class RenameWindow : ToolWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var old = new TextBlock { Text = item.OldName, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = item.OldName };
+        // Right to left, a name is held as Explorer shows it: an Arabic name keeps its ".jpg" at its end.
+        static string Held(string name) => L.IsRightToLeft ? "\u202A" + name + "\u202C" : name;
+        var old = new TextBlock { Text = Held(item.OldName), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = item.OldName };
         old.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
         var arrow = new TextBlock { Text = L.IsRightToLeft ? "←" : "→", HorizontalAlignment = HorizontalAlignment.Center };
         arrow.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
@@ -244,7 +295,7 @@ public sealed class RenameWindow : ToolWindow
             RenameProblem.Exists => L.T("already exists"),
             _ => null,
         };
-        var fresh = new TextBlock { Text = problem is null ? item.NewName : item.NewName + "  · " + problem, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = item.NewName };
+        var fresh = new TextBlock { Text = problem is null ? Held(item.NewName) : Held(item.NewName) + "  · " + problem, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = item.NewName };
         if (problem is not null)
             fresh.SetResourceReference(TextBlock.ForegroundProperty, "Petal.Danger");
         else if (item.Changes)

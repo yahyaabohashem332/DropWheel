@@ -25,6 +25,7 @@ public partial class LocalizationTests
         // A camera's name found in a photo, for Check Before Sending's snapshot.
         "iPhone 15 Pro", "Layla Haddad", "Microsoft Word for Microsoft 365", "Haddad Trading", "la•••@example.com",
         "Photos by year, documents and PDFs in one folder, and leave the rest as it is",
+        "Nour - Summer Evenings", "Mountain lake at sunset", "Screenshot Quarterly sales by region", "Invoice 2041 Haddad Trading 2026-05-03", "Weekend trip to the coast",
         "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft Edge", "Firefox", "Visual Studio", "Google Chrome", "Visual Studio Code", "Telegram",
         "text/x-moz-url", "image/", "video/", "audio/", ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=",
         // Answers to other programs through the local API, which are read by scripts in English.

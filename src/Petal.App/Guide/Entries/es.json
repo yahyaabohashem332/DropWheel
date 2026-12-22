@@ -1961,7 +1961,7 @@
  "action:Rename": {
   "category": "files",
   "summary": "Cambia el nombre de muchos archivos a la vez con un patrón, números, fechas o su contenido, con vista previa antes.",
-  "details": "Cambiar nombre se abre con el patrón {name} y botones que le añaden Nombre, Número, Fecha, Carpeta y Contenido. Número cuenta hacia arriba desde Empezar en, Fecha es cuándo se tomó la foto (o cuándo cambió el archivo por última vez) escrita como 2024-07-15, y Contenido lee cada archivo en este PC para obtener el título de un documento, el remitente de una factura, las palabras de una captura de pantalla o lo que muestra una foto. Buscar y Reemplazar por cambian parte de los nombres, y Letras fija Tal cual, minúsculas, MAYÚSCULAS o Tipo título. Una lista en vivo muestra los nombres antiguos y nuevos y señala un nombre que quedaría vacío, un nombre repetido o un nombre que ya existe; después de Cambiar nombre, haz clic en la tarjeta para deshacerlo, e Historial también lo guarda.",
+  "details": "Cambiar nombre se abre con el patrón {name} y botones que le añaden Nombre, Número, Fecha, Carpeta y Contenido. Número cuenta hacia arriba desde Empezar en, Fecha es cuándo se tomó la foto (o cuándo cambió el archivo por última vez) escrita como 2024-07-15, y Contenido lee cada archivo en este PC para obtener el título de un documento, el remitente de una factura, las palabras de una captura de pantalla o lo que muestra una foto. Buscar y Reemplazar por cambian parte de los nombres, y Letras fija Tal cual, minúsculas, MAYÚSCULAS o Tipo título. Una lista en vivo muestra los nombres antiguos y nuevos y señala un nombre que quedaría vacío, un nombre repetido o un nombre que ya existe; después de Cambiar nombre, haz clic en la tarjeta para deshacerlo, e Historial también lo guarda. Con Contenido, Idioma de los nombres elige el idioma de los nombres nuevos: el de cada archivo, o uno de los ocho. El número de la factura va ahora primero, una grabación se nombra por su título (artista y título en una canción) o, con el modelo de voz, por lo primero que dice, y el modelo de IA de este PC (o tu propia clave) sugiere un nombre corto para un documento. Dos archivos que recibirían el mismo nombre se numeran (Playa, Playa 2), igual que un nombre que Windows se reserva, como CON.",
   "how": "Arrastra los archivos, pulsa Alt y suéltalos sobre RENOMBRAR; forma el nombre nuevo y pulsa Cambiar nombre.",
   "worksOn": "Archivos y carpetas; uno o muchos.",
   "examples": [
@@ -1979,7 +1979,9 @@
    "renombrar por fecha",
    "buscar y reemplazar en nombres",
    "cambiar nombres de archivos",
-   "nombres secuenciales"
+   "nombres secuenciales",
+   "renombrar por contenido",
+   "nombrar archivos por su contenido"
   ]
  },
  "action:Zip": {

@@ -1919,7 +1919,7 @@
  "action:Rename": {
   "category": "files",
   "summary": "Renames many files at once with a pattern, numbers, dates or what's inside, previewed first.",
-  "details": "Rename opens with the pattern {name} and buttons that add Name, Number, Date, Folder and What's inside to it. Number counts up from Start at, Date is when the photo was taken (or the file last changed) written as 2024-07-15, and What's inside reads each file on this PC for a document's title, an invoice's sender, a screenshot's words or what a photo shows. Find and Replace with change part of the names, and Letters sets As is, lower, UPPER or Title Case. A live list shows old and new names and flags a name that would be empty, the same name twice, or a name that already exists; after Rename, click the card to undo, and History keeps it too.",
+  "details": "Rename opens with the pattern {name} and buttons that add Name, Number, Date, Folder and What's inside to it. Number counts up from Start at, Date is when the photo was taken (or the file last changed) written as 2024-07-15, and What's inside reads each file on this PC for a document's title, an invoice's sender, a screenshot's words or what a photo shows. Find and Replace with change part of the names, and Letters sets As is, lower, UPPER or Title Case. A live list shows old and new names and flags a name that would be empty, the same name twice, or a name that already exists; after Rename, click the card to undo, and History keeps it too. With What's inside, Names in chooses the language of the new names: each file's own, or one of the eight. The invoice's number now comes first, a recording is named by its title (artist and title for a song) or, with the speech model, by what it begins by saying, and the AI model on this PC (or your own key) suggests a short name for a document. Two files that would get the same name are numbered (Beach, Beach 2), and a name Windows keeps for itself, such as CON, gets a number too.",
   "how": "Drag the files, tap Alt and drop on RENAME; build the new name and press Rename.",
   "examples": [
    "200 photos named IMG_4521.jpg renamed 'Istanbul 001' to 'Istanbul 200' with the pattern Istanbul {n}.",
@@ -1937,7 +1937,9 @@
    "find and replace names",
    "change file names",
    "sequential names",
-   "rename many files"
+   "rename many files",
+   "rename by content",
+   "name files by what they hold"
   ]
  },
  "action:Zip": {
