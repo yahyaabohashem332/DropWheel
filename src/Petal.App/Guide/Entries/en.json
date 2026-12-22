@@ -4517,6 +4517,29 @@
    "reminders"
   ]
  },
+ "do:work.review": {
+  "category": "work",
+  "summary": "The cards of your study files, a few minutes a day: each comes back just before you would forget it.",
+  "details": "Every study file made with DropWheel adds its cards to Today's Review by itself; an older one is added by dropping it on the window or with Add a Study File…. A card shows its question first; Show Answer (or Space) turns it. Then say how well you knew it: Didn't Know brings it back after a few others today, Hard brings it back sooner and Easy later, and under each button is when that would be. New cards start three days apart when easy, then a week, then further each time (spaced repetition, like SM-2); at most 20 new cards come in a day, after those seen before. The keys 1, 2 and 3 answer. The cards and what you learned of them are kept on this PC only, and each study file's cards can be removed. Remind me once a day shows a card from 9 in the morning when cards are due; it is off until you turn it on. The REVIEW petal shows how many are due.",
+  "how": "Open the tray menu and choose Today's Review…, or the REVIEW petal, or type 'review' in the Command Palette.",
+  "examples": [
+   "Revise a textbook's cards for ten minutes each morning before class.",
+   "Add last term's study file to keep its words fresh.",
+   "Turn on the daily reminder so the cards come to you."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "flashcards",
+   "spaced repetition",
+   "review cards",
+   "anki",
+   "memorize",
+   "study",
+   "revision",
+   "daily review",
+   "SM-2"
+  ]
+ },
  "do:work.focus": {
   "category": "work",
   "summary": "Starts a focus session: distracting apps go down to the taskbar until it ends, and your minutes are counted.",

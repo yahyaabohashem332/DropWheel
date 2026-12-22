@@ -4659,6 +4659,28 @@
    "pengingat"
   ]
  },
+ "do:work.review": {
+  "category": "work",
+  "summary": "Kartu berkas belajar Anda, beberapa menit sehari: tiap kartu kembali tepat sebelum Anda lupa.",
+  "details": "Setiap berkas belajar buatan DropWheel menambahkan kartunya ke Ulasan Hari Ini dengan sendirinya; berkas lama ditambahkan dengan menjatuhkannya ke jendela atau lewat Tambah Berkas Belajar…. Kartu menampilkan pertanyaannya dulu; Tampilkan Jawaban (atau Spasi) membaliknya. Lalu katakan seberapa Anda tahu: Tidak Tahu mengembalikannya setelah beberapa kartu lain hari ini, Sulit lebih cepat dan Mudah lebih lama, dan di bawah tiap tombol tertulis kapan. Kartu baru mulai tiga hari bila mudah, lalu seminggu, lalu makin jauh tiap kali (pengulangan berjarak, seperti SM-2); paling banyak 20 kartu baru sehari, setelah yang pernah dilihat. Tombol 1, 2, dan 3 menjawab. Kartu dan yang Anda pelajari hanya disimpan di PC ini, dan kartu tiap berkas bisa dihapus. Ingatkan sekali sehari menampilkan kartu mulai pukul 9 pagi bila ada kartu jatuh tempo; mati sampai Anda menyalakannya. Kelopak ULASAN menunjukkan berapa yang jatuh tempo.",
+  "how": "Buka menu ikon baki dan pilih Ulasan Hari Ini…, atau kelopak ULASAN, atau ketik 'ulasan' di Palet Perintah.",
+  "worksOn": "",
+  "examples": [
+   "Ulas kartu buku pelajaran sepuluh menit tiap pagi sebelum kelas.",
+   "Tambahkan berkas belajar semester lalu agar isinya tetap segar.",
+   "Nyalakan pengingat harian agar kartu datang sendiri."
+  ],
+  "keywords": [
+   "kartu hafalan",
+   "pengulangan berjarak",
+   "ulasan",
+   "menghafal",
+   "belajar",
+   "ulasan harian",
+   "anki",
+   "flashcard"
+  ]
+ },
  "do:work.focus": {
   "category": "work",
   "summary": "Memulai sesi fokus: aplikasi yang mengganggu turun ke taskbar sampai sesi berakhir, dan menit Anda dihitung.",

@@ -4580,6 +4580,28 @@
    "recordatorios"
   ]
  },
+ "do:work.review": {
+  "category": "work",
+  "summary": "Las tarjetas de tus archivos de estudio, unos minutos al día: cada una vuelve justo antes de que la olvides.",
+  "details": "Cada archivo de estudio hecho con DropWheel añade sus tarjetas al Repaso de hoy por sí solo; uno más antiguo se añade soltándolo en la ventana o con Añadir un archivo de estudio…. Una tarjeta muestra primero su pregunta; Ver respuesta (o Espacio) la gira. Luego di si la sabías: No lo sabía la trae de nuevo tras unas pocas hoy, Difícil antes y Fácil más tarde, y bajo cada botón se lee cuándo. Una tarjeta nueva vuelve a los tres días si fue fácil, luego a la semana y luego cada vez más lejos (repetición espaciada, al modo de SM-2); como mucho 20 tarjetas nuevas al día, después de las ya vistas. Las teclas 1, 2 y 3 responden. Las tarjetas y lo aprendido se guardan solo en este PC, y las de cada archivo de estudio se pueden quitar. Recordármelo una vez al día muestra un aviso desde las 9 de la mañana cuando hay tarjetas pendientes; está apagado hasta que lo enciendas. El pétalo REPASO muestra cuántas tocan.",
+  "how": "Abre el menú del icono de la bandeja y elige Repaso de hoy…, o el pétalo REPASO, o escribe «repaso» en la paleta de comandos.",
+  "worksOn": "",
+  "examples": [
+   "Repasa las tarjetas de un libro de texto diez minutos cada mañana antes de clase.",
+   "Añade el archivo de estudio del curso pasado para mantener fresco su vocabulario.",
+   "Enciende el recordatorio diario para que las tarjetas vengan a ti."
+  ],
+  "keywords": [
+   "tarjetas de memoria",
+   "repetición espaciada",
+   "repaso",
+   "memorizar",
+   "estudiar",
+   "repaso diario",
+   "anki",
+   "flashcards"
+  ]
+ },
  "do:work.focus": {
   "category": "work",
   "summary": "Inicia una sesión de concentración: las aplicaciones que distraen bajan a la barra de tareas hasta que termina, y se cuentan tus minutos.",

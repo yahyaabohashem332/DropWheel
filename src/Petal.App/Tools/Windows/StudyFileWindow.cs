@@ -1167,6 +1167,15 @@ public sealed class StudyFileWindow : ToolWindow
             // Named when it runs, so nothing saved meanwhile is written over.
             var output = StudyFileFor(_file, _tool);
             await Task.Run(() => StudyFileWriter.Write(output, book, words), ct);
+            // Its cards join Today's Review; the study file is saved whether or not they can be kept.
+            try
+            {
+                Petal.Recipes.Study.CardStore.Shared.AddFile(output, DateOnly.FromDateTime(DateTime.Now));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error(ex, "Keeping a study file's cards for review");
+            }
             try
             {
                 Process.Start(new ProcessStartInfo(output) { UseShellExecute = true });

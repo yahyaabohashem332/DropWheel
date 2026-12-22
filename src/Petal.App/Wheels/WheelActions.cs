@@ -387,6 +387,11 @@ public static class WheelActions
         {
             Run = c => Commands.CommandPalette.ToggleAsync(c.Target),
         },
+        new("work.review", "REVIEW", "Today's Review", "graduationCap", "The cards of your study files due today, a few minutes a day: each comes back just before you would forget it.", "Work")
+        {
+            Note = () => ReviewNote(),
+            Run = Do(Tools.Windows.CardReviewWindow.ShowSingle),
+        },
         new("work.focus", "FOCUS", "Focus", "target", "A focus session: distracting apps wait until it ends, and the minutes are counted.", "Work")
         {
             State = () => Screen.FocusMode.IsOn,
@@ -487,6 +492,20 @@ public static class WheelActions
     ];
 
     private static readonly Dictionary<string, WheelAction> ById = All.ToDictionary(a => a.Id);
+
+    /// <summary>How many study cards are due today, for the petal; nothing when none are, or they can't be read.</summary>
+    private static string? ReviewNote()
+    {
+        try
+        {
+            int due = Petal.Recipes.Study.CardStore.Shared.Due(DateOnly.FromDateTime(DateTime.Now)).Count;
+            return due > 0 ? due.ToString(System.Globalization.CultureInfo.CurrentCulture) : null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     public static WheelAction? Get(string? id) => id is null ? null : ById.GetValueOrDefault(id);
 }

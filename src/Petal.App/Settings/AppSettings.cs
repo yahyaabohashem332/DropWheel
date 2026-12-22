@@ -126,6 +126,10 @@ public sealed class AppSettings
     public ConversionSettings Conversion { get; set; } = new();
     public WatermarkSettings Watermark { get; set; } = new();
 
+    /// <summary>Today's Review says once a day, from 9 in the morning, when study cards are due.</summary>
+    public bool ReviewReminder { get; set; }
+    public DateOnly? LastReviewReminder { get; set; }
+
     /// <summary>What Add Background last saved with, for the next picture.</summary>
     public BeautifySettings Beautify { get; set; } = new();
 

@@ -288,7 +288,7 @@ public sealed class HudCard : Window
         _indeterminateShift.BeginAnimation(TranslateTransform.XProperty, sweep);
     }
 
-    public void Succeed(string title, string subtitle, Action? onClick)
+    public void Succeed(string title, string subtitle, Action? onClick, double seconds = 0)
     {
         FromTaskbar();
         _finished = true;
@@ -300,7 +300,7 @@ public sealed class HudCard : Window
         OnClick = onClick;
         _card.Cursor = onClick is null ? Cursors.Arrow : Cursors.Hand;
         // Back from the taskbar, nobody watched it finish: it stays longer.
-        DismissAfter(TimeSpan.FromSeconds(_wasOnTaskbar ? 8 : 2.6));
+        DismissAfter(TimeSpan.FromSeconds(seconds > 0 ? seconds : _wasOnTaskbar ? 8 : 2.6));
     }
 
     /// <summary>Ends the card as failed; <paramref name="onClick"/>, when given, is what clicking it does.</summary>

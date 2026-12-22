@@ -4679,6 +4679,28 @@
    "notları geri getir"
   ]
  },
+ "do:work.review": {
+  "category": "work",
+  "summary": "Çalışma dosyalarınızın kartları, günde birkaç dakika: her biri tam unutmak üzereyken geri gelir.",
+  "details": "DropWheel ile yapılan her çalışma dosyası kartlarını Bugünün Tekrarı'na kendiliğinden ekler; daha eskisi pencereye bırakılarak ya da Çalışma Dosyası Ekle… ile eklenir. Kart önce sorusunu gösterir; Cevabı Göster (ya da Boşluk) çevirir. Sonra ne kadar bildiğinizi söyleyin: Bilmedim bugün birkaç karttan sonra geri getirir, Zor daha erken, Kolay daha geç; her düğmenin altında ne zaman olacağı yazar. Yeni kartlar kolaysa üç gün sonra, sonra bir hafta, sonra her seferinde daha uzak gelir (aralıklı tekrar, SM-2 gibi); günde en fazla 20 yeni kart, daha önce görülenlerden sonra. 1, 2 ve 3 tuşları cevap verir. Kartlar ve öğrendikleriniz yalnızca bu bilgisayarda tutulur ve her çalışma dosyasının kartları kaldırılabilir. Günde bir kez hatırlat, kartların zamanı geldiğinde sabah 9'dan itibaren bir kart gösterir; siz açana kadar kapalıdır. TEKRAR yaprağı kaç kartın zamanı geldiğini gösterir.",
+  "how": "Tepsi simgesinin menüsünü açıp Bugünün Tekrarı…'nı seçin, ya da TEKRAR yaprağını, ya da Komut Paleti'ne 'tekrar' yazın.",
+  "worksOn": "",
+  "examples": [
+   "Her sabah dersten önce on dakika ders kitabının kartlarını tekrar edin.",
+   "Geçen dönemin çalışma dosyasını ekleyip kelimelerini taze tutun.",
+   "Günlük hatırlatmayı açın, kartlar size gelsin."
+  ],
+  "keywords": [
+   "bilgi kartları",
+   "aralıklı tekrar",
+   "tekrar",
+   "ezber",
+   "çalışma",
+   "günlük tekrar",
+   "anki",
+   "flashcard"
+  ]
+ },
  "do:work.focus": {
   "category": "work",
   "summary": "Bir odak oturumu başlatır: dikkat dağıtan uygulamalar oturum bitene kadar görev çubuğuna iner ve dakikaların sayılır.",

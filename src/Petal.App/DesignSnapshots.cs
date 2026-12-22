@@ -25,6 +25,9 @@ internal static partial class DesignSnapshots
         [
             ("annotate", () => new Tools.Windows.AnnotateWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AnnotatePhoto), F("landscape.jpg"), jobs, at)),
             ("addbg", () => new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), F("figures.png"), jobs, at)),
+            ("review", () => ReviewSnapshot(cards: true, turned: false)),
+            ("reviewturned", () => ReviewSnapshot(cards: true, turned: true)),
+            ("reviewempty", () => ReviewSnapshot(cards: false, turned: false)),
             // A screenshot to beautify, with the choices last saved with: a dark window's frame on Aurora at 16:9.
             ("beautify", () =>
             {
@@ -1015,6 +1018,7 @@ internal static partial class DesignSnapshots
         ("progresscard", () => Hud.HudCard.ProgressForSnapshot("Adding captions", "lesson.mp4 · 37%", 0.37)),
         ("savedshot", () => Hud.HudCard.SavedForSnapshot("Screenshot saved and copied", Path.Combine(Wheels.Screenshots.Folder, "Screenshot 2026-10-23 09.41.12.png"), beautify: true)),
         ("beautifyguide", () => Guide.GuideCard.ForSnapshot("do:screen.beautify")),
+        ("reviewguide", () => Guide.GuideCard.ForSnapshot("do:work.review")),
         ("guidecard", () => Guide.GuideCard.ForSnapshot("tool:Compress")),
         ("fixarabiccard", () => Hud.HudCard.DoneForSnapshot("Nothing looks broken", "It reads right, or can't be told for sure.")),
         ("fixarabicguide", () => Guide.GuideCard.ForSnapshot("do:text.fixarabic")),
@@ -1741,5 +1745,23 @@ internal static partial class DesignSnapshots
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         encoder.Save(stream);
+    }
+
+    /// <summary>Today's Review on a store of its own: a study file's cards in the language shown, or none at all.</summary>
+    private static Window ReviewSnapshot(bool cards, bool turned)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "Petal", "snapshot-review", Guid.NewGuid().ToString("N")[..8]);
+        var store = new Petal.Recipes.Study.CardStore(Path.Combine(folder, "cards.json"));
+        var today = new DateOnly(2026, 12, 22);
+        if (cards)
+        {
+            bool arabic = Localization.L.Code == "ar";
+            List<(string, string, string, string)> list = arabic
+                ? [("c1", "ما الذي يحيط بالخلية ويحفظ ما بداخلها؟", "الغشاء الخلوي (cell membrane)", "الصفحة 4"), ("c2", "أين تحدث عملية البناء الضوئي؟", "في البلاستيدات الخضراء", "الصفحة 9"), ("c3", "ما وحدة الحياة؟", "الخلية", "الصفحة 3")]
+                : [("c1", "What surrounds a cell and keeps what is inside it?", "The cell membrane", "Page 4"), ("c2", "Where does photosynthesis take place?", "In the chloroplasts", "Page 9"), ("c3", "What is the unit of life?", "The cell", "Page 3")];
+            store.Add(new Petal.Recipes.Study.StudyCards("bio", arabic ? "مفاهيم في علم الأحياء" : "Concepts of Biology", arabic ? "ar" : "en", list), Path.Combine(folder, "biology.html"), today);
+            store.Add(new Petal.Recipes.Study.StudyCards("hist", arabic ? "تاريخ العلوم" : "A History of Science", arabic ? "ar" : "en", [("h1", "Q", "A", "")]), Path.Combine(folder, "history.html"), today.AddDays(-30));
+        }
+        return Tools.Windows.CardReviewWindow.ForSnapshot(store, today, turned);
     }
 }

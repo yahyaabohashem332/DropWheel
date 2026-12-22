@@ -453,6 +453,46 @@ public partial class App : Application
         // Recordings, captions and floating windows come and go: the menu is made again each time it opens.
         _tray.Opening += BuildTrayMenu;
         BuildTrayMenu();
+        StartReviewReminder();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _reviewReminder;
+
+    /// <summary>Once a day, when the user asked for it: a card that says how many study cards are due, opening Today's Review.</summary>
+    private void StartReviewReminder()
+    {
+        _reviewReminder = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _reviewReminder.Tick += (_, _) =>
+        {
+            // A minute after start, then every quarter of an hour.
+            _reviewReminder.Interval = TimeSpan.FromMinutes(15);
+            RemindOfReview(DateTime.Now);
+        };
+        _reviewReminder.Start();
+    }
+
+    private static void RemindOfReview(DateTime now)
+    {
+        var settings = SettingsStore.Current;
+        var today = DateOnly.FromDateTime(now);
+        if (!Tools.Windows.CardReviewWindow.ShouldRemind(settings.ReviewReminder, settings.LastReviewReminder, settings.Paused, now))
+            return;
+        int due;
+        try
+        {
+            due = Petal.Recipes.Study.CardStore.Shared.Due(today).Count;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Counting the cards due for review");
+            return;
+        }
+        if (due == 0)
+            return;
+        settings.LastReviewReminder = today;
+        SettingsStore.Save();
+        Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.P(due, "{0} card to review today", "{0} cards to review today"),
+            L.T("Click to start Today's Review."), Tools.Windows.CardReviewWindow.ShowSingle, seconds: 12);
     }
 
     private void BuildTrayMenu()
@@ -484,6 +524,8 @@ public partial class App : Application
         searchItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Search.SearchWindow.ShowSingle(); };
         var askItem = new MenuItem { Header = L.T("Ask DropWheel…") };
         askItem.Click += (_, _) => { if (_controller is not null && !Shell.Packaged.Refuse()) Tools.Windows.AskWindow.ChooseAndShow(_controller.Jobs); };
+        var reviewItem = new MenuItem { Header = L.T("Today's Review…") };
+        reviewItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Tools.Windows.CardReviewWindow.ShowSingle(); };
         var duplicatesItem = new MenuItem { Header = L.T("Find Duplicates…") };
         duplicatesItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Tools.Windows.DuplicatesWindow.ChooseAndShow(); };
         var qrItem = new MenuItem { Header = L.T("Create QR Code…") };
@@ -546,6 +588,7 @@ public partial class App : Application
         menu.Items.Add(settingsItem);
         menu.Items.Add(searchItem);
         menu.Items.Add(askItem);
+        menu.Items.Add(reviewItem);
         menu.Items.Add(scanItem);
         menu.Items.Add(duplicatesItem);
         menu.Items.Add(qrItem);

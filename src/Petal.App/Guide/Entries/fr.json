@@ -4539,6 +4539,28 @@
    "rappels"
   ]
  },
+ "do:work.review": {
+  "category": "work",
+  "summary": "Les cartes de vos fichiers d’étude, quelques minutes par jour : chacune revient juste avant que vous l’oubliiez.",
+  "details": "Chaque fichier d’étude fait avec DropWheel ajoute ses cartes à la Révision du jour de lui-même ; un plus ancien s’ajoute en le déposant sur la fenêtre ou avec Ajouter un fichier d’étude…. Une carte montre d’abord sa question ; Voir la réponse (ou Espace) la retourne. Dites ensuite si vous la saviez : Pas su la ramène après quelques autres aujourd’hui, Difficile plus tôt et Facile plus tard, et sous chaque bouton est écrit quand. Une nouvelle carte revient dans trois jours si elle est facile, puis une semaine, puis plus loin à chaque fois (répétition espacée, à la manière de SM-2) ; au plus 20 nouvelles cartes par jour, après celles déjà vues. Les touches 1, 2 et 3 répondent. Les cartes et ce que vous en avez appris restent sur ce PC, et les cartes de chaque fichier d’étude peuvent être retirées. Me le rappeler une fois par jour montre une carte à partir de 9 h quand des cartes sont à revoir ; c’est désactivé tant que vous ne l’activez pas. Le pétale RÉVISER montre combien sont à revoir.",
+  "how": "Ouvrez le menu de l’icône de la zone de notification et choisissez Révision du jour…, ou le pétale RÉVISER, ou tapez « révision » dans la palette de commandes.",
+  "worksOn": "",
+  "examples": [
+   "Revoir les cartes d’un manuel dix minutes chaque matin avant le cours.",
+   "Ajouter le fichier d’étude du semestre dernier pour garder son vocabulaire en tête.",
+   "Activer le rappel quotidien pour que les cartes viennent à vous."
+  ],
+  "keywords": [
+   "cartes mémoire",
+   "répétition espacée",
+   "révision",
+   "mémoriser",
+   "étudier",
+   "révision quotidienne",
+   "anki",
+   "flashcards"
+  ]
+ },
  "do:work.focus": {
   "category": "work",
   "summary": "Lance une session de concentration : les applications qui distraient sont envoyées dans la barre des tâches jusqu'à la fin, et vos minutes sont comptées.",
