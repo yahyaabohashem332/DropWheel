@@ -33,7 +33,7 @@ public static class GuideBook
     public static readonly IReadOnlyList<string> Categories =
     [
         "pictures", "video", "audio", "pdf", "documents", "files", "folders", "screen", "draw", "text",
-        "windows", "clipboard", "notes", "work", "media", "system", "petal", "general",
+        "windows", "clipboard", "notes", "work", "media", "system", "petal", "assistant", "general",
     ];
 
     private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, GuideEntry>> Tables = new();
@@ -58,6 +58,7 @@ public static class GuideBook
         "media" => "Media",
         "system" => "Windows Switches",
         "petal" => "Petal",
+        "assistant" => "AI Assistants (MCP)",
         _ => "Kinds of Petals",
     });
 
@@ -167,6 +168,15 @@ public static class GuideBook
                     "workspaces" => "Workspaces",
                     "destination" => "A Folder for Dropped Files",
                     "assistant" => "AI assistants",
+                    "assistant.desktop" => "Connect Claude Desktop",
+                    "assistant.code" => "Connect Claude Code",
+                    "assistant.apps" => "Connect VS Code, Cursor and Others",
+                    "assistant.files" => "Assistant Tools: Converting and Packing",
+                    "assistant.reading" => "Assistant Tools: Reading and Finding",
+                    "assistant.sound" => "Assistant Tools: Sound and Speech",
+                    "assistant.yours" => "Assistant Tools: Recipes and Design Files",
+                    "assistant.help" => "When an Assistant Can't Use DropWheel",
+                    "assistant.protocol" => "For Developers: How the Server Works",
                     _ => id,
                 });
             default:
@@ -212,6 +222,14 @@ public static class GuideBook
                 "clips" => "clipboard",
                 "workspaces" => "layoutGrid",
                 "assistant" => "sparkles",
+                "assistant.desktop" => "appWindow",
+                "assistant.apps" => "link",
+                "assistant.code" or "assistant.protocol" => "terminal",
+                "assistant.files" => "refresh",
+                "assistant.reading" => "scanText",
+                "assistant.sound" => "audioLines",
+                "assistant.yours" => "workflow",
+                "assistant.help" => "fileQuestion",
                 _ => "info",
             },
             _ => "info",

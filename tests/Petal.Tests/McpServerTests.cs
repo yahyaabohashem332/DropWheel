@@ -496,7 +496,11 @@ public class McpServerTests : IDisposable
         var server = JsonNode.Parse(App.Shell.AssistantSetup.Json(command))!["mcpServers"]!["dropwheel"]!;
         Assert.Equal(command, (string?)server["command"]);
         Assert.Equal(["mcp"], server["args"]!.AsArray().Select(a => (string)a!).ToList());
-        Assert.Equal($"claude mcp add dropwheel -- \"{command}\" mcp", App.Shell.AssistantSetup.ClaudeCode(command));
+        Assert.Equal($"claude mcp add --scope user dropwheel -- \"{command}\" mcp", App.Shell.AssistantSetup.ClaudeCode(command));
+        // VS Code names its servers under "servers", each with its type.
+        var code = JsonNode.Parse(App.Shell.AssistantSetup.VsCode(command))!["servers"]!["dropwheel"]!;
+        Assert.Equal(("stdio", command), ((string?)code["type"], (string?)code["command"]));
+        Assert.Equal(["mcp"], code["args"]!.AsArray().Select(a => (string)a!).ToList());
     }
 
     [Fact]

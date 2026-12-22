@@ -4788,10 +4788,10 @@
   ]
  },
  "kind:assistant": {
-  "category": "general",
+  "category": "assistant",
   "summary": "Permite que Claude y otros asistentes de IA usen las herramientas de DropWheel con tus archivos, en este PC.",
-  "details": "Los asistentes que hablan el Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code y otros) pueden usar las herramientas de DropWheel cuando se lo pides con tus palabras: convertir, cambiar el tamaño y comprimir archivos, meterlos en un ZIP, leer el texto o los códigos de las imágenes, hacer que los escaneos se puedan buscar, leer documentos en voz alta, quitar el ruido de la voz, separar la voz de la música, traducir subtítulos, describir un archivo, ejecutar tus recetas y buscar en tus archivos por su significado. El asistente inicia el programa de línea de comandos de DropWheel (petal mcp) y le da las rutas completas de los archivos; los resultados son archivos nuevos junto a los originales, o en una carpeta que el asistente indica, y nunca se sobrescribe ni se borra nada. El trabajo se hace en este PC, como cuando sueltas archivos en una rueda; lo que el propio asistente haga con tus palabras depende de ese asistente. Configuración › Trabajo y uso compartido › Asistentes de IA copia las líneas que hay que añadir: Copiar para Claude Desktop da las líneas para claude_desktop_config.json, que también leen Cursor y otros, y Copiar para Claude Code da un comando para una terminal.",
-  "how": "En la Configuración de DropWheel › Trabajo y uso compartido, en Asistentes de IA, elige Copiar para Claude Desktop y pega las líneas en claude_desktop_config.json (en Claude: Settings › Developer › Edit Config), o elige Copiar para Claude Code y ejecuta el comando en una terminal. Reinicia el asistente y luego pídeselo con tus palabras, dando las rutas completas de los archivos.",
+  "details": "El Model Context Protocol (MCP) es la forma común de dar herramientas a los asistentes de IA. DropWheel trae un servidor MCP: un asistente conectado a él puede convertir, redimensionar y comprimir archivos, ponerlos en un ZIP, crear códigos QR, leer el texto o los códigos de las imágenes, hacer que los escaneos se puedan buscar, leer documentos en voz alta, quitar el ruido de la voz, separar la voz de la música, traducir subtítulos, describir un archivo, buscar tus archivos por significado, ejecutar tus recetas y favoritos, sacar los colores de una imagen, guardar las capas de Photoshop y reunir un proyecto con sus archivos: 22 herramientas, cada una con el mismo código que el pétalo o el comando de DropWheel que sirve para lo mismo.\n\nCómo funciona: el asistente inicia el programa de línea de comandos de DropWheel (Petal.com, con la palabra mcp) y habla con él mientras se ejecuta; no hace falta que la ventana de DropWheel esté abierta. El asistente nombra los archivos por su ruta completa.\n\nLo que sigue seguro:\n• Los resultados son siempre archivos nuevos, junto a los originales o en una carpeta que diga el asistente; nada se sobrescribe ni se elimina.\n• El trabajo se hace en este PC. Lo que el asistente hace con tus palabras y sus respuestas depende de él: uno que funciona en la nube las envía a su servicio.\n• El asistente decide cuándo usar una herramienta; la mayoría te pide permiso la primera vez.\n• Se ejecuta un trabajo a la vez, y uno largo se puede detener desde el asistente.\n\nLas demás entradas de esta sección explican cómo conectar Claude Desktop, Claude Code, VS Code, Cursor y otros, qué hace cada herramienta con sus opciones, qué hacer cuando un asistente no puede usar DropWheel y cómo funciona el servidor para desarrolladores.",
+  "how": "En Configuración de DropWheel › Trabajo y uso compartido › Asistentes de IA, copia las líneas de tu asistente (Copiar para Claude Desktop, Copiar para Claude Code o Copiar para VS Code), ponlas donde diga la entrada de ese asistente y reinicia el asistente. Después pide con tus palabras, nombrando los archivos o carpetas por su ruta completa.",
   "examples": [
    "Pide a Claude que convierta cada foto HEIC de la carpeta Pictures\\Trip en un JPG de no más de 2000 píxeles.",
    "En Claude Code, pide que las capturas de pantalla de la carpeta docs de un proyecto se conviertan a WEBP y se compriman.",
@@ -4809,6 +4809,216 @@
    "conectar ia",
    "agente de ia",
    "herramientas de ia"
+  ]
+ },
+ "kind:assistant.desktop": {
+  "category": "assistant",
+  "summary": "Añade las herramientas de DropWheel a la aplicación Claude para Windows, en cuatro pasos.",
+  "details": "1. En DropWheel: Configuración › Trabajo y uso compartido › Asistentes de IA › Copiar para Claude Desktop. Las líneas llevan la ruta completa de Petal.com en este PC (en la versión de Microsoft Store, el petal.exe que Windows guarda en WindowsApps), con cada \\ escrita dos veces como pide JSON.\n2. En Claude: Settings › Developer › Edit Config. Aparece el archivo claude_desktop_config.json; ábrelo con el Bloc de notas.\n3. Si el archivo está vacío o solo tiene {}, sustituye todo por las líneas copiadas. Si ya tiene \"mcpServers\", copia solo la parte \"dropwheel\": {…} y ponla dentro de las llaves de ese \"mcpServers\", con una coma entre ella y el servidor anterior. Guarda.\n4. Cierra Claude por completo (en su icono junto al reloj elige Quit: cerrar la ventana no basta) y vuelve a abrirlo. Las herramientas de DropWheel aparecen en el menú de herramientas bajo el cuadro de mensaje, y Settings › Developer muestra dropwheel en marcha.\n\nLa primera vez que Claude usa una herramienta de DropWheel te pide permiso: una vez, o siempre para esa herramienta.",
+  "how": "Después pide a Claude con tus palabras, por ejemplo: «Convierte las fotos de C:\\Users\\Me\\Pictures\\Trip a JPG, de 2000 píxeles como máximo». Claude elige la herramienta y sus opciones y te dice qué archivos creó.",
+  "examples": [
+   "Pedir a Claude que comprima un vídeo del escritorio para WhatsApp.",
+   "Pedir a Claude que lea el texto de una captura de pantalla y lo resuma.",
+   "Pedir a Claude que traduzca al árabe los subtítulos en inglés de una película, conservando sus tiempos."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude desktop",
+   "aplicación claude",
+   "claude_desktop_config.json",
+   "edit config",
+   "conectar claude",
+   "mcp",
+   "ajustes de desarrollador",
+   "mcpServers"
+  ]
+ },
+ "kind:assistant.code": {
+  "category": "assistant",
+  "summary": "Añade las herramientas de DropWheel a Claude Code con un comando.",
+  "details": "1. En DropWheel: Configuración › Trabajo y uso compartido › Asistentes de IA › Copiar para Claude Code. El comando es:\nclaude mcp add --scope user dropwheel -- \"<ruta completa de Petal.com>\" mcp\n2. Pégalo en una terminal (PowerShell o Windows Terminal) y pulsa Intro. --scope user hace que las herramientas de DropWheel estén en todos los proyectos; sin él, solo se añaden al proyecto actual.\n3. Reinicia Claude Code. Escribe /mcp para ver dropwheel conectado con sus 22 herramientas; claude mcp list en una terminal también lo muestra.\n\nPara quitarlo: claude mcp remove dropwheel --scope user. Claude Code pregunta antes de usar una herramienta salvo que lo permitas; en sus reglas de permisos, las herramientas de DropWheel se llaman mcp__dropwheel__ seguido del nombre de la herramienta, como mcp__dropwheel__convert_files.",
+  "how": "Pide en Claude Code con tus palabras. DropWheel usa rutas completas; Claude Code conoce la carpeta del proyecto y las da.",
+  "examples": [
+   "Convertir a WEBP y comprimir cada PNG de la carpeta docs\\images de un proyecto.",
+   "Crear un código QR del sitio del proyecto, en SVG, para su README.",
+   "Preguntar cuánto dura un vídeo del repositorio y el tamaño de su imagen."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude code",
+   "claude mcp add",
+   "terminal",
+   "línea de comandos",
+   "/mcp",
+   "mcp",
+   "scope user",
+   "desarrollador"
+  ]
+ },
+ "kind:assistant.apps": {
+  "category": "assistant",
+  "summary": "Añade las herramientas de DropWheel a VS Code, Cursor y otros asistentes que hablan MCP.",
+  "details": "Todo asistente necesita las mismas tres cosas: el programa (la ruta completa de Petal.com, tal como la copia Configuración), el argumento mcp y un servidor de tipo stdio (un programa iniciado en este PC que habla por su entrada y su salida). Solo cambian el archivo y su forma.\n\n• VS Code (modo agente de Copilot): Copiar para VS Code. En VS Code: paleta de comandos (Ctrl+Mayús+P) › MCP: Open User Configuration, y pon las líneas en ese mcp.json: sus servidores van bajo \"servers\", cada uno con \"type\": \"stdio\". El .vscode\\mcp.json de una carpeta funciona igual, solo para esa carpeta. Inicia el servidor con el enlace Start que VS Code muestra encima y elige sus herramientas con el botón de herramientas del chat.\n• Cursor: Copiar para Claude Desktop. Las líneas van en %USERPROFILE%\\.cursor\\mcp.json (para todos los proyectos) o en el .cursor\\mcp.json de un proyecto. La configuración de Cursor › MCP muestra dropwheel y sus herramientas.\n• LM Studio, Gemini CLI, Windsurf y la mayoría de los demás leen las mismas líneas \"mcpServers\" que Claude Desktop: ponlas donde diga la ayuda del asistente que van sus servidores MCP.\n\nSi el asistente tiene un formulario en vez de un archivo: el comando es la ruta completa de Petal.com, los argumentos son solo mcp, y no hacen falta variables de entorno ni clave.",
+  "how": "Copia las líneas en Configuración de DropWheel, pégalas en el archivo o formulario MCP del asistente, guarda y reinicia el asistente (o sus servidores MCP).",
+  "examples": [
+   "Usar el agente de VS Code para convertir las capturas de un proyecto y ponerlas en un ZIP.",
+   "En Cursor, pedir que los iconos de una carpeta pasen a 256 píxeles.",
+   "Dar a un modelo local de LM Studio las herramientas de DropWheel, para que nada salga del PC."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "vs code",
+   "visual studio code",
+   "copilot",
+   "cursor",
+   "windsurf",
+   "lm studio",
+   "mcp.json",
+   "mcpServers",
+   "stdio",
+   "gemini cli"
+  ]
+ },
+ "kind:assistant.files": {
+  "category": "assistant",
+  "summary": "Las herramientas del asistente que convierten, redimensionan, comprimen y empaquetan archivos, y crean códigos QR.",
+  "details": "El nombre de cada herramienta es el que muestra el asistente al pedirte permiso.\n\n• convert_files: archivos o carpetas a otro formato, nombrado por su extensión (jpg, webp, heic, avif, pdf, docx, txt, mp4, webm, mp3, m4a, srt…). Una carpeta da cada archivo que puede pasar a ese formato; include_subfolders entra en las subcarpetas. Opciones: to, o favourite (uno de tus favoritos por su nombre, con su formato, tamaño y calidad); max_size (el lado más largo en píxeles, 16–20000); quality (1–100 para imágenes, la tasa en kbps para audio, CRF 17–28 para vídeo); dpi (36–1200, para páginas y diapositivas convertidas en imágenes); remove_metadata (sin cámara, lugar ni fechas).\n• resize_images: solo uno de max_size, width, height (1–65000 píxeles) o percent (1–1000); to cambia también el formato; enlarge permite agrandar, y ai_enlarge agranda con el ampliador de IA de DropWheel una vez descargado.\n• compress_files: imágenes, vídeos, audio y PDF más pequeños sin que se vean ni suenen distinto; strong los hace aún más pequeños; for_app los ajusta a whatsapp, email, discord, upload o instagram.\n• zip_files: archivos y carpetas en un solo ZIP; output le da nombre (si no, el del primer archivo); password lo cifra con AES-256.\n• make_qr_code: un texto o enlace en un código QR, guardado en el archivo output (.png o .svg).\n\nCada herramienta que crea archivos los guarda junto a los originales, salvo que out_folder (una ruta completa; se crea si falta) diga dónde.",
+  "how": "Nombra los archivos y di lo que quieres; el asistente elige las opciones. Para ser exacto, da los números: «1600 píxeles como máximo, calidad 80, en D:\\Out».",
+  "examples": [
+   "Convertir una carpeta de fotos HEIC a JPG sin su ubicación.",
+   "Comprimir tres vídeos para enviarlos por correo.",
+   "Poner la carpeta de un proyecto en un ZIP con contraseña."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "convert_files",
+   "resize_images",
+   "compress_files",
+   "zip_files",
+   "make_qr_code",
+   "convertir",
+   "redimensionar",
+   "comprimir",
+   "zip",
+   "código qr"
+  ]
+ },
+ "kind:assistant.reading": {
+  "category": "assistant",
+  "summary": "Las herramientas del asistente que leen imágenes y archivos, y encuentran archivos en este PC.",
+  "details": "• read_text_in_picture (file): el texto de una captura, la foto de una página o un cartel, leído con el reconocimiento de texto de Windows.\n• read_codes_in_picture (file): lo que contiene cada código QR y código de barras de una imagen.\n• make_searchable (files): los PDF escaneados y las imágenes de páginas reciben una capa de texto, para que sus palabras se puedan buscar y copiar; las imágenes de páginas se convierten en un solo PDF.\n• file_info (file): el formato y el tamaño y, según el archivo, sus píxeles, colores, duración, páginas, capas, fuentes o enlaces.\n• list_formats (file_or_format): a qué se puede convertir un archivo, o un formato como heic; sin él, todos los formatos que conoce DropWheel.\n• search_files (query): archivos de este PC encontrados por sus palabras, e imágenes y vídeos por lo que muestran, con la Búsqueda por significado. Debe estar activada en Configuración de DropWheel y busca en las carpetas que ya ha leído.\n\nTodas menos make_searchable solo leen: no crean archivos, y se lo dicen al asistente.",
+  "how": "Da la ruta completa de la imagen o el archivo y di lo que quieres saber.",
+  "examples": [
+   "Leer el texto de un tique fotografiado y sumar los importes.",
+   "Encontrar las fotos de playa de este PC.",
+   "Preguntar a qué se puede convertir un archivo MKV."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_text_in_picture",
+   "read_codes_in_picture",
+   "make_searchable",
+   "file_info",
+   "list_formats",
+   "search_files",
+   "ocr",
+   "código de barras",
+   "búsqueda por significado",
+   "detalles del archivo"
+  ]
+ },
+ "kind:assistant.sound": {
+  "category": "assistant",
+  "summary": "Las herramientas del asistente que leen documentos en voz alta, limpian la voz, separan la voz y traducen subtítulos.",
+  "details": "• read_document_aloud (file): un PDF, un archivo de Word, texto, Markdown, una página web o un libro electrónico leído en voz alta a un MP3. voice: un nombre de list_voices (si no, una voz que hable el idioma del documento); speed de 0,5 a 2.\n• list_voices: las voces instaladas en Windows y las voces naturales de DropWheel.\n• remove_noise (files): el ruido de fondo quitado de la voz en grabaciones y vídeos; strength gentle, strong o full (la predeterminada).\n• separate_vocals (files): canciones separadas en voz y música, o con four_parts en voz, batería, bajo y el resto.\n• translate_subtitles (files, to): archivos SRT y VTT traducidos en este PC conservando sus tiempos; to y from son en, ar, tr, fa, ur, id, fr o es (from se adivina si no se da).\n\nremove_noise, separate_vocals y translate_subtitles usan los modelos de IA de DropWheel: descarga cada uno una vez desde la ventana de la herramienta en DropWheel; hasta entonces la herramienta dice que falta su modelo. Se ejecutan en este PC y pueden tardar minutos con archivos largos; el asistente muestra el progreso cuando puede, y puede detener el trabajo.",
+  "how": "Nombra los archivos y di lo que quieres; para traducir, di el idioma.",
+  "examples": [
+   "Leer en voz alta un informe PDF a un MP3, a velocidad 1,2.",
+   "Quitar el ruido de fondo de una entrevista grabada.",
+   "Traducir los subtítulos de una película del inglés al turco."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_document_aloud",
+   "list_voices",
+   "remove_noise",
+   "separate_vocals",
+   "translate_subtitles",
+   "texto a voz",
+   "ruido",
+   "voces",
+   "subtítulos",
+   "traducir"
+  ]
+ },
+ "kind:assistant.yours": {
+  "category": "assistant",
+  "summary": "Las herramientas del asistente que ejecutan tus recetas y favoritos, y trabajan con archivos de diseño.",
+  "details": "• list_recipes y run_recipe (recipe, files): las recetas hechas en Configuración de DropWheel (varios pasos seguidos) se ejecutan por su nombre sobre archivos, como en una rueda.\n• list_favourites: los favoritos hechos en Configuración; convert_files usa uno por su nombre con favourite.\n• picture_colours (file): los colores principales de una imagen, de 3 a 12 (count); save_as los guarda como muestras ase o aco (Adobe), css, json, gpl (GIMP) o png.\n• photoshop_layers (files): cada capa de un PSD guardada como PNG con su nombre; full_size pone cada una en un lienzo del tamaño del documento, en su lugar; include_hidden añade las ocultas.\n• collect_project (file): un proyecto de Premiere, After Effects, InDesign o IDML copiado a una carpeta con cada archivo que usa y sus fuentes (leave_fonts: sin las fuentes), listo para enviar.\n\nLas recetas y favoritos se llaman como los muestra Configuración; pide la lista si no recuerdas un nombre.",
+  "how": "Di el nombre de la receta o del favorito y los archivos, o pregunta primero: «¿Qué recetas de DropWheel tengo?»",
+  "examples": [
+   "Ejecutar tu receta «Imágenes web» en una carpeta de fotos.",
+   "Guardar los colores de un logotipo en un archivo de muestras ASE.",
+   "Reunir un proyecto de InDesign con sus vínculos y fuentes para la imprenta."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "list_recipes",
+   "run_recipe",
+   "list_favourites",
+   "picture_colours",
+   "photoshop_layers",
+   "collect_project",
+   "receta",
+   "favorito",
+   "psd",
+   "indesign"
+  ]
+ },
+ "kind:assistant.help": {
+  "category": "assistant",
+  "summary": "Qué comprobar cuando un asistente no muestra las herramientas de DropWheel o una herramienta falla.",
+  "details": "• No aparecen las herramientas: reinicia el asistente por completo (Claude Desktop: Quit en su icono junto al reloj). Comprueba que la ruta de las líneas sea donde está DropWheel ahora: tras mover DropWheel, o al cambiar entre la versión instalada y la de la Store, vuelve a copiar las líneas en Configuración.\n• «Server disconnected» o un error del archivo: sus líneas están rotas. La causa habitual es una coma o una llave que falta entre dos servidores; en JSON cada \\ de una ruta se escribe dos veces (las líneas copiadas ya lo hacen).\n• Para probar el servidor tú mismo: en PowerShell ejecuta & \"<ruta completa de Petal.com>\" mcp. Espera en silencio los mensajes de un asistente, y es correcto; Ctrl+C lo termina.\n• «isn't a full path»: DropWheel solo acepta rutas completas (C:\\… o \\\\servidor\\…); dile al asistente dónde están los archivos.\n• Una herramienta dice que falta su modelo: descárgalo una vez en DropWheel, desde la ventana de esa herramienta.\n• search_files no encuentra nada: activa la Búsqueda por significado en Configuración y deja que lea tus carpetas.\n• Cada respuesta dice que la prueba terminó: compra DropWheel en Microsoft Store; las herramientas vuelven a funcionar sin conectar de nuevo.\n• Una petición espera: se ejecuta un trabajo a la vez, así que el segundo espera al primero; detén el primero desde el asistente si ya no hace falta.\n• Un archivo abierto en otro programa no siempre se puede leer o sustituir: ciérralo y vuelve a pedirlo.",
+  "how": "Recorre la lista desde arriba: la mayoría de los problemas son un asistente sin reiniciar o una ruta desfasada. Después vuelve a pedírselo al asistente.",
+  "examples": [
+   "Claude Desktop no muestra DropWheel después de guardar su configuración.",
+   "Cursor muestra el servidor en rojo tras mover DropWheel.",
+   "Un asistente dice que el modelo para quitar ruido no está descargado."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp no funciona",
+   "server disconnected",
+   "solucionar problemas",
+   "no aparecen herramientas",
+   "ruta completa",
+   "error de configuración",
+   "reiniciar",
+   "petal mcp"
+  ]
+ },
+ "kind:assistant.protocol": {
+  "category": "assistant",
+  "summary": "Lo que necesita un desarrollador para conectar un programa propio al servidor MCP de DropWheel.",
+  "details": "• Inicio: Petal.com mcp (petal mcp si el instalador puso el comando en el PATH; en la versión de la Store, el alias petal.exe). Transporte: stdio, un mensaje JSON-RPC 2.0 por línea, en UTF-8. Lo que va al flujo de errores es solo un registro.\n• Revisiones: 2025-11-25 y 2025-06-18 empiezan con initialize (y responden a ping); 2026-07-28 no tiene sesión: server/discover, y la versión en el _meta de cada petición (io.modelcontextprotocol/protocolVersion). Una versión desconocida recibe el error -32022.\n• tools/list da las 22 herramientas, cada una con su esquema de entrada (additionalProperties false), un mismo esquema de salida y anotaciones: destructiveHint siempre false, readOnlyHint en las que solo leen, openWorldHint false.\n• tools/call responde con el informe --json del comando, como structuredContent y como texto: command, exitCode (0 hecho, 1 algunos fallaron, 2 petición errónea, 3 nada que procesar, 5 prueba terminada), ok, results (input y outputs), failures y skipped (input y reason), lines y messages; y un resource_link (dirección file://) a cada archivo creado. isError solo es true cuando no se creó nada y el comando no acabó bien; los argumentos no aceptados reciben la misma forma de respuesta, sin ejecutar nada.\n• Progreso: da _meta.progressToken y llegan notifications/progress, cinco por segundo como mucho, nunca después de la respuesta. notifications/cancelled detiene una llamada, que entonces no recibe respuesta. Se ejecuta un trabajo a la vez; las demás peticiones se responden mientras tanto. El servidor termina cuando se cierra su entrada.\n• Cada herramienta ejecuta el mismo código que el comando petal que sirve para lo mismo (petal help los lista), así que una llamada se puede probar antes en la línea de comandos con --json.",
+  "how": "Inícialo desde tu programa como proceso hijo con su entrada y salida redirigidas; envía initialize (o server/discover) y después tools/list y tools/call.",
+  "examples": [
+   "Escribir un script que llame a convert_files por cada archivo nuevo de una carpeta.",
+   "Probar el servidor con MCP Inspector, dándole Petal.com y el argumento mcp.",
+   "Leer structuredContent.results para saber qué archivos creó una llamada."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "servidor mcp",
+   "json-rpc",
+   "stdio",
+   "tools/list",
+   "tools/call",
+   "progreso",
+   "structuredContent",
+   "protocolo",
+   "desarrollador",
+   "mcp inspector"
   ]
  },
  "tool:CheckBeforeSending": {

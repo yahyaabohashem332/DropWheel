@@ -4892,10 +4892,10 @@
   ]
  },
  "kind:assistant": {
-  "category": "general",
-  "summary": "Claude'un ve diğer yapay zekâ asistanlarının DropWheel'in araçlarını dosyalarında bu bilgisayarda kullanmasını sağlar.",
-  "details": "Model Context Protocol'ü konuşan asistanlar (Claude Desktop, Claude Code, Cursor, VS Code ve diğerleri), kendi sözlerinle istediğinde DropWheel'in araçlarını çalıştırabilir: dosyaları dönüştürme, yeniden boyutlandırma ve sıkıştırma, ZIP'e koyma, resimlerdeki metni ya da kodları okuma, taramaları aranabilir yapma, belgeleri sesli okuma, konuşmadaki gürültüyü giderme, vokali ayırma, altyazı çevirme, bir dosyayı tanımlama, tariflerini çalıştırma ve dosyalarını anlamına göre arama. Asistan DropWheel'in komut satırı programını (petal mcp) başlatır ve ona dosyaların tam yollarını verir; sonuçlar orijinallerin yanında ya da asistanın söylediği bir klasörde yeni dosyalardır ve hiçbir şeyin üzerine yazılmaz, hiçbir şey silinmez. İş, dosyaları bir çarka bıraktığında olduğu gibi bu bilgisayarda yapılır; asistanın kendisinin sözlerinle ne yaptığı o asistana bağlıdır. Ayarlar › Çalışma ve Paylaşım › Yapay zekâ asistanları eklenecek satırları kopyalar: Claude Desktop için kopyala, Cursor ve diğerlerinin de okuduğu claude_desktop_config.json satırlarını verir; Claude Code için kopyala, terminal için bir komut verir.",
-  "how": "DropWheel'in Ayarlar › Çalışma ve Paylaşım bölümünde, Yapay zekâ asistanları altında Claude Desktop için kopyala'yı seç ve satırları claude_desktop_config.json dosyasına yapıştır (Claude'da: Settings › Developer › Edit Config) ya da Claude Code için kopyala'yı seç ve komutu bir terminalde çalıştır. Asistanı yeniden başlat, sonra dosyaları tam yollarıyla belirterek kendi sözlerinle iste.",
+  "category": "assistant",
+  "summary": "Claude'un ve diğer yapay zekâ asistanlarının DropWheel'in araçlarını dosyalarınızda, bu bilgisayarda kullanmasını sağlar.",
+  "details": "Model Context Protocol (MCP), yapay zekâ asistanlarına araç vermenin ortak yoludur. DropWheel'de yerleşik bir MCP sunucusu vardır: ona bağlı bir asistan dosyaları dönüştürebilir, boyutlandırabilir ve sıkıştırabilir, ZIP'e koyabilir, QR kodu yapabilir, resimlerdeki metni veya kodları okuyabilir, taramaları aranabilir yapabilir, belgeleri sesli okuyabilir, konuşmadaki gürültüyü giderebilir, sesi müzikten ayırabilir, altyazı çevirebilir, bir dosyayı tanımlayabilir, dosyalarınızı anlama göre arayabilir, tariflerinizi ve sık kullanılanlarınızı çalıştırabilir, bir resmin renklerini çıkarabilir, Photoshop katmanlarını kaydedebilir ve bir projeyi dosyalarıyla toplayabilir: 22 araç, her biri DropWheel'in aynı işi gören yaprağı ya da komutuyla aynı kodu çalıştırır.\n\nNasıl çalışır: asistan DropWheel'in komut satırı programını (Petal.com, mcp kelimesiyle) başlatır ve çalıştığı sürece onunla konuşur; DropWheel'in penceresinin açık olması gerekmez. Asistan dosyaları tam yollarıyla belirtir.\n\nGüvende kalanlar:\n• Sonuçlar her zaman yeni dosyalardır, asılların yanında ya da asistanın belirttiği bir klasörde; hiçbir şeyin üzerine yazılmaz, hiçbir şey silinmez.\n• İş bu bilgisayarda yapılır. Asistanın sözlerinizle ve cevaplarıyla ne yaptığı o asistana bağlıdır: bulutta çalışan bir asistan onları kendi hizmetine gönderir.\n• Bir aracı ne zaman kullanacağına asistan karar verir; çoğu, bir araç ilk kez kullanılmadan önce izin ister.\n• Aynı anda bir iş çalışır ve uzun bir iş asistandan durdurulabilir.\n\nBu bölümün diğer girişleri Claude Desktop, Claude Code, VS Code, Cursor ve diğerlerinin nasıl bağlanacağını, her aracın seçenekleriyle ne yaptığını, bir asistan DropWheel'i kullanamadığında ne yapılacağını ve sunucunun geliştiriciler için nasıl çalıştığını anlatır.",
+  "how": "DropWheel'in Ayarlar › Çalışma ve Paylaşım › Yapay zekâ asistanları bölümünde asistanınızın satırlarını kopyalayın (Claude Desktop için kopyala, Claude Code için kopyala ya da VS Code için kopyala), o asistanın buradaki girişinin söylediği yere koyun ve asistanı yeniden başlatın. Sonra dosyaları veya klasörleri tam yollarıyla belirterek kendi sözlerinizle isteyin.",
   "examples": [
    "Claude'dan Pictures\\Trip klasöründeki her HEIC fotoğrafı en fazla 2000 piksel olan bir JPG'ye çevirmesini iste.",
    "Claude Code'da bir projenin docs klasöründeki ekran görüntülerinin WEBP'ye çevrilip sıkıştırılmasını iste.",
@@ -4913,6 +4913,216 @@
    "yapay zekâ bağlama",
    "yapay zekâ ajanı",
    "yapay zekâ araçları"
+  ]
+ },
+ "kind:assistant.desktop": {
+  "category": "assistant",
+  "summary": "DropWheel'in araçlarını Windows için Claude uygulamasına dört adımda ekler.",
+  "details": "1. DropWheel'de: Ayarlar › Çalışma ve Paylaşım › Yapay zekâ asistanları › Claude Desktop için kopyala. Satırlar Petal.com'un bu bilgisayardaki tam yolunu içerir (Microsoft Store sürümünde Windows'un WindowsApps'te tuttuğu petal.exe); JSON'un istediği gibi her \\ iki kez yazılmıştır.\n2. Claude'da: Settings › Developer › Edit Config. claude_desktop_config.json dosyası görünür; Not Defteri ile açın.\n3. Dosya boşsa ya da yalnızca {} içeriyorsa içindekilerin tamamını kopyalanan satırlarla değiştirin. Zaten \"mcpServers\" varsa yalnızca \"dropwheel\": {…} kısmını kopyalayıp o \"mcpServers\"ın süslü parantezlerinin içine, önceki sunucuyla arasına virgül koyarak yerleştirin. Kaydedin.\n4. Claude'dan tamamen çıkın (saatin yanındaki simgesinden Quit'i seçin: pencereyi kapatmak yetmez) ve yeniden açın. DropWheel'in araçları mesaj kutusunun altındaki araçlar menüsünde görünür ve Settings › Developer dropwheel'i çalışır gösterir.\n\nClaude, DropWheel'in bir aracını ilk kez kullanırken izin ister: bir kez ya da o araç için her zaman izin verin.",
+  "how": "Sonra Claude'a kendi sözlerinizle sorun, örneğin: \"C:\\Users\\Me\\Pictures\\Trip klasöründeki fotoğrafları en fazla 2000 piksel JPG'ye dönüştür.\" Claude aracı ve seçeneklerini seçer, yaptığı dosyaları söyler.",
+  "examples": [
+   "Claude'dan masaüstündeki bir videoyu WhatsApp'a uyacak şekilde sıkıştırmasını isteyin.",
+   "Claude'dan bir ekran görüntüsündeki metni okuyup özetlemesini isteyin.",
+   "Claude'dan bir filmin İngilizce altyazısını zamanlarını koruyarak Arapçaya çevirmesini isteyin."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude desktop",
+   "claude uygulaması",
+   "claude_desktop_config.json",
+   "edit config",
+   "claude bağla",
+   "mcp",
+   "geliştirici ayarları",
+   "mcpServers"
+  ]
+ },
+ "kind:assistant.code": {
+  "category": "assistant",
+  "summary": "DropWheel'in araçlarını tek komutla Claude Code'a ekler.",
+  "details": "1. DropWheel'de: Ayarlar › Çalışma ve Paylaşım › Yapay zekâ asistanları › Claude Code için kopyala. Komut şudur:\nclaude mcp add --scope user dropwheel -- \"<Petal.com'un tam yolu>\" mcp\n2. Bir terminale (PowerShell ya da Windows Terminal) yapıştırıp Enter'a basın. --scope user, DropWheel'in araçlarını her projede kullanılabilir yapar; o olmadan yalnızca geçerli projeye eklenirler.\n3. Claude Code'u yeniden başlatın. İçinde /mcp yazınca dropwheel 22 aracıyla bağlı görünür; terminalde claude mcp list de gösterir.\n\nKaldırmak için: claude mcp remove dropwheel --scope user. Claude Code siz izin vermedikçe bir aracı kullanmadan önce sorar; izin kurallarında DropWheel'in araçları mcp__dropwheel__ ve ardından aracın adıyla anılır, örneğin mcp__dropwheel__convert_files.",
+  "how": "Claude Code'da kendi sözlerinizle isteyin. DropWheel tam yol ister; Claude Code projenin klasörünü bilir ve tam yolları verir.",
+  "examples": [
+   "Bir projenin docs\\images klasöründeki her PNG'yi WEBP'ye dönüştürüp sıkıştırın.",
+   "Projenin web sitesi için README'ye SVG bir QR kodu yapın.",
+   "Depodaki bir videonun ne kadar sürdüğünü ve görüntü boyutunu sorun."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude code",
+   "claude mcp add",
+   "terminal",
+   "komut satırı",
+   "/mcp",
+   "mcp",
+   "scope user",
+   "geliştirici"
+  ]
+ },
+ "kind:assistant.apps": {
+  "category": "assistant",
+  "summary": "DropWheel'in araçlarını VS Code'a, Cursor'a ve MCP konuşan diğer asistanlara ekler.",
+  "details": "Her asistanın aynı üç şeye ihtiyacı vardır: program (Ayarlar'ın kopyaladığı şekliyle Petal.com'un tam yolu), mcp argümanı ve stdio türünde bir sunucu (bu bilgisayarda başlatılıp girişi ve çıkışı üzerinden konuşan bir program). Yalnızca dosya ve düzeni değişir.\n\n• VS Code (Copilot'un ajan modu): VS Code için kopyala. VS Code'da: Komut Paleti (Ctrl+Shift+P) › MCP: Open User Configuration; satırları o mcp.json'a koyun: sunucuları \"servers\" altında, her biri \"type\": \"stdio\" ile durur. Bir klasörün kendi .vscode\\mcp.json dosyası da aynı şekilde, yalnızca o klasör için çalışır. Sunucuyu VS Code'un üstünde gösterdiği Start bağlantısıyla başlatın, sonra sohbetin araçlar düğmesinden araçlarını seçin.\n• Cursor: Claude Desktop için kopyala. Satırlar %USERPROFILE%\\.cursor\\mcp.json (tüm projeler için) ya da bir projenin .cursor\\mcp.json dosyasına girer. Cursor'un Settings › MCP bölümü dropwheel'i ve araçlarını gösterir.\n• LM Studio, Gemini CLI, Windsurf ve diğerlerinin çoğu Claude Desktop ile aynı \"mcpServers\" satırlarını okur: onları o asistanın yardımının MCP sunucularının gittiğini söylediği yere koyun.\n\nAsistanda dosya yerine bir form varsa: komut Petal.com'un tam yoludur, argümanlar yalnızca mcp'dir, ortam değişkeni ya da anahtar gerekmez.",
+  "how": "Satırları DropWheel'in Ayarlar'ından kopyalayın, asistanın MCP dosyasına ya da formuna yapıştırın, kaydedin ve asistanı (ya da MCP sunucularını) yeniden başlatın.",
+  "examples": [
+   "VS Code'un ajanıyla bir projenin ekran görüntülerini dönüştürüp ZIP'e koyun.",
+   "Cursor'da bir klasördeki simgelerin 256 piksele boyutlandırılmasını isteyin.",
+   "LM Studio'daki yerel bir modele DropWheel'in araçlarını verin, böylece hiçbir şey bilgisayardan çıkmaz."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "vs code",
+   "visual studio code",
+   "copilot",
+   "cursor",
+   "windsurf",
+   "lm studio",
+   "mcp.json",
+   "mcpServers",
+   "stdio",
+   "gemini cli"
+  ]
+ },
+ "kind:assistant.files": {
+  "category": "assistant",
+  "summary": "Asistanın dosyaları dönüştüren, boyutlandıran, sıkıştıran, paketleyen ve QR kodu yapan araçları.",
+  "details": "Her aracın adı, asistanın izin isterken gösterdiği addır.\n\n• convert_files: dosyaları ya da klasörleri uzantısıyla belirtilen başka bir biçime (jpg, webp, heic, avif, pdf, docx, txt, mp4, webm, mp3, m4a, srt…). Bir klasör, o biçime dönüşebilecek her dosyasını verir; include_subfolders alt klasörlere de iner. Seçenekler: to ya da favourite (sık kullanılanlarınızdan biri adıyla, biçimi, boyutu ve kalitesiyle); max_size (uzun kenar piksel olarak, 16–20000); quality (resimler için 1–100, ses için kbps cinsinden bit hızı, video için CRF 17–28); dpi (36–1200, resme dönüşen sayfalar ve slaytlar için); remove_metadata (kamera, yer ve tarihler olmadan).\n• resize_images: max_size, width, height (1–65000 piksel) ya da percent (1–1000) seçeneklerinden yalnızca biri; to biçimi de değiştirir; enlarge resimlerin büyümesine izin verir, ai_enlarge ise indirildikten sonra DropWheel'in yapay zekâ büyütücüsüyle büyütür.\n• compress_files: resimler, videolar, sesler ve PDF'ler aynı görünüp aynı duyulurken daha küçük; strong daha da küçültür; for_app onları whatsapp, email, discord, upload ya da instagram'a uydurur.\n• zip_files: dosyalar ve klasörler tek bir ZIP'e; output adını verir (yoksa ilk dosyanın adını alır); password AES-256 ile şifreler.\n• make_qr_code: bir metin ya da bağlantı, output dosyasına (.png ya da .svg) kaydedilen bir QR koduna.\n\nDosya yapan her araç, out_folder (tam yol; yoksa oluşturulur) başka bir yer söylemedikçe onları asılların yanına kaydeder.",
+  "how": "Dosyaları belirtip ne istediğinizi söyleyin; seçenekleri asistan seçer. Kesin olmak için sayıları verin: \"en fazla 1600 piksel, kalite 80, D:\\Out içine\".",
+  "examples": [
+   "Bir klasör HEIC fotoğrafı konumları olmadan JPG'ye dönüştürün.",
+   "Üç videoyu e-postayla göndermek için sıkıştırın.",
+   "Bir proje klasörünü parolalı bir ZIP'e koyun."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "convert_files",
+   "resize_images",
+   "compress_files",
+   "zip_files",
+   "make_qr_code",
+   "dönüştür",
+   "boyutlandır",
+   "sıkıştır",
+   "zip",
+   "qr kodu"
+  ]
+ },
+ "kind:assistant.reading": {
+  "category": "assistant",
+  "summary": "Asistanın resimleri ve dosyaları okuyan, bu bilgisayarda dosya bulan araçları.",
+  "details": "• read_text_in_picture (file): bir ekran görüntüsündeki, sayfa fotoğrafındaki ya da tabeladaki metin, Windows'un metin tanımasıyla okunur.\n• read_codes_in_picture (file): bir resimdeki her QR kodunun ve barkodun içerdiği.\n• make_searchable (files): taranmış PDF'ler ve sayfa resimleri bir metin katmanı alır, sözcükleri aranıp kopyalanabilir; sayfa resimleri tek bir PDF olur.\n• file_info (file): biçim ve boyut, dosyaya göre de pikselleri, renkleri, süresi, sayfaları, katmanları, yazı tipleri ya da bağlantıları.\n• list_formats (file_or_format): bir dosyanın ya da heic gibi bir biçimin neye dönüştürülebileceği; o olmadan, DropWheel'in bildiği her biçim.\n• search_files (query): bu bilgisayardaki dosyalar sözcükleriyle, resimler ve videolar gösterdikleriyle, Anlama Göre Ara ile bulunur. DropWheel'in Ayarlar'ında açık olmalıdır ve okuduğu klasörlerde arar.\n\nmake_searchable dışındakilerin hepsi yalnızca okur: dosya yapmaz ve bunu asistana söyler.",
+  "how": "Resmin ya da dosyanın tam yolunu verin ve ne öğrenmek istediğinizi söyleyin.",
+  "examples": [
+   "Fotoğrafı çekilmiş bir fişteki metni okuyup tutarları toplayın.",
+   "Bu bilgisayardaki plaj fotoğraflarını bulun.",
+   "Bir MKV dosyasının neye dönüştürülebileceğini sorun."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_text_in_picture",
+   "read_codes_in_picture",
+   "make_searchable",
+   "file_info",
+   "list_formats",
+   "search_files",
+   "ocr",
+   "barkod",
+   "anlama göre ara",
+   "dosya ayrıntıları"
+  ]
+ },
+ "kind:assistant.sound": {
+  "category": "assistant",
+  "summary": "Asistanın belgeleri sesli okuyan, konuşmayı temizleyen, sesi ayıran ve altyazı çeviren araçları.",
+  "details": "• read_document_aloud (file): bir PDF, Word dosyası, metin, Markdown, web sayfası ya da e-kitap sesli okunarak MP3'e. voice: list_voices'tan bir ad (yoksa belgenin dilini konuşan bir ses); speed 0,5 ile 2 arası.\n• list_voices: Windows'ta yüklü sesler ve DropWheel'in doğal sesleri.\n• remove_noise (files): kayıtlarda ve videolarda konuşmadan arka plan gürültüsü giderilir; strength gentle, strong ya da full (varsayılan).\n• separate_vocals (files): şarkılar ses ve müzik olarak, four_parts ile vokal, davul, bas ve geri kalan olarak ayrılır.\n• translate_subtitles (files, to): SRT ve VTT dosyaları bu bilgisayarda zamanları korunarak çevrilir; to ve from en, ar, tr, fa, ur, id, fr ya da es'dir (from verilmezse tahmin edilir).\n\nremove_noise, separate_vocals ve translate_subtitles DropWheel'in yapay zekâ modellerini kullanır: her birini DropWheel'de aracın kendi penceresinden bir kez indirin; o zamana kadar araç modelinin eksik olduğunu söyler. Bu bilgisayarda çalışırlar ve uzun dosyalarda dakikalar sürebilir; asistan elinden geldiğinde ilerlemeyi gösterir ve işi durdurabilir.",
+  "how": "Dosyaları belirtip ne istediğinizi söyleyin; çeviri için dili söyleyin.",
+  "examples": [
+   "Bir PDF raporunu 1,2 hızında sesli okuyarak MP3 yapın.",
+   "Kaydedilmiş bir röportajdaki arka plan gürültüsünü giderin.",
+   "Bir filmin altyazısını İngilizceden Türkçeye çevirin."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_document_aloud",
+   "list_voices",
+   "remove_noise",
+   "separate_vocals",
+   "translate_subtitles",
+   "metinden sese",
+   "gürültü",
+   "vokal",
+   "altyazı",
+   "çevir"
+  ]
+ },
+ "kind:assistant.yours": {
+  "category": "assistant",
+  "summary": "Asistanın tariflerinizi ve sık kullanılanlarınızı çalıştıran, tasarım dosyalarıyla çalışan araçları.",
+  "details": "• list_recipes ve run_recipe (recipe, files): DropWheel'in Ayarlar'ında yapılan tarifler (art arda birkaç adım) adıyla dosyalar üzerinde, bir çarktaki gibi çalışır.\n• list_favourites: Ayarlar'da yapılan sık kullanılanlar; convert_files birini favourite ile adıyla kullanır.\n• picture_colours (file): bir resmin ana renkleri, 3 ile 12 arası (count); save_as onları ase ya da aco (Adobe), css, json, gpl (GIMP) ya da png renk örnekleri olarak saklar.\n• photoshop_layers (files): bir PSD'nin her katmanı kendi adıyla PNG olarak kaydedilir; full_size her birini belge boyutunda bir tuvalde yerine koyar; include_hidden gizlileri de ekler.\n• collect_project (file): bir Premiere, After Effects, InDesign ya da IDML projesi, kullandığı her dosya ve yazı tipleriyle (leave_fonts: yazı tipleri olmadan) bir klasöre kopyalanır, göndermeye hazır.\n\nTarifler ve sık kullanılanlar Ayarlar'da göründükleri adla anılır; bir adı hatırlamadığınızda listeyi isteyin.",
+  "how": "Tarifin ya da sık kullanılanın adını ve dosyaları söyleyin, ya da önce sorun: \"Hangi DropWheel tariflerim var?\"",
+  "examples": [
+   "\"Web resimleri\" tarifinizi bir fotoğraf klasöründe çalıştırın.",
+   "Bir logonun renklerini ASE renk örneği dosyası olarak kaydedin.",
+   "Bir InDesign projesini bağlantıları ve yazı tipleriyle matbaaya göndermek için toplayın."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "list_recipes",
+   "run_recipe",
+   "list_favourites",
+   "picture_colours",
+   "photoshop_layers",
+   "collect_project",
+   "tarif",
+   "sık kullanılan",
+   "psd",
+   "indesign"
+  ]
+ },
+ "kind:assistant.help": {
+  "category": "assistant",
+  "summary": "Bir asistan DropWheel'in araçlarını göstermediğinde ya da bir araç başarısız olduğunda nelere bakılacağı.",
+  "details": "• Araçlar görünmüyor: asistanı tamamen yeniden başlatın (Claude Desktop: saatin yanındaki simgesinden Quit). Satırlardaki yolun DropWheel'in şimdiki yeri olduğunu denetleyin: DropWheel taşındıktan ya da kurulu sürüm ile Store sürümü arasında geçildikten sonra satırları Ayarlar'dan yeniden kopyalayın.\n• \"Server disconnected\" ya da dosyayla ilgili bir hata: satırları bozuktur. Olağan neden iki sunucu arasında eksik bir virgül ya da parantezdir; JSON'da bir yoldaki her \\ iki kez yazılır (kopyalanan satırlar zaten öyledir).\n• Sunucuyu kendiniz denemek için: PowerShell'de & \"<Petal.com'un tam yolu>\" mcp çalıştırın. Bir asistanın mesajlarını sessizce bekler, bu doğrudur; Ctrl+C sonlandırır.\n• \"isn't a full path\": DropWheel yalnızca tam yol alır (C:\\… ya da \\\\sunucu\\…); asistana dosyaların nerede olduğunu söyleyin.\n• Bir araç modelinin eksik olduğunu söylüyor: onu DropWheel'de o aracın penceresinden bir kez indirin.\n• search_files hiçbir şey bulmuyor: Ayarlar'da Anlama Göre Ara'yı açın ve klasörlerinizi okumasına izin verin.\n• Her cevap deneme süresinin bittiğini söylüyor: DropWheel'i Microsoft Store'dan satın alın; araçlar yeniden bağlanmadan tekrar çalışır.\n• Bir istek bekliyor: aynı anda bir iş çalışır, ikincisi birincisini bekler; birincisi gerekmiyorsa asistandan durdurun.\n• Başka bir programda açık bir dosya her zaman okunamaz ya da değiştirilemez: kapatıp yeniden isteyin.",
+  "how": "Listeye baştan bakın: sorunların çoğu yeniden başlatılmamış bir asistan ya da eskimiş bir yoldur. Sonra asistandan yeniden isteyin.",
+  "examples": [
+   "Claude Desktop, ayar dosyası kaydedildikten sonra DropWheel'i listelemiyor.",
+   "Cursor, DropWheel taşındıktan sonra sunucuyu kırmızı gösteriyor.",
+   "Bir asistan gürültü giderme modelinin indirilmediğini söylüyor."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp çalışmıyor",
+   "server disconnected",
+   "sorun giderme",
+   "araçlar görünmüyor",
+   "tam yol",
+   "ayar hatası",
+   "yeniden başlat",
+   "petal mcp"
+  ]
+ },
+ "kind:assistant.protocol": {
+  "category": "assistant",
+  "summary": "Bir geliştiricinin kendi programını DropWheel'in MCP sunucusuna bağlamak için bilmesi gerekenler.",
+  "details": "• Başlatma: Petal.com mcp (kurulum komutu PATH'e eklediyse petal mcp; Store sürümünde petal.exe takma adı). Taşıma: stdio, satır başına bir JSON-RPC 2.0 mesajı, UTF-8. Hata akışına gidenler yalnızca günlüktür.\n• Sürümler: 2025-11-25 ve 2025-06-18 initialize ile başlar (ve ping'e cevap verir); 2026-07-28'de oturum yoktur: server/discover ve her isteğin _meta'sındaki sürüm (io.modelcontextprotocol/protocolVersion). Bilmediği bir sürüm -32022 hatasını alır.\n• tools/list 22 aracı verir; her birinin girdi şeması (additionalProperties false), hepsi için tek bir çıktı şeması ve açıklamaları vardır: destructiveHint her zaman false, yalnızca okuyan araçlarda readOnlyHint, openWorldHint false.\n• tools/call, komutun --json raporuyla structuredContent ve metin olarak cevap verir: command, exitCode (0 tamam, 1 bazıları başarısız, 2 yanlış istendi, 3 işlenecek bir şey yok, 5 deneme bitti), ok, results (input ve outputs), failures ve skipped (input ve reason), lines ve messages; ayrıca yapılan her dosyaya bir resource_link (file:// adresi). isError yalnızca hiçbir şey yapılmadığında ve komut iyi bitmediğinde true olur; alınamayan argümanlar hiçbir şey çalıştırılmadan aynı biçimde cevaplanır.\n• İlerleme: _meta.progressToken verin, notifications/progress gelir; saniyede en fazla beş, cevaptan sonra asla. notifications/cancelled bir çağrıyı durdurur, o çağrı cevap almaz. Aynı anda bir iş çalışır; diğer isteklere bu arada cevap verilir. Sunucu girişi kapandığında sona erer.\n• Her araç, aynı işi gören petal komutuyla aynı kodu çalıştırır (petal help onları listeler); bu yüzden bir çağrı önce komut satırında --json ile denenebilir.",
+  "how": "Programınızdan girişi ve çıkışı yönlendirilmiş bir alt süreç olarak başlatın; initialize (ya da server/discover), ardından tools/list ve tools/call gönderin.",
+  "examples": [
+   "Bir klasördeki her yeni dosya için convert_files çağıran bir betik yazın.",
+   "Sunucuyu MCP Inspector ile, ona Petal.com'u ve mcp argümanını vererek deneyin.",
+   "Bir çağrının yaptığı dosyaları bulmak için structuredContent.results'ı okuyun."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp sunucusu",
+   "json-rpc",
+   "stdio",
+   "tools/list",
+   "tools/call",
+   "ilerleme",
+   "structuredContent",
+   "protokol",
+   "geliştirici",
+   "mcp inspector"
   ]
  },
  "tool:CheckBeforeSending": {

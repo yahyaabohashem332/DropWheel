@@ -4728,10 +4728,10 @@
   ]
  },
  "kind:assistant": {
-  "category": "general",
+  "category": "assistant",
   "summary": "Lets Claude and other AI assistants use DropWheel's tools on your files, on this PC.",
-  "details": "Assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code and others) can run DropWheel's tools when you ask them in your own words: convert, resize and compress files, put them in a ZIP, read the text or the codes in pictures, make scans searchable, read documents aloud, take noise out of speech, separate vocals, translate subtitles, describe a file, run your recipes and search your files by meaning. The assistant starts DropWheel's command line program (petal mcp) and gives it the files' full paths; results are new files beside the originals, or in a folder the assistant names, and nothing is ever written over or deleted. The work is done on this PC, as when you drop files on a wheel; what the assistant itself does with your words depends on that assistant. Settings › Work & Sharing › AI assistants copies the lines to add: Copy for Claude Desktop gives the lines for claude_desktop_config.json, which Cursor and others read too, and Copy for Claude Code gives a command for a terminal.",
-  "how": "In DropWheel's Settings › Work & Sharing, under AI assistants, choose Copy for Claude Desktop and paste the lines into claude_desktop_config.json (in Claude: Settings › Developer › Edit Config), or choose Copy for Claude Code and run the command in a terminal. Start the assistant again, then ask it in your own words, naming the files by their full paths.",
+  "details": "The Model Context Protocol (MCP) is the common way AI assistants are given tools. DropWheel has an MCP server built in: an assistant connected to it can convert, resize and compress files, put them in a ZIP, make QR codes, read the text or the codes in pictures, make scans searchable, read documents aloud, take noise out of speech, separate vocals, translate subtitles, describe a file, search your files by meaning, run your recipes and favourites, take the colours of a picture, save Photoshop layers and collect a project with its files: 22 tools, each running the same code as DropWheel's petal or command of the same purpose.\n\nHow it works: the assistant starts DropWheel's command line program (Petal.com, with the word mcp) and talks to it while it runs; DropWheel's window doesn't need to be open. The assistant names the files by their full paths.\n\nWhat stays safe:\n• Results are always new files, beside the originals or in a folder the assistant names; nothing is written over or deleted.\n• The work is done on this PC. What the assistant itself does with your words and its answers depends on that assistant: one that runs in the cloud sends them to its service.\n• The assistant decides when to use a tool; most ask you before a tool is used for the first time.\n• One job runs at a time, and a long one can be stopped from the assistant.\n\nThe other entries of this section say how to connect Claude Desktop, Claude Code, VS Code, Cursor and others, what every tool does with its options, what to do when an assistant can't use DropWheel, and how the server works for developers.",
+  "how": "In DropWheel's Settings › Work & Sharing › AI assistants, copy the lines for your assistant (Copy for Claude Desktop, Copy for Claude Code or Copy for VS Code), put them where that assistant's entry here says, and start the assistant again. Then ask in your own words, naming the files or folders by their full paths.",
   "examples": [
    "Ask Claude to turn every HEIC photo in your Pictures\\Trip folder into a JPG no larger than 2000 pixels.",
    "In Claude Code, ask for the screenshots in a project's docs folder to be converted to WEBP and compressed.",
@@ -4749,6 +4749,216 @@
    "connect ai",
    "ai agent",
    "ai tools"
+  ]
+ },
+ "kind:assistant.desktop": {
+  "category": "assistant",
+  "summary": "Adds DropWheel's tools to the Claude app for Windows, in four steps.",
+  "details": "1. In DropWheel: Settings › Work & Sharing › AI assistants › Copy for Claude Desktop. The lines hold Petal.com's full path on this PC (for the Microsoft Store version, the petal.exe Windows keeps in WindowsApps), each \\ written twice as JSON needs.\n2. In Claude: Settings › Developer › Edit Config. This shows the file claude_desktop_config.json; open it with Notepad.\n3. If the file is empty or holds only {}, replace everything in it with the copied lines. If it already has \"mcpServers\", copy only the \"dropwheel\": {…} part and put it inside the braces of that \"mcpServers\", with a comma between it and the server before it. Save the file.\n4. Quit Claude completely (from its icon by the clock, choose Quit: closing the window isn't enough) and open it again. DropWheel's tools appear in the chat's tools menu below the message box, and Settings › Developer shows dropwheel running.\n\nThe first time Claude uses one of DropWheel's tools it asks your permission: allow it once, or always for that tool.",
+  "how": "Then ask Claude in your own words, for example: \"Convert the photos in C:\\Users\\Me\\Pictures\\Trip to JPG, at most 2000 pixels.\" Claude chooses the tool and its options and tells you the files it made.",
+  "examples": [
+   "Ask Claude to compress a video on your desktop to fit WhatsApp.",
+   "Ask Claude to read the text in a screenshot and sum it up.",
+   "Ask Claude to translate a film's English subtitles into Arabic, keeping their times."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude desktop",
+   "claude app",
+   "claude_desktop_config.json",
+   "edit config",
+   "connect claude",
+   "mcp",
+   "developer settings",
+   "mcpServers"
+  ]
+ },
+ "kind:assistant.code": {
+  "category": "assistant",
+  "summary": "Adds DropWheel's tools to Claude Code with one command.",
+  "details": "1. In DropWheel: Settings › Work & Sharing › AI assistants › Copy for Claude Code. The command is:\nclaude mcp add --scope user dropwheel -- \"<Petal.com's full path>\" mcp\n2. Paste it in a terminal (PowerShell or Windows Terminal) and press Enter. --scope user makes DropWheel's tools available in every project; without it they are added to the current project only.\n3. Start Claude Code again. Type /mcp in it to see dropwheel connected with its 22 tools; claude mcp list in a terminal shows it too.\n\nTo take it away: claude mcp remove dropwheel --scope user. Claude Code asks before using a tool unless you allow it; in its permission rules DropWheel's tools are named mcp__dropwheel__ followed by the tool's name, such as mcp__dropwheel__convert_files.",
+  "how": "Ask in Claude Code in your own words. DropWheel takes full paths; Claude Code knows the project's folder and gives them.",
+  "examples": [
+   "Convert every PNG in a project's docs\\images folder to WEBP and compress them.",
+   "Make a QR code of the project's website as an SVG for its README.",
+   "Ask how long a video in the repository is, and its picture size."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude code",
+   "claude mcp add",
+   "terminal",
+   "cli",
+   "/mcp",
+   "mcp",
+   "scope user",
+   "developer"
+  ]
+ },
+ "kind:assistant.apps": {
+  "category": "assistant",
+  "summary": "Adds DropWheel's tools to VS Code, Cursor and other assistants that speak MCP.",
+  "details": "Every assistant needs the same three things: the program (Petal.com's full path, as Settings copies it), the argument mcp, and a server of the stdio kind (a program started on this PC that talks on its input and output). Only the file and its layout differ.\n\n• VS Code (Copilot's agent mode): Copy for VS Code. In VS Code: Command Palette (Ctrl+Shift+P) › MCP: Open User Configuration, and put the lines in that mcp.json: its servers go under \"servers\", each with \"type\": \"stdio\". A folder's own .vscode\\mcp.json works the same way, for that folder only. Start the server with the Start link VS Code shows above it, then choose its tools with the tools button of the chat.\n• Cursor: Copy for Claude Desktop. The lines go in %USERPROFILE%\\.cursor\\mcp.json (for every project) or in a project's .cursor\\mcp.json. Cursor's Settings › MCP shows dropwheel and its tools.\n• LM Studio, Gemini CLI, Windsurf and most others read the same \"mcpServers\" lines as Claude Desktop: put them where that assistant's own help says its MCP servers go.\n\nWhere an assistant has a form instead of a file: the command is Petal.com's full path, the arguments are only mcp, and no environment variables or key are needed.",
+  "how": "Copy the lines in DropWheel's Settings, paste them into the assistant's MCP file or form, save, and start the assistant (or its MCP servers) again.",
+  "examples": [
+   "Use VS Code's agent to convert a project's screenshots and put them in a ZIP.",
+   "In Cursor, ask for the icons in a folder to be resized to 256 pixels.",
+   "Give a local model in LM Studio DropWheel's tools, so nothing leaves the PC."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "vs code",
+   "visual studio code",
+   "copilot",
+   "cursor",
+   "windsurf",
+   "lm studio",
+   "mcp.json",
+   "mcpServers",
+   "stdio",
+   "gemini cli"
+  ]
+ },
+ "kind:assistant.files": {
+  "category": "assistant",
+  "summary": "The assistant's tools that convert, resize, compress and pack files, and make QR codes.",
+  "details": "Each tool's name is what the assistant shows when it asks your permission.\n\n• convert_files: files or folders into another format, named by its extension (jpg, webp, heic, avif, pdf, docx, txt, mp4, webm, mp3, m4a, srt…). A folder gives every file in it that can become that format; include_subfolders goes deeper. Options: to, or favourite (one of your favourites by name, with its format, size and quality); max_size (the longest side in pixels, 16–20000); quality (1–100 for pictures, the bitrate in kbps for audio, CRF 17–28 for video); dpi (36–1200, for pages and slides made into pictures); remove_metadata (no camera, place or dates).\n• resize_images: exactly one of max_size, width, height (1–65000 pixels) or percent (1–1000); to changes the format too; enlarge lets pictures grow, and ai_enlarge grows them with DropWheel's AI upscaler once it is downloaded.\n• compress_files: pictures, videos, audio and PDFs smaller while they look and sound the same; strong makes them smaller still; for_app fits them to whatsapp, email, discord, upload or instagram.\n• zip_files: files and folders into one ZIP; output names it (otherwise it is named after the first file); password encrypts it with AES-256.\n• make_qr_code: a text or link into a QR code, saved as the output file (.png or .svg).\n\nEvery tool that makes files saves them beside the originals unless out_folder (a full path; made if missing) says where.",
+  "how": "Name the files and say what you want; the assistant chooses the options. To be exact, give the numbers: \"at most 1600 pixels, quality 80, into D:\\Out\".",
+  "examples": [
+   "Convert a folder of HEIC photos to JPG without their location.",
+   "Compress three videos to send by email.",
+   "Put a project folder into a ZIP with a password."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "convert_files",
+   "resize_images",
+   "compress_files",
+   "zip_files",
+   "make_qr_code",
+   "convert",
+   "resize",
+   "compress",
+   "zip",
+   "qr code"
+  ]
+ },
+ "kind:assistant.reading": {
+  "category": "assistant",
+  "summary": "The assistant's tools that read pictures and files, and find files on this PC.",
+  "details": "• read_text_in_picture (file): the text in a screenshot, a photo of a page or a sign, read with Windows' text recognition.\n• read_codes_in_picture (file): what each QR code and barcode in a picture holds.\n• make_searchable (files): scanned PDFs and pictures of pages get a text layer, so their words can be searched and copied; pictures of pages become one PDF.\n• file_info (file): the format and size and, as fits the file, its pixels, colours, length, pages, layers, fonts or links.\n• list_formats (file_or_format): what a file, or a format such as heic, can be converted to; without it, every format DropWheel knows.\n• search_files (query): files on this PC found by their words, and pictures and videos by what they show, with Search by Meaning. It must be turned on in DropWheel's Settings, and it searches the folders it has already read.\n\nAll of these but make_searchable only read: they make no file, and they tell the assistant so.",
+  "how": "Give the picture's or file's full path and say what you want to know.",
+  "examples": [
+   "Read the text in a photographed receipt and add up the amounts.",
+   "Find the photos of a beach on this PC.",
+   "Ask what an MKV file can be converted to."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_text_in_picture",
+   "read_codes_in_picture",
+   "make_searchable",
+   "file_info",
+   "list_formats",
+   "search_files",
+   "ocr",
+   "barcode",
+   "search by meaning",
+   "file details"
+  ]
+ },
+ "kind:assistant.sound": {
+  "category": "assistant",
+  "summary": "The assistant's tools that read documents aloud, clean speech, separate vocals and translate subtitles.",
+  "details": "• read_document_aloud (file): a PDF, Word file, text, Markdown, web page or e-book read aloud into an MP3. voice: a name from list_voices (otherwise one that speaks the document's language); speed from 0.5 to 2.\n• list_voices: the voices installed in Windows and DropWheel's natural ones.\n• remove_noise (files): background noise taken out of speech in recordings and videos; strength gentle, strong or full (the default).\n• separate_vocals (files): songs split into the voice and the music, or with four_parts into vocals, drums, bass and the rest.\n• translate_subtitles (files, to): SRT and VTT files translated on this PC with their times kept; to and from are en, ar, tr, fa, ur, id, fr or es (from is guessed when not given).\n\nremove_noise, separate_vocals and translate_subtitles use DropWheel's AI models: download each once from the tool's own window in DropWheel; until then the tool says its model is missing. They run on this PC and can take minutes on long files; the assistant shows the progress when it can, and can stop the job.",
+  "how": "Name the files and say what you want; for a translation, say the language.",
+  "examples": [
+   "Read a PDF report aloud into an MP3 at speed 1.2.",
+   "Take the background noise out of a recorded interview.",
+   "Translate a film's subtitles from English into Turkish."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_document_aloud",
+   "list_voices",
+   "remove_noise",
+   "separate_vocals",
+   "translate_subtitles",
+   "text to speech",
+   "noise",
+   "vocals",
+   "subtitles",
+   "translate"
+  ]
+ },
+ "kind:assistant.yours": {
+  "category": "assistant",
+  "summary": "The assistant's tools that run your recipes and favourites, and work on design files.",
+  "details": "• list_recipes and run_recipe (recipe, files): the recipes made in DropWheel's Settings (several steps in a row) run by name on files, as on a wheel.\n• list_favourites: the favourites made in Settings; convert_files uses one by its name with favourite.\n• picture_colours (file): a picture's main colours, 3 to 12 (count); save_as keeps them as ase or aco (Adobe), css, json, gpl (GIMP) or png swatches.\n• photoshop_layers (files): every layer of a PSD saved as a PNG named after it; full_size puts each on a canvas the size of the document, in its place; include_hidden adds the hidden ones.\n• collect_project (file): a Premiere, After Effects, InDesign or IDML project copied into a folder with every file it uses and its fonts (leave_fonts: without the fonts), ready to send.\n\nRecipes and favourites are named as Settings shows them; ask for the list when you don't remember a name.",
+  "how": "Say the recipe's or favourite's name and the files, or ask first: \"Which DropWheel recipes do I have?\"",
+  "examples": [
+   "Run your \"Web images\" recipe on a folder of photos.",
+   "Save the colours of a logo as an ASE swatch file.",
+   "Collect an InDesign project with its links and fonts to send to the printer."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "list_recipes",
+   "run_recipe",
+   "list_favourites",
+   "picture_colours",
+   "photoshop_layers",
+   "collect_project",
+   "recipe",
+   "favourite",
+   "psd",
+   "indesign"
+  ]
+ },
+ "kind:assistant.help": {
+  "category": "assistant",
+  "summary": "What to check when an assistant doesn't show DropWheel's tools, or a tool fails.",
+  "details": "• The tools don't appear: start the assistant again completely (Claude Desktop: Quit from its icon by the clock). Check that the path in the lines is where DropWheel is now: after DropWheel was moved, or after changing between the installed and the Store version, copy the lines again from Settings.\n• \"Server disconnected\" or an error about the file: its lines are broken. A missing comma or brace between two servers is the usual cause; in JSON each \\ of a path is written twice (the copied lines already are).\n• To try the server yourself: in PowerShell, run & \"<Petal.com's full path>\" mcp. It waits silently for an assistant's messages, which is right; Ctrl+C ends it.\n• \"isn't a full path\": DropWheel takes only full paths (C:\\… or \\\\server\\…); tell the assistant where the files are.\n• A tool says its model is missing: download it once in DropWheel, from that tool's window.\n• search_files finds nothing: turn on Search by Meaning in Settings and let it read your folders.\n• Every answer says the trial is over: buy DropWheel in the Microsoft Store; the tools work again without connecting again.\n• A call waits: one job runs at a time, so a second one waits for the first; stop the first from the assistant if it isn't needed.\n• A file open in another program can't always be read or replaced: close it and ask again.",
+  "how": "Go down the list from the top: most problems are an assistant not started again, or a path that is out of date. Then ask the assistant again.",
+  "examples": [
+   "Claude Desktop doesn't list DropWheel after its config was saved.",
+   "Cursor shows the server in red after DropWheel was moved.",
+   "An assistant says the noise removal model isn't downloaded."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp not working",
+   "server disconnected",
+   "troubleshoot",
+   "tools not showing",
+   "full path",
+   "config error",
+   "restart",
+   "petal mcp"
+  ]
+ },
+ "kind:assistant.protocol": {
+  "category": "assistant",
+  "summary": "What a developer needs to connect a program of their own to DropWheel's MCP server.",
+  "details": "• Start: Petal.com mcp (petal mcp when the installer put the command on PATH; in the Store version the petal.exe alias). Transport: stdio, one JSON-RPC 2.0 message a line, in UTF-8. What goes to the error stream is only a log.\n• Revisions: 2025-11-25 and 2025-06-18 begin with initialize (and answer ping); 2026-07-28 has no session: server/discover, and the version in each request's _meta (io.modelcontextprotocol/protocolVersion). A version it doesn't know gets the error -32022.\n• tools/list gives the 22 tools, each with its input schema (additionalProperties false), one output schema for all, and annotations: destructiveHint always false, readOnlyHint on the tools that only read, openWorldHint false.\n• tools/call answers with the command's --json report, as structuredContent and as text: command, exitCode (0 done, 1 some failed, 2 asked wrongly, 3 nothing to work on, 5 trial over), ok, results (input and outputs), failures and skipped (input and reason), lines and messages; and a resource_link (a file:// address) to every file made. isError is true only when nothing was made and the command didn't end well; arguments it can't take are answered the same way, without running anything.\n• Progress: give _meta.progressToken and notifications/progress come, at most five a second, never after the answer. notifications/cancelled stops a call, which then gets no answer. One job runs at a time; other requests are answered meanwhile. The server ends when its input closes.\n• Each tool runs the same code as the petal command of the same purpose (petal help lists them), so a call can be tried on the command line first, with --json.",
+  "how": "Start it from your program as a child process with its input and output redirected; send initialize (or server/discover), then tools/list and tools/call.",
+  "examples": [
+   "Write a script that calls convert_files for every new file in a folder.",
+   "Try the server with the MCP Inspector, giving it Petal.com and the argument mcp.",
+   "Read structuredContent.results to find the files a call made."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp server",
+   "json-rpc",
+   "stdio",
+   "tools/list",
+   "tools/call",
+   "progress",
+   "structuredContent",
+   "protocol",
+   "developer",
+   "mcp inspector"
   ]
  },
  "tool:CheckBeforeSending": {

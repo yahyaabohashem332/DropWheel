@@ -36,6 +36,18 @@ public static class AssistantSetup
         },
     }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    /// <summary>The command that adds DropWheel to Claude Code, typed in a terminal.</summary>
-    public static string ClaudeCode(string command) => $"claude mcp add dropwheel -- \"{command}\" mcp";
+    /// <summary>
+    /// The lines for VS Code's own mcp.json (the user's, from MCP: Open User Configuration, or a workspace's
+    /// .vscode\mcp.json), which names its servers under "servers" with their type.
+    /// </summary>
+    public static string VsCode(string command) => new JsonObject
+    {
+        ["servers"] = new JsonObject
+        {
+            ["dropwheel"] = new JsonObject { ["type"] = "stdio", ["command"] = command, ["args"] = new JsonArray("mcp") },
+        },
+    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+    /// <summary>The command that adds DropWheel to Claude Code for every project of this user, typed in a terminal.</summary>
+    public static string ClaudeCode(string command) => $"claude mcp add --scope user dropwheel -- \"{command}\" mcp";
 }

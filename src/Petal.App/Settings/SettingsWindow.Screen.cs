@@ -309,8 +309,12 @@ public sealed partial class SettingsWindow
             };
             buttons.Children.Add(button);
         }
-        Add("Copy for Claude Desktop", "The lines for claude_desktop_config.json (in Claude: Settings › Developer › Edit Config). Other assistants take the same lines.", Shell.AssistantSetup.Json);
+        Add("Copy for Claude Desktop", "The lines for claude_desktop_config.json (in Claude: Settings › Developer › Edit Config). Cursor and most other assistants take the same lines.", Shell.AssistantSetup.Json);
         Add("Copy for Claude Code", "A command to type in a terminal.", Shell.AssistantSetup.ClaudeCode);
+        Add("Copy for VS Code", "The lines for VS Code's mcp.json (in VS Code: Command Palette › MCP: Open User Configuration).", Shell.AssistantSetup.VsCode);
+        var guide = new Button { Content = L.T("Read the Guide"), ToolTip = L.T("How to connect each assistant, every tool it can use, and what to do when it can't."), Margin = new Thickness(0, 0, 8, 6) };
+        guide.Click += (_, _) => Guide.GuideWindow.ShowSingle("kind:assistant");
+        buttons.Children.Add(guide);
         buttons.Children.Add(done);
         done.VerticalAlignment = VerticalAlignment.Center;
         card.Children.Add(buttons);

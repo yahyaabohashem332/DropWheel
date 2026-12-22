@@ -4870,10 +4870,10 @@
   ]
  },
  "kind:assistant": {
-  "category": "general",
-  "summary": "Memungkinkan Claude dan asisten AI lainnya memakai alat DropWheel pada file Anda, di PC ini.",
-  "details": "Asisten yang memakai Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code, dan lainnya) dapat menjalankan alat DropWheel saat Anda memintanya dengan kata-kata sendiri: mengonversi, mengubah ukuran, dan mengompres file, memasukkannya ke ZIP, membaca teks atau kode dalam gambar, membuat hasil pindaian bisa dicari, membacakan dokumen, menghilangkan derau dari ucapan, memisahkan vokal, menerjemahkan subtitle, menjelaskan sebuah file, menjalankan resep Anda, dan mencari file Anda berdasarkan makna. Asisten menjalankan program baris perintah DropWheel (petal mcp) dan memberinya jalur lengkap file; hasilnya file baru di samping aslinya, atau di folder yang disebut asisten, dan tidak ada yang ditimpa atau dihapus. Pekerjaan dilakukan di PC ini, sama seperti saat Anda melepas file di roda; apa yang dilakukan asisten itu sendiri dengan kata-kata Anda bergantung pada asisten tersebut. Pengaturan › Kerja & Berbagi › Asisten AI menyalin baris yang perlu ditambahkan: Salin untuk Claude Desktop memberi baris untuk claude_desktop_config.json, yang juga dibaca Cursor dan lainnya, dan Salin untuk Claude Code memberi perintah untuk terminal.",
-  "how": "Di Pengaturan DropWheel › Kerja & Berbagi, di bawah Asisten AI, pilih Salin untuk Claude Desktop dan tempelkan barisnya ke claude_desktop_config.json (di Claude: Settings › Developer › Edit Config), atau pilih Salin untuk Claude Code dan jalankan perintahnya di terminal. Mulai ulang asisten, lalu mintalah dengan kata-kata Anda sendiri, sebutkan file dengan jalur lengkapnya.",
+  "category": "assistant",
+  "summary": "Membuat Claude dan asisten AI lain bisa memakai alat DropWheel pada berkas Anda, di PC ini.",
+  "details": "Model Context Protocol (MCP) adalah cara umum untuk memberi asisten AI berbagai alat. DropWheel punya server MCP bawaan: asisten yang terhubung dengannya dapat mengonversi, mengubah ukuran, dan mengompres berkas, memasukkannya ke ZIP, membuat kode QR, membaca teks atau kode dalam gambar, membuat hasil pindaian bisa dicari, membacakan dokumen, menghapus derau dari ucapan, memisahkan vokal, menerjemahkan subtitel, menjelaskan sebuah berkas, mencari berkas Anda berdasarkan makna, menjalankan resep dan favorit Anda, mengambil warna sebuah gambar, menyimpan lapisan Photoshop, dan mengumpulkan proyek beserta berkasnya: 22 alat, masing-masing menjalankan kode yang sama dengan kelopak atau perintah DropWheel yang berfungsi sama.\n\nCara kerjanya: asisten menjalankan program baris perintah DropWheel (Petal.com, dengan kata mcp) dan berbicara dengannya selama berjalan; jendela DropWheel tidak perlu terbuka. Asisten menyebut berkas dengan jalur lengkapnya.\n\nYang tetap aman:\n• Hasilnya selalu berkas baru, di samping berkas asli atau di folder yang disebut asisten; tidak ada yang ditimpa atau dihapus.\n• Pekerjaan dilakukan di PC ini. Apa yang dilakukan asisten sendiri dengan kata-kata Anda dan jawabannya bergantung pada asisten itu: asisten yang berjalan di cloud mengirimnya ke layanannya.\n• Asisten yang memutuskan kapan memakai alat; kebanyakan meminta izin sebelum sebuah alat dipakai pertama kali.\n• Hanya satu pekerjaan berjalan pada satu waktu, dan pekerjaan yang lama bisa dihentikan dari asisten.\n\nEntri lain di bagian ini menjelaskan cara menghubungkan Claude Desktop, Claude Code, VS Code, Cursor, dan lainnya, apa yang dilakukan setiap alat beserta opsinya, apa yang harus dilakukan bila asisten tidak bisa memakai DropWheel, dan cara kerja server bagi pengembang.",
+  "how": "Di Pengaturan DropWheel › Kerja & Berbagi › Asisten AI, salin baris untuk asisten Anda (Salin untuk Claude Desktop, Salin untuk Claude Code, atau Salin untuk VS Code), letakkan di tempat yang disebut entri asisten itu di sini, lalu mulai ulang asisten. Kemudian minta dengan kata-kata Anda sendiri, sebutkan berkas atau folder dengan jalur lengkapnya.",
   "examples": [
    "Minta Claude mengubah setiap foto HEIC di folder Pictures\\Trip menjadi JPG yang tidak lebih dari 2000 piksel.",
    "Di Claude Code, minta tangkapan layar di folder docs sebuah proyek diubah ke WEBP dan dikompres.",
@@ -4891,6 +4891,216 @@
    "hubungkan ai",
    "agen ai",
    "alat ai"
+  ]
+ },
+ "kind:assistant.desktop": {
+  "category": "assistant",
+  "summary": "Menambahkan alat DropWheel ke aplikasi Claude untuk Windows, dalam empat langkah.",
+  "details": "1. Di DropWheel: Pengaturan › Kerja & Berbagi › Asisten AI › Salin untuk Claude Desktop. Barisnya berisi jalur lengkap Petal.com di PC ini (untuk versi Microsoft Store, petal.exe yang disimpan Windows di WindowsApps), dengan setiap \\ ditulis dua kali seperti yang diminta JSON.\n2. Di Claude: Settings › Developer › Edit Config. Berkas claude_desktop_config.json akan tampil; buka dengan Notepad.\n3. Bila berkas kosong atau hanya berisi {}, ganti semua isinya dengan baris yang disalin. Bila sudah ada \"mcpServers\", salin hanya bagian \"dropwheel\": {…} lalu letakkan di dalam kurung kurawal \"mcpServers\" itu, dengan koma di antaranya dan server sebelumnya. Simpan.\n4. Keluar sepenuhnya dari Claude (dari ikonnya di dekat jam, pilih Quit: menutup jendela saja tidak cukup) lalu buka lagi. Alat DropWheel muncul di menu alat di bawah kotak pesan, dan Settings › Developer menunjukkan dropwheel berjalan.\n\nPertama kali Claude memakai alat DropWheel, ia meminta izin Anda: izinkan sekali, atau selalu untuk alat itu.",
+  "how": "Lalu minta Claude dengan kata-kata Anda, misalnya: \"Konversi foto di C:\\Users\\Me\\Pictures\\Trip ke JPG, paling besar 2000 piksel.\" Claude memilih alat dan opsinya, lalu memberi tahu berkas yang dibuatnya.",
+  "examples": [
+   "Minta Claude mengompres video di desktop agar muat untuk WhatsApp.",
+   "Minta Claude membaca teks di tangkapan layar lalu merangkumnya.",
+   "Minta Claude menerjemahkan subtitel bahasa Inggris sebuah film ke bahasa Arab dengan waktu yang tetap."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude desktop",
+   "aplikasi claude",
+   "claude_desktop_config.json",
+   "edit config",
+   "hubungkan claude",
+   "mcp",
+   "pengaturan pengembang",
+   "mcpServers"
+  ]
+ },
+ "kind:assistant.code": {
+  "category": "assistant",
+  "summary": "Menambahkan alat DropWheel ke Claude Code dengan satu perintah.",
+  "details": "1. Di DropWheel: Pengaturan › Kerja & Berbagi › Asisten AI › Salin untuk Claude Code. Perintahnya:\nclaude mcp add --scope user dropwheel -- \"<jalur lengkap Petal.com>\" mcp\n2. Tempelkan di terminal (PowerShell atau Windows Terminal) lalu tekan Enter. --scope user membuat alat DropWheel tersedia di setiap proyek; tanpanya alat hanya ditambahkan ke proyek saat ini.\n3. Mulai ulang Claude Code. Ketik /mcp untuk melihat dropwheel terhubung dengan 22 alatnya; claude mcp list di terminal juga menunjukkannya.\n\nUntuk menghapusnya: claude mcp remove dropwheel --scope user. Claude Code bertanya sebelum memakai alat kecuali Anda mengizinkannya; dalam aturan izinnya, alat DropWheel bernama mcp__dropwheel__ diikuti nama alat, seperti mcp__dropwheel__convert_files.",
+  "how": "Minta di Claude Code dengan kata-kata Anda. DropWheel memakai jalur lengkap; Claude Code tahu folder proyek dan memberikannya.",
+  "examples": [
+   "Konversi setiap PNG di folder docs\\images sebuah proyek ke WEBP lalu kompres.",
+   "Buat kode QR situs web proyek dalam SVG untuk README-nya.",
+   "Tanyakan berapa lama sebuah video di repositori dan ukuran gambarnya."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "claude code",
+   "claude mcp add",
+   "terminal",
+   "baris perintah",
+   "/mcp",
+   "mcp",
+   "scope user",
+   "pengembang"
+  ]
+ },
+ "kind:assistant.apps": {
+  "category": "assistant",
+  "summary": "Menambahkan alat DropWheel ke VS Code, Cursor, dan asisten lain yang memakai MCP.",
+  "details": "Setiap asisten membutuhkan tiga hal yang sama: programnya (jalur lengkap Petal.com, seperti yang disalin Pengaturan), argumen mcp, dan server berjenis stdio (program yang dijalankan di PC ini dan berbicara lewat input dan outputnya). Hanya berkas dan susunannya yang berbeda.\n\n• VS Code (mode agen Copilot): Salin untuk VS Code. Di VS Code: Palet Perintah (Ctrl+Shift+P) › MCP: Open User Configuration, lalu letakkan baris di mcp.json itu: servernya ada di bawah \"servers\", masing-masing dengan \"type\": \"stdio\". Berkas .vscode\\mcp.json milik sebuah folder bekerja sama, hanya untuk folder itu. Mulai server dengan tautan Start yang ditampilkan VS Code di atasnya, lalu pilih alatnya dengan tombol alat di obrolan.\n• Cursor: Salin untuk Claude Desktop. Barisnya masuk ke %USERPROFILE%\\.cursor\\mcp.json (untuk semua proyek) atau .cursor\\mcp.json milik sebuah proyek. Settings › MCP di Cursor menampilkan dropwheel dan alatnya.\n• LM Studio, Gemini CLI, Windsurf, dan kebanyakan lainnya membaca baris \"mcpServers\" yang sama dengan Claude Desktop: letakkan di tempat yang menurut bantuan asisten itu menjadi tempat server MCP-nya.\n\nBila asisten memakai formulir, bukan berkas: perintahnya jalur lengkap Petal.com, argumennya hanya mcp, dan tidak perlu variabel lingkungan atau kunci.",
+  "how": "Salin baris di Pengaturan DropWheel, tempelkan ke berkas atau formulir MCP asisten, simpan, lalu mulai ulang asisten (atau server MCP-nya).",
+  "examples": [
+   "Pakai agen VS Code untuk mengonversi tangkapan layar proyek dan memasukkannya ke ZIP.",
+   "Di Cursor, minta ikon di sebuah folder diubah ukurannya menjadi 256 piksel.",
+   "Beri model lokal di LM Studio alat DropWheel, agar tidak ada yang keluar dari PC."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "vs code",
+   "visual studio code",
+   "copilot",
+   "cursor",
+   "windsurf",
+   "lm studio",
+   "mcp.json",
+   "mcpServers",
+   "stdio",
+   "gemini cli"
+  ]
+ },
+ "kind:assistant.files": {
+  "category": "assistant",
+  "summary": "Alat asisten yang mengonversi, mengubah ukuran, mengompres, dan mengemas berkas, serta membuat kode QR.",
+  "details": "Nama setiap alat adalah nama yang ditampilkan asisten saat meminta izin Anda.\n\n• convert_files: berkas atau folder ke format lain, disebut dengan ekstensinya (jpg, webp, heic, avif, pdf, docx, txt, mp4, webm, mp3, m4a, srt…). Folder memberi setiap berkas di dalamnya yang bisa menjadi format itu; include_subfolders masuk ke subfolder. Opsi: to, atau favourite (salah satu favorit Anda menurut namanya, dengan format, ukuran, dan kualitasnya); max_size (sisi terpanjang dalam piksel, 16–20000); quality (1–100 untuk gambar, bitrate dalam kbps untuk audio, CRF 17–28 untuk video); dpi (36–1200, untuk halaman dan slide yang dijadikan gambar); remove_metadata (tanpa kamera, lokasi, atau tanggal).\n• resize_images: tepat satu dari max_size, width, height (1–65000 piksel) atau percent (1–1000); to juga mengubah formatnya; enlarge mengizinkan gambar membesar, dan ai_enlarge membesarkannya dengan pembesar AI DropWheel setelah diunduh.\n• compress_files: gambar, video, audio, dan PDF jadi lebih kecil tanpa beda terlihat atau terdengar; strong membuatnya lebih kecil lagi; for_app menyesuaikannya dengan whatsapp, email, discord, upload, atau instagram.\n• zip_files: berkas dan folder ke dalam satu ZIP; output menamainya (bila tidak, dinamai menurut berkas pertama); password mengenkripsinya dengan AES-256.\n• make_qr_code: teks atau tautan menjadi kode QR, disimpan sebagai berkas output (.png atau .svg).\n\nSetiap alat yang membuat berkas menyimpannya di samping berkas asli, kecuali out_folder (jalur lengkap; dibuat bila belum ada) menyebut tempat lain.",
+  "how": "Sebut berkasnya dan katakan yang Anda mau; asisten memilih opsinya. Agar tepat, sebutkan angkanya: \"paling besar 1600 piksel, kualitas 80, ke D:\\Out\".",
+  "examples": [
+   "Konversi satu folder foto HEIC ke JPG tanpa lokasinya.",
+   "Kompres tiga video untuk dikirim lewat email.",
+   "Masukkan folder proyek ke ZIP dengan kata sandi."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "convert_files",
+   "resize_images",
+   "compress_files",
+   "zip_files",
+   "make_qr_code",
+   "konversi",
+   "ubah ukuran",
+   "kompres",
+   "zip",
+   "kode qr"
+  ]
+ },
+ "kind:assistant.reading": {
+  "category": "assistant",
+  "summary": "Alat asisten yang membaca gambar dan berkas, serta menemukan berkas di PC ini.",
+  "details": "• read_text_in_picture (file): teks di tangkapan layar, foto halaman, atau papan tanda, dibaca dengan pengenalan teks Windows.\n• read_codes_in_picture (file): isi setiap kode QR dan kode batang dalam gambar.\n• make_searchable (files): PDF hasil pindaian dan gambar halaman mendapat lapisan teks sehingga kata-katanya bisa dicari dan disalin; gambar halaman menjadi satu PDF.\n• file_info (file): format dan ukuran, serta sesuai berkasnya: piksel, warna, durasi, halaman, lapisan, font, atau tautannya.\n• list_formats (file_or_format): format tujuan yang bisa untuk sebuah berkas, atau format seperti heic; tanpanya, semua format yang dikenal DropWheel.\n• search_files (query): berkas di PC ini ditemukan menurut kata-katanya, dan gambar serta video menurut isinya, dengan Cari Berdasarkan Makna. Fitur ini harus dinyalakan di Pengaturan DropWheel dan mencari di folder yang sudah dibacanya.\n\nSemua kecuali make_searchable hanya membaca: tidak membuat berkas, dan memberi tahu asisten tentang hal itu.",
+  "how": "Berikan jalur lengkap gambar atau berkas dan katakan apa yang ingin Anda ketahui.",
+  "examples": [
+   "Baca teks di foto struk lalu jumlahkan nominalnya.",
+   "Temukan foto pantai di PC ini.",
+   "Tanyakan berkas MKV bisa dikonversi ke apa saja."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_text_in_picture",
+   "read_codes_in_picture",
+   "make_searchable",
+   "file_info",
+   "list_formats",
+   "search_files",
+   "ocr",
+   "kode batang",
+   "cari berdasarkan makna",
+   "detail berkas"
+  ]
+ },
+ "kind:assistant.sound": {
+  "category": "assistant",
+  "summary": "Alat asisten yang membacakan dokumen, membersihkan ucapan, memisahkan vokal, dan menerjemahkan subtitel.",
+  "details": "• read_document_aloud (file): PDF, berkas Word, teks, Markdown, halaman web, atau e-book dibacakan ke MP3. voice: nama dari list_voices (bila tidak, suara yang berbicara dalam bahasa dokumen); speed dari 0,5 sampai 2.\n• list_voices: suara yang terpasang di Windows dan suara alami DropWheel.\n• remove_noise (files): derau latar dihapus dari ucapan di rekaman dan video; strength gentle, strong, atau full (bawaan).\n• separate_vocals (files): lagu dipisahkan menjadi suara dan musik, atau dengan four_parts menjadi vokal, drum, bas, dan sisanya.\n• translate_subtitles (files, to): berkas SRT dan VTT diterjemahkan di PC ini dengan waktu yang tetap; to dan from adalah en, ar, tr, fa, ur, id, fr, atau es (from ditebak bila tidak diberikan).\n\nremove_noise, separate_vocals, dan translate_subtitles memakai model AI DropWheel: unduh masing-masing sekali dari jendela alatnya di DropWheel; sampai saat itu alat berkata modelnya belum ada. Semuanya berjalan di PC ini dan bisa butuh beberapa menit untuk berkas panjang; asisten menampilkan kemajuan bila bisa, dan dapat menghentikan pekerjaan.",
+  "how": "Sebut berkasnya dan katakan yang Anda mau; untuk terjemahan, sebutkan bahasanya.",
+  "examples": [
+   "Bacakan laporan PDF ke MP3 dengan kecepatan 1,2.",
+   "Hapus derau latar dari rekaman wawancara.",
+   "Terjemahkan subtitel film dari bahasa Inggris ke bahasa Turki."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "read_document_aloud",
+   "list_voices",
+   "remove_noise",
+   "separate_vocals",
+   "translate_subtitles",
+   "teks ke ucapan",
+   "derau",
+   "vokal",
+   "subtitel",
+   "terjemahkan"
+  ]
+ },
+ "kind:assistant.yours": {
+  "category": "assistant",
+  "summary": "Alat asisten yang menjalankan resep dan favorit Anda, dan bekerja dengan berkas desain.",
+  "details": "• list_recipes dan run_recipe (recipe, files): resep yang dibuat di Pengaturan DropWheel (beberapa langkah berurutan) dijalankan menurut namanya pada berkas, seperti di roda.\n• list_favourites: favorit yang dibuat di Pengaturan; convert_files memakai salah satunya menurut nama dengan favourite.\n• picture_colours (file): warna utama sebuah gambar, 3 sampai 12 (count); save_as menyimpannya sebagai swatch ase atau aco (Adobe), css, json, gpl (GIMP), atau png.\n• photoshop_layers (files): setiap lapisan PSD disimpan sebagai PNG bernama sesuai lapisannya; full_size meletakkan masing-masing di kanvas seukuran dokumen, di tempatnya; include_hidden menambahkan yang tersembunyi.\n• collect_project (file): proyek Premiere, After Effects, InDesign, atau IDML disalin ke sebuah folder beserta setiap berkas yang dipakainya dan font-nya (leave_fonts: tanpa font), siap dikirim.\n\nResep dan favorit disebut sesuai nama yang tampil di Pengaturan; minta daftarnya bila Anda lupa sebuah nama.",
+  "how": "Sebutkan nama resep atau favorit dan berkasnya, atau tanya dulu: \"Resep DropWheel apa saja yang saya punya?\"",
+  "examples": [
+   "Jalankan resep \"Gambar web\" Anda pada satu folder foto.",
+   "Simpan warna sebuah logo sebagai berkas swatch ASE.",
+   "Kumpulkan proyek InDesign beserta tautan dan font-nya untuk dikirim ke percetakan."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "list_recipes",
+   "run_recipe",
+   "list_favourites",
+   "picture_colours",
+   "photoshop_layers",
+   "collect_project",
+   "resep",
+   "favorit",
+   "psd",
+   "indesign"
+  ]
+ },
+ "kind:assistant.help": {
+  "category": "assistant",
+  "summary": "Yang perlu diperiksa bila asisten tidak menampilkan alat DropWheel, atau sebuah alat gagal.",
+  "details": "• Alat tidak muncul: mulai ulang asisten sepenuhnya (Claude Desktop: Quit dari ikonnya di dekat jam). Pastikan jalur di baris itu adalah tempat DropWheel sekarang: setelah DropWheel dipindah, atau berganti antara versi terpasang dan versi Store, salin lagi barisnya dari Pengaturan.\n• \"Server disconnected\" atau galat tentang berkasnya: barisnya rusak. Penyebab biasanya koma atau kurung yang hilang di antara dua server; dalam JSON setiap \\ pada jalur ditulis dua kali (baris yang disalin sudah begitu).\n• Untuk mencoba server sendiri: di PowerShell jalankan & \"<jalur lengkap Petal.com>\" mcp. Ia menunggu pesan asisten tanpa suara, dan itu benar; Ctrl+C mengakhirinya.\n• \"isn't a full path\": DropWheel hanya menerima jalur lengkap (C:\\… atau \\\\server\\…); beri tahu asisten di mana berkasnya.\n• Alat berkata modelnya belum ada: unduh sekali di DropWheel, dari jendela alat itu.\n• search_files tidak menemukan apa pun: nyalakan Cari Berdasarkan Makna di Pengaturan dan biarkan ia membaca folder Anda.\n• Setiap jawaban berkata masa uji coba sudah habis: beli DropWheel di Microsoft Store; alat kembali berfungsi tanpa perlu menghubungkan ulang.\n• Sebuah permintaan menunggu: hanya satu pekerjaan berjalan pada satu waktu, jadi yang kedua menunggu yang pertama; hentikan yang pertama dari asisten bila tidak diperlukan.\n• Berkas yang terbuka di program lain tidak selalu bisa dibaca atau diganti: tutup lalu minta lagi.",
+  "how": "Telusuri daftar dari atas: kebanyakan masalah adalah asisten yang belum dimulai ulang atau jalur yang sudah tidak berlaku. Lalu minta lagi ke asisten.",
+  "examples": [
+   "Claude Desktop tidak menampilkan DropWheel setelah konfigurasinya disimpan.",
+   "Cursor menampilkan server berwarna merah setelah DropWheel dipindah.",
+   "Asisten berkata model penghapus derau belum diunduh."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "mcp tidak berfungsi",
+   "server disconnected",
+   "pemecahan masalah",
+   "alat tidak muncul",
+   "jalur lengkap",
+   "galat konfigurasi",
+   "mulai ulang",
+   "petal mcp"
+  ]
+ },
+ "kind:assistant.protocol": {
+  "category": "assistant",
+  "summary": "Yang dibutuhkan pengembang untuk menghubungkan programnya sendiri ke server MCP DropWheel.",
+  "details": "• Menjalankan: Petal.com mcp (petal mcp bila penginstal menambahkan perintahnya ke PATH; di versi Store, alias petal.exe). Transport: stdio, satu pesan JSON-RPC 2.0 per baris, dalam UTF-8. Yang masuk ke aliran galat hanyalah log.\n• Revisi: 2025-11-25 dan 2025-06-18 dimulai dengan initialize (dan menjawab ping); 2026-07-28 tanpa sesi: server/discover, dan versi di _meta setiap permintaan (io.modelcontextprotocol/protocolVersion). Versi yang tidak dikenalnya mendapat galat -32022.\n• tools/list memberikan 22 alat, masing-masing dengan skema masukannya (additionalProperties false), satu skema keluaran untuk semua, dan anotasi: destructiveHint selalu false, readOnlyHint pada alat yang hanya membaca, openWorldHint false.\n• tools/call menjawab dengan laporan --json perintahnya, sebagai structuredContent dan sebagai teks: command, exitCode (0 selesai, 1 sebagian gagal, 2 permintaan salah, 3 tidak ada yang dikerjakan, 5 uji coba habis), ok, results (input dan outputs), failures dan skipped (input dan reason), lines dan messages; serta resource_link (alamat file://) ke setiap berkas yang dibuat. isError hanya true bila tidak ada yang dibuat dan perintah tidak berakhir baik; argumen yang tidak bisa diterima dijawab dengan cara yang sama, tanpa menjalankan apa pun.\n• Kemajuan: berikan _meta.progressToken dan notifications/progress akan datang, paling banyak lima per detik, tidak pernah setelah jawaban. notifications/cancelled menghentikan panggilan, yang lalu tidak mendapat jawaban. Hanya satu pekerjaan berjalan pada satu waktu; permintaan lain dijawab sementara itu. Server berakhir saat inputnya ditutup.\n• Setiap alat menjalankan kode yang sama dengan perintah petal yang berfungsi sama (petal help mendaftarnya), jadi panggilan bisa dicoba dulu di baris perintah dengan --json.",
+  "how": "Jalankan dari program Anda sebagai proses anak dengan input dan output dialihkan; kirim initialize (atau server/discover), lalu tools/list dan tools/call.",
+  "examples": [
+   "Tulis skrip yang memanggil convert_files untuk setiap berkas baru di sebuah folder.",
+   "Coba server dengan MCP Inspector, beri ia Petal.com dan argumen mcp.",
+   "Baca structuredContent.results untuk mengetahui berkas yang dibuat sebuah panggilan."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "server mcp",
+   "json-rpc",
+   "stdio",
+   "tools/list",
+   "tools/call",
+   "kemajuan",
+   "structuredContent",
+   "protokol",
+   "pengembang",
+   "mcp inspector"
   ]
  },
  "tool:CheckBeforeSending": {

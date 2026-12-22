@@ -690,6 +690,9 @@ internal static partial class DesignSnapshots
             ("quicklookpdf", () => QuickLook(file("album.pdf"))),
             ("quicklooktext", () => QuickLook(file("weekend.srt"))),
             ("guide", () => Guide.GuideWindow.ForSnapshot("do:draw.timer", null)),
+            ("guidemcp", () => Guide.GuideWindow.ForSnapshot("kind:assistant", null)),
+            ("guidemcpdesktop", () => Guide.GuideWindow.ForSnapshot("kind:assistant.desktop", null)),
+            ("guidemcpfiles", () => Guide.GuideWindow.ForSnapshot("kind:assistant.files", null)),
             // A request in the language Petal speaks: the word for a countdown in it.
             ("guidesearch", () => Guide.GuideWindow.ForSnapshot(null, Localization.L.IsArabic ? "أريد أداة تقوم بمهمة العداد" : Guide.GuideBook.Name("do:draw.timer"))),
         ];
