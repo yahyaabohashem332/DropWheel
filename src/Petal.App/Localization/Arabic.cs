@@ -4438,5 +4438,17 @@ internal static class Arabic
         ["This PC can spare memory for {0} at this picture size. For longer, choose a smaller picture or 30 pictures a second."] = "تتسع ذاكرة هذا الجهاز لـ{0} بهذا المقاس. ولمدة أطول اختر مقاساً أصغر أو 30 صورة في الثانية.",
         ["From 5 seconds to 10 minutes"] = "من 5 ثوانٍ إلى 10 دقائق",
         ["Type any length: 90 for 90 seconds, or 1:30"] = "اكتب أي مدة: 90 لتسعين ثانية، أو 1:30",
+        ["Talk or lesson"] = "حديث أو درس",
+        ["Gameplay"] = "لعبة",
+        ["Camera and game"] = "الكاميرا واللعبة",
+        ["Follow the action"] = "تتبّع الحركة",
+        ["Your camera"] = "كاميرتك",
+        ["Watching and listening to the game…"] = "أشاهد اللعب وأستمع إليه…",
+        ["{0} of {1} gone through"] = "مرّ {0} من {1}",
+        ["Nothing in this recording stands out from the rest for a short clip."] = "لا شيء في هذا التسجيل يبرز عن بقيته ليصنع مقطعاً قصيراً.",
+        ["Fast action"] = "حركة سريعة",
+        ["Big moment"] = "لحظة كبيرة",
+        ["Your reaction"] = "ردّة فعلك",
+        ["Add a title (optional)"] = "أضف عنواناً (اختياري)",
     };
 }

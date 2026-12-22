@@ -12,17 +12,26 @@ public enum ShortShape
     Original,
 }
 
-/// <summary>What the window shows: the person speaking (the whole picture when no face is clear), or the whole picture.</summary>
+/// <summary>
+/// What the window shows: the person speaking (the whole picture when no face is clear), or the whole picture; for
+/// gameplay, the player's camera above the game (the game alone when there is no camera), or the game following its action.
+/// </summary>
 public enum ShortFraming
 {
     Speaker,
     Whole,
+    GameAndCamera,
+    Action,
 }
 
 /// <param name="Captions">The words burned in, as they are said.</param>
 /// <param name="CutPauses">Pauses between sentences cut short, as short videos are edited.</param>
 public sealed record ShortOptions(ShortShape Shape = ShortShape.Tall, ShortFraming Framing = ShortFraming.Speaker, bool Captions = true,
-    CaptionStyle Style = CaptionStyle.WordByWord, string Highlight = "#FFD60A", bool CutPauses = true) : MediaToolOptions;
+    CaptionStyle Style = CaptionStyle.WordByWord, string Highlight = "#FFD60A", bool CutPauses = true) : MediaToolOptions
+{
+    /// <summary>Where the player's camera is, when it is already known; found in the clip otherwise (<see cref="ShortFraming.GameAndCamera"/>).</summary>
+    public CameraBox? Camera { get; init; }
+}
 
 /// <summary>
 /// Makes one short from a moment of a long video, in a single pass: the stretch cut out, its long pauses taken out,
@@ -151,6 +160,9 @@ public static class ShortClip
             double shape = width / (double)height;
             int fullW = Math.Min(info.Width, ToolSupport.Even(info.Height * shape));
             int fullH = fullW < info.Width ? info.Height : Math.Min(info.Height, ToolSupport.Even(info.Width / shape));
+            CameraBox? player = null;
+            if (options.Framing == ShortFraming.GameAndCamera)
+                player = options.Camera ?? await GameFraming.FindCameraAsync(video, info, start, end, cancellationToken).ConfigureAwait(false);
             CameraPath? camera = null;
             if (options.Framing == ShortFraming.Speaker && fullW < info.Width)
             {
@@ -159,7 +171,29 @@ public static class ShortClip
                 camera = await SpeakerFraming.FollowAsync(video, info, start, end, fullW / (double)info.Width, maxZoom, cancellationToken).ConfigureAwait(false);
             }
             safe.Report(0.12);
-            if (camera is not null)
+            if (player is not null)
+            {
+                // The player's camera across the top, the game below it, following its action.
+                int camH = ToolSupport.Even(height * (options.Shape == ShortShape.Tall ? GameFraming.CameraShareTall : GameFraming.CameraShareSquare)), gameH = height - camH;
+                var (cx, cy, cw, ch) = GameFraming.CameraCrop(player, info.Width, info.Height, width / (double)camH);
+                double gameShape = width / (double)gameH;
+                int gw = Math.Min(info.Width, ToolSupport.Even(info.Height * gameShape));
+                int gh = gw < info.Width ? info.Height : Math.Min(info.Height, ToolSupport.Even(info.Width / gameShape));
+                var action = await GameFraming.ActionAsync(video, info, start, end, player, cancellationToken).ConfigureAwait(false);
+                var keys = GameFraming.Follow(action, gw / (double)info.Width).Select(k => k with { T = k.T + start }).ToList();
+                var x = SpeakerFraming.Expression(keys, gw, info.Width, toOutput);
+                picture.Append(Inv($",split[cv][gv];[cv]crop={cw}:{ch}:{cx}:{cy},scale={width}:{camH}:flags=lanczos,setsar=1[cam];"));
+                picture.Append(Inv($"[gv]crop={gw}:{gh}:'{x}':{(info.Height - gh) / 2},scale={width}:{gameH}:flags=lanczos,setsar=1[game];[cam][game]vstack=inputs=2,setsar=1"));
+            }
+            else if (options.Framing is ShortFraming.GameAndCamera or ShortFraming.Action && fullW < info.Width)
+            {
+                // The game alone, the window following where it moves.
+                var action = await GameFraming.ActionAsync(video, info, start, end, null, cancellationToken).ConfigureAwait(false);
+                var keys = GameFraming.Follow(action, fullW / (double)info.Width).Select(k => k with { T = k.T + start }).ToList();
+                var x = SpeakerFraming.Expression(keys, fullW, info.Width, toOutput);
+                picture.Append(Inv($",crop={fullW}:{fullH}:'{x}':{(info.Height - fullH) / 2},scale={width}:{height}:flags=lanczos,setsar=1"));
+            }
+            else if (camera is not null)
             {
                 int cropH = ToolSupport.Even(fullH / camera.Zoom), cropW = ToolSupport.Even(fullW / camera.Zoom);
                 // The speaker's face about two fifths of the way down the window.

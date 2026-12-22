@@ -42,6 +42,11 @@ public sealed class MakeShortsWindow : MediaToolWindow
     private readonly Segmented<ShortLength> _length;
     private readonly Segmented<ShortShape> _shape;
     private readonly Segmented<ShortFraming> _framing;
+    private readonly Segmented<string> _kind;
+    private readonly Segmented<ShortFraming> _gameFraming;
+    private readonly Grid _framingRow;
+    private readonly Grid _gameFramingRow;
+    private readonly WrapPanel _extras;
     private readonly Segmented<string> _captions;
     private readonly WrapPanel _colours = new();
     private readonly Tools.Parts.CustomColourChip _ownColour;
@@ -69,6 +74,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
     private readonly List<Card> _cards = [];
 
     private ShortsSource? _source;
+    private PictureMotion? _motion;
     private (string Model, string Language) _heardWith;
     private CancellationTokenSource? _work;
     private CancellationTokenSource? _titling;
@@ -125,15 +131,24 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _preview.Children.Add(_frame);
         _preview.Children.Add(_overlay);
         _settings.Children.Add(new RoundedFrame { CornerRadius = new CornerRadius(10), Child = Growing(_preview), Margin = new Thickness(0, 0, 0, 12) });
+        // A recording DropWheel's Instant Replay saved is a game, most likely.
+        var kind = Screen.InstantReplay.IsSaved(files[0]) ? "game" : Petal.App.Settings.SettingsStore.Current.ShortsKind;
+        _kind = Segments([("talk", "Talk or lesson"), ("game", "Gameplay")], kind == "game" ? "game" : "talk");
+        _settings.Children.Add(Row("Video", _kind, 120, 0));
         _count = Segments([(3, "3"), (5, "5"), (8, "8")], 5);
         _length = Segments([(ShortLength.Quick, "Up to 30 s"), (ShortLength.Standard, "30–60 s"), (ShortLength.Long, "60–90 s")], ShortLength.Standard);
         _shape = Segments([(ShortShape.Tall, "Tall 9:16"), (ShortShape.Square, "Square"), (ShortShape.Original, "As filmed")], ShortShape.Tall);
         _framing = Segments([(ShortFraming.Speaker, "Follow the speaker"), (ShortFraming.Whole, "Whole picture")], ShortFraming.Speaker);
         _captions = Segments([("word", "Word by word"), ("one", "One word"), ("lines", "Lines"), ("none", "None")], "word");
-        _settings.Children.Add(Row("Clips", _count, 120, 0));
+        _settings.Children.Add(Row("Clips", _count, 120, 8));
         _settings.Children.Add(Row("Length", _length, 120, 8));
         _settings.Children.Add(Row("Shape", _shape, 120, 8));
-        _settings.Children.Add(Row("Framing", _framing, 120, 8));
+        _gameFraming = Segments([(ShortFraming.GameAndCamera, "Camera and game"), (ShortFraming.Action, "Follow the action"), (ShortFraming.Whole, "Whole picture")],
+            ShortFraming.GameAndCamera);
+        _framingRow = Row("Framing", _framing, 120, 8);
+        _gameFramingRow = Row("Framing", _gameFraming, 120, 8);
+        _settings.Children.Add(_framingRow);
+        _settings.Children.Add(_gameFramingRow);
         _settings.Children.Add(Row("Captions", _captions, 120, 8));
         foreach (var (hex, name) in AnimatedCaptionsWindow.Colours)
         {
@@ -165,7 +180,8 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _settings.Children.Add(Row("Words in", _into, 120, 8));
         _headline.Content = L.T("Headline at the start");
         _pauses.Content = L.T("Cut the pauses");
-        _settings.Children.Add(Row("", new WrapPanel { Children = { _headline, _pauses } }, 120, 10));
+        _extras = new WrapPanel { Children = { _headline, _pauses } };
+        _settings.Children.Add(Row("", _extras, 120, 10));
 
         int preferred = Array.FindLastIndex(Models, ModelStore.IsAvailable) is >= 0 and var found ? found : 1;
         _accuracy = Segments([(0, "Fast"), (1, "Balanced"), (2, "Accurate")], preferred);
@@ -205,6 +221,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         foreach (var changed in new Action<Action>[]
                  {
                      a => _shape.Changed += _ => a(), a => _framing.Changed += _ => a(), a => _captions.Changed += _ => a(), a => _into.Changed += _ => a(),
+                     a => _gameFraming.Changed += _ => a(), a => _kind.Changed += _ => a(),
                      a => _headline.Click += (_, _) => a(),
                  })
             changed(DrawPreview);
@@ -214,7 +231,15 @@ public sealed class MakeShortsWindow : MediaToolWindow
         _helpers.Switched += Sync;
         _into.Changed += _ => Sync();
         _language.SelectionChanged += (_, _) => Sync();
-        _shape.Changed += _ => _framing.IsEnabled = _shape.Value != ShortShape.Original;
+        _shape.Changed += _ => _framing.IsEnabled = _gameFraming.IsEnabled = _shape.Value != ShortShape.Original;
+        _kind.Changed += k =>
+        {
+            ShowKind();
+            Petal.App.Settings.SettingsStore.Current.ShortsKind = k;
+            Petal.App.Settings.SettingsStore.Save();
+            Sync();
+        };
+        ShowKind();
         _preview.SizeChanged += (_, _) => DrawPreview();
         _frame.SizeChanged += (_, _) => DrawPreview();
 
@@ -279,6 +304,20 @@ public sealed class MakeShortsWindow : MediaToolWindow
         return image;
     }
 
+    /// <summary>Whether the video is a gameplay recording: its moments are found by the action, and it is framed as a game.</summary>
+    private bool IsGame => _kind.Value == "game";
+
+    /// <summary>The framing asked for, for the kind of video.</summary>
+    private ShortFraming Framing => IsGame ? _gameFraming.Value : _framing.Value;
+
+    /// <summary>The choices for the kind of video: a game has its own framings, and its pauses are part of the play.</summary>
+    private void ShowKind()
+    {
+        _framingRow.Visibility = IsGame ? Visibility.Collapsed : Visibility.Visible;
+        _gameFramingRow.Visibility = IsGame ? Visibility.Visible : Visibility.Collapsed;
+        _pauses.Visibility = IsGame ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void Sync()
     {
         if (_reviewing || _into is null)
@@ -293,7 +332,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         if (!working)
         {
             var model = ModelStore.Find(_model.Model);
-            FooterNote = model is not null && ShortsMaker.IsKnown(File, model, ValueOf<string>(_language))
+            FooterNote = model is not null && ShortsMaker.IsKnown(File, model, ValueOf<string>(_language)) && (!IsGame || ShortsMaker.IsWatched(File))
                 ? L.T("Heard before: the moments are found at once.")
                 : Info is { } info ? L.F("{0} long", Clock(info.DurationSeconds)) : "";
         }
@@ -333,7 +372,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
         {
             _overlay.Children.Add(Box(left, top, x - left, h, shade));
             _overlay.Children.Add(Box(x + winW, top, left + w - x - winW, h, shade));
-            if (_framing.Value == ShortFraming.Whole)
+            if (Framing == ShortFraming.Whole)
             {
                 // The whole picture, small in the middle of the window, over a darkened copy.
                 _overlay.Children.Add(Box(x, top, winW, h, new SolidColorBrush(Color.FromArgb(0x90, 0x10, 0x10, 0x14))));
@@ -341,6 +380,18 @@ public sealed class MakeShortsWindow : MediaToolWindow
                 Canvas.SetLeft(small, x);
                 Canvas.SetTop(small, top + (h - winW * h / w) / 2);
                 _overlay.Children.Add(small);
+            }
+            if (Framing == ShortFraming.GameAndCamera)
+            {
+                // The player's camera across the top of the window, the game below.
+                double band = winH * (_shape.Value == ShortShape.Tall ? 0.36 : 0.4);
+                _overlay.Children.Add(Box(x, top, winW, band, new SolidColorBrush(Color.FromArgb(0xD8, 0x1C, 0x1C, 0x22))));
+                var mark = new TextBlock { Text = L.T("Your camera"), FontSize = 9, Foreground = Brushes.White };
+                mark.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Canvas.SetLeft(mark, x + (winW - mark.DesiredSize.Width) / 2);
+                // Under the headline, which is drawn over the top of the camera.
+                Canvas.SetTop(mark, top + band * 0.75 - mark.DesiredSize.Height / 2);
+                _overlay.Children.Add(mark);
             }
             var outline = new Rectangle { Width = winW, Height = winH, Stroke = Brushes.White, StrokeThickness = 1.5, RadiusX = 3, RadiusY = 3 };
             Canvas.SetLeft(outline, x);
@@ -428,6 +479,29 @@ public sealed class MakeShortsWindow : MediaToolWindow
         FooterNote = "";
         try
         {
+            if (IsGame && _motion is null)
+            {
+                // The picture watched while the sound is heard: each is a share of the work.
+                _stage.Text = L.T("Watching and listening to the game…");
+                _bar.Value = 0;
+                _detail.Text = L.F("{0} long", Clock(info.DurationSeconds));
+                double heard = _source is not null && _heardWith == (model, language) ? 1 : 0, seen = 0;
+                void Show()
+                {
+                    if (cancel.IsCancellationRequested)
+                        return;
+                    double share = Math.Min(heard, seen);
+                    _bar.Value = 0.5 * (heard + seen);
+                    _detail.Text = L.F("{0} of {1} gone through", Clock(share * info.DurationSeconds), Clock(info.DurationSeconds));
+                }
+                var file = File;
+                var listening = heard >= 1 ? Task.FromResult(_source!)
+                    : Task.Run(() => ShortsMaker.ListenAsync(file, model, language, new Progress<double>(p => { heard = p; Show(); }), cancel.Token), cancel.Token);
+                var watching = Task.Run(() => ShortsMaker.WatchAsync(file, new Progress<double>(p => { seen = p; Show(); }), cancel.Token), cancel.Token);
+                await Task.WhenAll(listening, watching);
+                (_source, _motion) = (await listening, await watching);
+                _heardWith = (model, language);
+            }
             if (_source is null || _heardWith != (model, language))
             {
                 _stage.Text = L.T("Listening to the video…");
@@ -448,13 +522,17 @@ public sealed class MakeShortsWindow : MediaToolWindow
             _bar.Value = 1;
             var source = _source;
             var (length, count) = (_length.Value, _count.Value);
-            var moments = source.HasSpeech ? await Task.Run(() => ShortMoments.Find(source.Segments, source.Levels, length, count, Spare), cancel.Token) : [];
+            var motion = _motion;
+            var moments = IsGame
+                ? await Task.Run(() => GameMoments.Find(source.Levels, motion, source.Segments, length, count, Spare), cancel.Token)
+                : source.HasSpeech ? await Task.Run(() => ShortMoments.Find(source.Segments, source.Levels, length, count, Spare), cancel.Token) : [];
             if (cancel.IsCancellationRequested)
                 return;
             if (moments.Count == 0)
             {
                 ShowSettings();
-                FooterNote = source.HasSpeech ? L.T("There isn't enough said in this video for a short clip.") : L.T("No speech was found in this file.");
+                FooterNote = IsGame ? L.T("Nothing in this recording stands out from the rest for a short clip.")
+                    : source.HasSpeech ? L.T("There isn't enough said in this video for a short clip.") : L.T("No speech was found in this file.");
                 return;
             }
             ShowReview(moments, count);
@@ -544,10 +622,22 @@ public sealed class MakeShortsWindow : MediaToolWindow
             Background = new SolidColorBrush(moment.Score >= 75 ? Color.FromRgb(0x1F, 0x9D, 0x55) : moment.Score >= 50 ? Color.FromRgb(0xC9, 0x8A, 0x0C) : Color.FromRgb(0x8A, 0x8F, 0x98)),
             ToolTip = L.T("How likely this moment is to hold a viewer, out of 100"),
         };
+        // A game clip with nothing said has no title of its own: a hint where it would be.
+        var hint = new TextBlock
+        {
+            Text = L.T("Add a title (optional)"),
+            IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 10, 0),
+            Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed,
+        };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "Petal.TextSecondary");
+        title.TextChanged += (_, _) => hint.Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var titled = new Grid { Children = { title, hint } };
         var head = new DockPanel();
         DockPanel.SetDock(score, Dock.Right);
         head.Children.Add(score);
-        head.Children.Add(title);
+        head.Children.Add(titled);
         var seconds = L.F("{0} s", Math.Round(moment.Length));
         var when = Text($"{Clock(moment.Start)} – {Clock(moment.End)} · {seconds}", "Petal.Caption");
         // Times read left to right in any language, at the start of the line (the right in Arabic: alignment follows the card).
@@ -593,6 +683,9 @@ public sealed class MakeShortsWindow : MediaToolWindow
         MomentReason.Feeling => L.T("Feeling"),
         MomentReason.Laughter => L.T("Laughter"),
         MomentReason.Lively => L.T("Lively"),
+        MomentReason.Action => L.T("Fast action"),
+        MomentReason.Peak => L.T("Big moment"),
+        MomentReason.Reaction => L.T("Your reaction"),
         _ => L.T("A whole thought"),
     };
 
@@ -634,7 +727,8 @@ public sealed class MakeShortsWindow : MediaToolWindow
         {
             foreach (var card in _cards.ToList())
             {
-                if (card.Edited)
+                // A title is written from what is said: a game clip with hardly a word keeps its own.
+                if (card.Edited || card.Moment.Words.Count < 6)
                     continue;
                 var title = await Task.Run(() => ShortsMaker.TitleAsync(card.Moment, source.Language, cancel.Token), cancel.Token);
                 if (cancel.IsCancellationRequested)
@@ -694,7 +788,7 @@ public sealed class MakeShortsWindow : MediaToolWindow
             return path;
         });
         var style = _captions.Value switch { "one" => CaptionStyle.OneWord, "lines" => CaptionStyle.Lines, _ => CaptionStyle.WordByWord };
-        var options = new ShortOptions(_shape.Value, _framing.Value, _captions.Value != "none", style, _highlight, _pauses.IsChecked == true) { Settings = Quality };
+        var options = new ShortOptions(_shape.Value, Framing, _captions.Value != "none", style, _highlight, !IsGame && _pauses.IsChecked == true) { Settings = Quality };
         var into = SpeechLanguages.Into(_into.Value);
         bool headline = _headline.IsChecked == true;
         var file = File;
@@ -731,6 +825,14 @@ public sealed class MakeShortsWindow : MediaToolWindow
     }
 
     // ---------- for the design snapshots ----------
+
+    /// <summary>The choices for a gameplay recording, for the design snapshots.</summary>
+    internal void GameForSnapshot()
+    {
+        _kind.Value = "game";
+        ShowKind();
+        DrawPreview();
+    }
 
     /// <summary>The moments shown as if found, for the design snapshots.</summary>
     internal void ShowForSnapshot(IReadOnlyList<Moment> moments, ShortsSource source)

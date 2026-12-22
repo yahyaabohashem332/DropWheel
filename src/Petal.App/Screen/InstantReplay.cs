@@ -289,6 +289,17 @@ internal static class InstantReplay
     }
 
     /// <summary>Saves the last moments as a video in the recordings folder.</summary>
+    /// <summary>The name a replay is saved under: "Replay 2026-12-23 14.05.09".</summary>
+    internal static string SavedName(DateTime when) => $"Replay {when:yyyy-MM-dd HH.mm.ss}";
+
+    /// <summary>Whether a file is a replay saved here (Make Shorts then takes it for a game).</summary>
+    internal static bool IsSaved(string path)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(path);
+        var sample = SavedName(DateTime.MinValue);
+        return name.Length >= sample.Length && name.StartsWith(sample[..(sample.IndexOf(' ') + 1)], StringComparison.OrdinalIgnoreCase);
+    }
+
     public static async Task SaveAsync()
     {
         if (_capture is not { } capture || _saving || ToolLocator.Ffmpeg is not { } ffmpeg)
@@ -303,7 +314,7 @@ internal static class InstantReplay
             await Task.Delay(400);
             var sounds = _sounds.Select(s => s.Ring).ToList();
             ReplayClipResult? clip = null;
-            var path = await ScreenRecorder.IntoFolderAsync($"Replay {DateTime.Now:yyyy-MM-dd HH.mm.ss}", async output =>
+            var path = await ScreenRecorder.IntoFolderAsync(SavedName(DateTime.Now), async output =>
             {
                 clip = await ReplayClip.SaveAsync(ffmpeg, capture.Video, sounds, until, seconds, output);
                 return clip?.Path;

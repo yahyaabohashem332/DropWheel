@@ -61,6 +61,16 @@ public class InstantReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_saved_replay_is_known_by_its_name()
+    {
+        var name = Petal.App.Screen.InstantReplay.SavedName(new DateTime(2026, 12, 23, 14, 5, 9));
+        Assert.Equal("Replay 2026-12-23 14.05.09", name);
+        Assert.True(Petal.App.Screen.InstantReplay.IsSaved($@"C:\Videos\Screen Recordings\{name}.mp4"));
+        Assert.False(Petal.App.Screen.InstantReplay.IsSaved(@"C:\Videos\Replay.mp4"));
+        Assert.False(Petal.App.Screen.InstantReplay.IsSaved(@"C:\Videos\Talk 2026-12-23.mp4"));
+    }
+
+    [Fact]
     public void A_long_length_fits_in_the_memory_allowed()
     {
         long allowed = Petal.App.Screen.InstantReplay.MemoryAllowed;

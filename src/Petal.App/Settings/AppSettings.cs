@@ -207,6 +207,9 @@ public sealed class AppSettings
     public int ReplayScreen { get; set; }
     public string ReplayShortcut { get; set; } = "Ctrl+Alt+F10";
 
+    /// <summary>What Make Shorts last cut: "talk" (a talk, an interview, a lesson) or "game" (a gameplay recording).</summary>
+    public string ShortsKind { get; set; } = "talk";
+
     /// <summary>Voice commands: say what you want and the command palette opens with it.</summary>
     public string VoiceShortcut { get; set; } = "Ctrl+Win+M";
 

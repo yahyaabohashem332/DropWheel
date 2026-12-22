@@ -59,6 +59,70 @@ public static class ShortsMaker
         return Read(key, video) ?? source;
     }
 
+    /// <summary>
+    /// How much a gameplay recording's picture moves, moment by moment (<see cref="PictureMotion"/>): kept like what is
+    /// heard, so a recording watched once opens again at once.
+    /// </summary>
+    public static async Task<PictureMotion> WatchAsync(string video, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var path = Path.Combine(CacheFolder, CacheKey(video, "motion", "") + ".motion");
+        if (ReadMotion(path) is { } known)
+        {
+            progress?.Report(1);
+            return known;
+        }
+        var info = await MediaProbe.ProbeAsync(video, cancellationToken).ConfigureAwait(false);
+        var motion = await PictureMotion.MeasureAsync(video, info, progress, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(CacheFolder);
+            var bytes = new byte[8 + motion.Count * 4];
+            BitConverter.TryWriteBytes(bytes.AsSpan(0), MotionVersion);
+            BitConverter.TryWriteBytes(bytes.AsSpan(4), motion.Count);
+            for (int i = 0; i < motion.Count; i++)
+                BitConverter.TryWriteBytes(bytes.AsSpan(8 + i * 4), motion.Values[i]);
+            var temp = path + ".part";
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+            foreach (var old in new DirectoryInfo(CacheFolder).GetFiles("*.motion").OrderByDescending(f => f.LastWriteTimeUtc).Skip(Remembered))
+                old.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not kept: the recording is watched again next time.
+        }
+        return motion;
+    }
+
+    private const int MotionVersion = 1;
+
+    /// <summary>Whether this recording was watched before (opening it again is then immediate).</summary>
+    public static bool IsWatched(string video) => File.Exists(Path.Combine(CacheFolder, CacheKey(video, "motion", "") + ".motion"));
+
+    private static PictureMotion? ReadMotion(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return null;
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length < 8 || BitConverter.ToInt32(bytes, 0) != MotionVersion)
+                return null;
+            int count = BitConverter.ToInt32(bytes, 4);
+            if (count < 0 || bytes.Length != 8 + count * 4)
+                return null;
+            var values = new float[count];
+            for (int i = 0; i < count; i++)
+                values[i] = BitConverter.ToSingle(bytes, 8 + i * 4);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            return new PictureMotion(values);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Whether this video was heard before with this model and language (opening it again is then immediate).</summary>
     public static bool IsKnown(string video, string model, string language) => File.Exists(Path.Combine(CacheFolder, CacheKey(video, model, language) + ".json"));
 

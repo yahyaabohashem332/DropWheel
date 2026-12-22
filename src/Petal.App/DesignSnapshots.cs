@@ -608,6 +608,13 @@ internal static partial class DesignSnapshots
             ("shortslistening", () => Shorts(window => window.ShowListeningForSnapshot(0.42, 2735))),
             ("shortsreview", () => Shorts(window => window.ShowForSnapshot(SampleMoments(),
                 new Petal.Recipes.ShortsSource(video[0], Localization.L.IsArabic ? "ar" : "en", [], new Petal.Engines.Media.SoundLevels([]))))),
+            ("shortsgame", () => Shorts(window => window.GameForSnapshot())),
+            ("shortsgamereview", () => Shorts(window =>
+            {
+                window.GameForSnapshot();
+                window.ShowForSnapshot(SampleGameMoments(),
+                    new Petal.Recipes.ShortsSource(video[0], Localization.L.IsArabic ? "ar" : "en", [], new Petal.Engines.Media.SoundLevels([])));
+            })),
             ("dub", () => new Tools.Windows.DubWindow(T(Petal.Core.Tools.ToolId.Dub), video, jobs, at)),
             ("main0", () => Settings.SettingsWindow.ForPage(0)),
             ("main1", () => Settings.SettingsWindow.ForPage(1)),
@@ -713,6 +720,26 @@ internal static partial class DesignSnapshots
     }
 
     /// <summary>Made-up moments of a long interview, as Make Shorts would find them.</summary>
+    /// <summary>Made-up moments of a gameplay recording: cries, bursts and action, one with nothing said.</summary>
+    private static IReadOnlyList<Petal.Engines.Media.Moment> SampleGameMoments()
+    {
+        bool ar = Localization.L.IsArabic;
+        (string Text, double Start, double Length, int Score, Petal.Engines.Media.MomentReason[] Why)[] samples =
+        [
+            (ar ? "لا لا لا! مستحيل، شفت هذا؟" : "No no no! No way, did you see that?", 1214, 24, 94, [Petal.Engines.Media.MomentReason.Reaction, Petal.Engines.Media.MomentReason.Peak, Petal.Engines.Media.MomentReason.Action]),
+            ("", 2290, 21, 87, [Petal.Engines.Media.MomentReason.Peak, Petal.Engines.Media.MomentReason.Action]),
+            (ar ? "يلا يلا اركض! فزنا!" : "Go go go, run! We won!", 388, 27, 79, [Petal.Engines.Media.MomentReason.Action, Petal.Engines.Media.MomentReason.Reaction]),
+            ("", 3021, 18, 71, [Petal.Engines.Media.MomentReason.Action]),
+            (ar ? "هههه ما توقعتها أبدًا" : "Haha I did not expect that", 1730, 22, 64, [Petal.Engines.Media.MomentReason.Laughter]),
+        ];
+        return samples.Select(s =>
+        {
+            var parts = s.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var words = parts.Select((w, i) => new Petal.Engines.Media.SpokenWord(w, s.Start + 6 + 0.4 * i, s.Start + 6 + 0.4 * i + 0.35)).ToList();
+            return new Petal.Engines.Media.Moment(s.Start, s.Start + s.Length, s.Score, s.Why, words);
+        }).ToList();
+    }
+
     private static IReadOnlyList<Petal.Engines.Media.Moment> SampleMoments()
     {
         bool ar = Localization.L.IsArabic;

@@ -32,6 +32,12 @@ public enum MomentReason
     Lively,
     /// <summary>A whole thought, from start to finish.</summary>
     Complete,
+    /// <summary>The picture moves fast: a chase, a fight, a race (gameplay).</summary>
+    Action,
+    /// <summary>The sound bursts out: an explosion, a goal, a win (gameplay).</summary>
+    Peak,
+    /// <summary>The player cries out: "no way", "let's go", "يا سلام" (gameplay).</summary>
+    Reaction,
 }
 
 /// <summary>
