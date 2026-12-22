@@ -462,6 +462,48 @@ public sealed class PdfEditorWindowTests
     }
 
     [Fact]
+    public void Finding_in_a_long_PDF_leaves_the_window_answering_and_stops_when_it_is_closed()
+    {
+        OnSta(async () =>
+        {
+            Directory.CreateDirectory(_dir);
+            var path = Output();
+            PdfFonts.EnsureInitialized();
+            using (var document = new PdfSharp.Pdf.PdfDocument())
+            {
+                var font = new PdfSharp.Drawing.XFont("Arial", 9);
+                for (int i = 0; i < 400; i++)
+                {
+                    var page = document.AddPage();
+                    using var gfx = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+                    for (int line = 0; line < 60; line++)
+                        gfx.DrawString($"Line {line} of page {i}: write to someone{line}@example.com or call +90 555 {i:000} {line:0000}", font, PdfSharp.Drawing.XBrushes.Black, 36, 36 + line * 12);
+                }
+                document.Save(path);
+            }
+            var window = await Open(path);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var finding = window.FindPrivateAsync();
+            // The window answers all the while: its thread never waits on the reading.
+            long longest = 0, last = 0;
+            while (!finding.IsCompleted && clock.ElapsedMilliseconds < 800)
+            {
+                await Task.Delay(10);
+                longest = Math.Max(longest, clock.ElapsedMilliseconds - last);
+                last = clock.ElapsedMilliseconds;
+            }
+            Assert.InRange(longest, 0, 250);
+            Assert.False(finding.IsCompleted, "The search should still be going: make the PDF longer");
+            // Closed in the middle, the reading stops, and nothing is shown on the closed window.
+            window.Close();
+            var closedAt = clock.ElapsedMilliseconds;
+            await Task.WhenAny(finding, Task.Delay(5000));
+            Assert.True(finding.IsCompletedSuccessfully);
+            Assert.InRange(clock.ElapsedMilliseconds - closedAt, 0, 2000);
+        });
+    }
+
+    [Fact]
     public void A_form_locked_for_filling_offers_filling_and_no_more()
     {
         OnSta(async () =>
