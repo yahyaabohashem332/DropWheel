@@ -7,7 +7,7 @@ namespace Petal.App.Wheels;
 public static class WheelTemplates
 {
     /// <summary>Raised to add wheels made after the user's settings were: see <see cref="Upgrade"/>.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     private static WheelEntry A(string action) => new() { Kind = EntryKind.Action, Action = action };
 
@@ -52,7 +52,7 @@ public static class WheelTemplates
         Items =
         [
             A("screen.area"), A("screen.record"), A("screen.text"), A("screen.scroll"),
-            A("screen.full"), A("screen.pin"), A("screen.private"), A("screen.colour"), A("screen.ruler"),
+            A("screen.full"), A("screen.pin"), A("screen.private"), A("screen.beautify"), A("screen.colour"), A("screen.ruler"),
         ],
     };
 
@@ -361,6 +361,16 @@ public static class WheelTemplates
                 if (!has && text.Items.FirstOrDefault(e => e.Kind == EntryKind.Group && (e.Children?.Any(c => c.Action == "text.digits") ?? false)) is { Children: { } tidy }
                     && tidy.Count < 12)
                     tidy.Insert(tidy.FindIndex(c => c.Action == "text.digits") + 1, A("text.fixarabic"));
+            }
+        }
+        if (settings.WheelsVersion < 5)
+        {
+            // The Screen wheel gets Beautify a Screenshot after the private screenshot, while it has room.
+            if (settings.Wheels.FirstOrDefault(w => w.Template == "screen") is { } screen && screen.Items.Count < 12
+                && !screen.Items.Any(e => e.Action == "screen.beautify"))
+            {
+                int after = screen.Items.FindIndex(e => e.Action == "screen.private");
+                screen.Items.Insert(after < 0 ? screen.Items.Count : after + 1, A("screen.beautify"));
             }
         }
         settings.WheelsVersion = Version;

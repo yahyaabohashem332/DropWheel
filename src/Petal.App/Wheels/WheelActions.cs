@@ -235,6 +235,20 @@ public static class WheelActions
                 });
             },
         },
+        new("screen.beautify", "BEAUTIFY", "Beautify a Screenshot", "frame", "A screenshot on a background, with padding, rounded corners, a shadow and a window's frame, private details blurred if you like, ready to post.", "Screen")
+        {
+            Run = async c =>
+            {
+                await Task.Delay(180);
+                Screenshots.ChooseArea((picture, middle) =>
+                {
+                    // The plain picture waits in Petal's temporary folder; only the made-up copy is kept.
+                    var path = Screenshots.SaveTemporary(picture);
+                    var controller = App.Current.Controller;
+                    new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), path, controller.Jobs, middle) { Screenshot = true }.ShowNear(middle);
+                });
+            },
+        },
         new("screen.colour", "COLOUR", "Pick a Colour", "dropper", "The colour of any pixel on the screen, in HEX, RGB and HSL, with its contrast.", "Screen")
         {
             Run = async _ => { await Task.Delay(180); Screen.ColourPicker.Start(); },

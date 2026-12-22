@@ -115,8 +115,20 @@ internal static class Screenshots
                 copied ? L.F("It is on the clipboard, but not in the screenshots folder: {0}", reason) : reason);
             return path;
         }
-        Hud.HudCard.ShowSaved(copied ? title : "Screenshot saved", path, copied ? note : note ?? L.T("The clipboard is busy, so it wasn't copied."));
+        Hud.HudCard.ShowSaved(copied ? title : "Screenshot saved", path, copied ? note : note ?? L.T("The clipboard is busy, so it wasn't copied."),
+            beautify: () => Beautify(path));
         return path;
+    }
+
+    /// <summary>
+    /// A saved screenshot in Add Background: the made-up copy is saved as a new screenshot and put on the clipboard;
+    /// the plain one stays where it is.
+    /// </summary>
+    public static void Beautify(string path)
+    {
+        var controller = App.Current.Controller;
+        var at = Hud.HudCard.SavedCornerPoint();
+        new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), path, controller.Jobs, at) { Screenshot = true }.ShowNear(at);
     }
 
     /// <summary>

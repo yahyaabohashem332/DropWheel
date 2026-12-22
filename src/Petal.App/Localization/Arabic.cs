@@ -4303,5 +4303,13 @@ internal static class Arabic
         ["Arabic copied from a PDF that comes out backwards (مالسلا), in shaped letters or with its letters apart, put right. Text that isn't broken stays as it is."] = "النص العربي المنسوخ من PDF فيخرج مقلوبًا (مالسلا)، أو بأشكال الحروف المعزولة، أو بحروف مفرّقة، يعود سليمًا. والنص السليم يبقى كما هو.",
         ["Nothing looks broken"] = "لا يبدو فيه خلل",
         ["It reads right, or can't be told for sure."] = "يُقرأ سليمًا، أو لا يُعرف المقصود يقينًا.",
+        ["Window"] = "النافذة",
+        ["Blur private details"] = "موّه المعلومات الخاصة",
+        ["Couldn't look for private details in this picture."] = "تعذّر البحث عن معلومات خاصة في هذه الصورة.",
+        ["Save Screenshot"] = "احفظ اللقطة",
+        ["Beautify"] = "جمّل",
+        ["BEAUTIFY"] = "جمّل",
+        ["Beautify a Screenshot"] = "جمّل لقطة الشاشة",
+        ["A screenshot on a background, with padding, rounded corners, a shadow and a window's frame, private details blurred if you like, ready to post."] = "لقطة شاشة على خلفية، بهامش وزوايا مستديرة وظل وإطار نافذة، مع تمويه المعلومات الخاصة إن شئت، جاهزة للنشر.",
     };
 }

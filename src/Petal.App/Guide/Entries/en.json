@@ -52,7 +52,7 @@
  "tool:AddBackground": {
   "category": "pictures",
   "summary": "Places a picture on a gradient, colour or image background with padding, rounded corners and a shadow.",
-  "details": "Add Background puts the picture on a background with a live preview. Choose one of twelve soft gradients (Dawn, Lagoon, Aurora, Peach, Ultraviolet, Mint, Sky, Ember, Night, Blush, Citrus, Graphite), one of eighteen solid colours, your own colour, or an image of your own, which also gets a Blur slider. Padding, Corners and Shadow start at sizes that suit the picture, and Ratio can be Auto, 1:1, 16:9, 4:5 or 9:16. Save with Background saves the result next to the original as 'name Background' in the same format; Reset goes back to the defaults. Any other colour can be chosen too: a free palette, with its hex code to type or paste.",
+  "details": "Add Background puts the picture on a background with a live preview. Choose one of twelve soft gradients (Dawn, Lagoon, Aurora, Peach, Ultraviolet, Mint, Sky, Ember, Night, Blush, Citrus, Graphite), one of eighteen solid colours, your own colour, or an image of your own, which also gets a Blur slider. Padding, Corners and Shadow start at sizes that suit the picture, and Ratio can be Auto, 1:1, 16:9, 4:5 or 9:16. Save with Background saves the result next to the original as 'name Background' in the same format; Reset goes back to the defaults. Any other colour can be chosen too: a free palette, with its hex code to type or paste. Under Window, None, Light or Dark draws a window's title bar above the picture; Blur private details blurs e-mail addresses, phone numbers, card numbers, IBANs, IP addresses and passwords; the choices you saved with are kept for the next picture.",
   "how": "Drag one picture, tap Ctrl and drop on ADD BG; pick a background, set Padding, Corners and Shadow, then choose Save with Background.",
   "examples": [
    "A plain app screenshot for a LinkedIn post: put it on the Aurora gradient with rounded corners and a shadow.",
@@ -3045,6 +3045,29 @@
    "share safely",
    "anonymize",
    "blur password"
+  ]
+ },
+ "do:screen.beautify": {
+  "category": "screen",
+  "summary": "Takes a screenshot and puts it on a background, with padding, rounded corners, a shadow and, if you like, a window's frame, ready to post.",
+  "details": "Drag over an area; the picture waits in DropWheel's temporary folder and opens in the Add Background window. Pick a gradient, a colour or an image of your own, set Padding, Corners and Shadow, choose a Ratio, and under Window choose None, Light or Dark to draw a window's title bar with its three buttons above the picture. Blur private details looks for e-mail addresses, phone numbers, card numbers, IBANs, IP addresses and passwords and blurs them past recovery. Save Screenshot saves the made-up picture in the Screenshots folder inside Pictures and puts it on the clipboard; the plain picture is deleted. Your choices are kept for next time. After any screenshot, the card that says where it was saved also has a Beautify button.",
+  "how": "Press Ctrl+Win+Z with nothing selected, choose BEAUTIFY on the Screen wheel, drag over the area, set the background and press Save Screenshot.",
+  "examples": [
+   "A screenshot of your app for a tweet: the Aurora gradient, rounded corners and a dark window frame.",
+   "A settings page for a how-to post, with your e-mail address blurred.",
+   "A chat for a story at 9:16, on a solid colour."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "beautify screenshot",
+   "pretty screenshot",
+   "screenshot background",
+   "window frame",
+   "mockup",
+   "screenshot for social media",
+   "blur email in screenshot",
+   "rounded corners",
+   "drop shadow"
   ]
  },
  "do:screen.colour": {

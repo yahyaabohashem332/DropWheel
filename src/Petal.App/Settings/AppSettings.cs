@@ -126,6 +126,9 @@ public sealed class AppSettings
     public ConversionSettings Conversion { get; set; } = new();
     public WatermarkSettings Watermark { get; set; } = new();
 
+    /// <summary>What Add Background last saved with, for the next picture.</summary>
+    public BeautifySettings Beautify { get; set; } = new();
+
     /// <summary>Starred conversions shown first on the conversion wheel, in this order.</summary>
     public List<Favourite> Favourites { get; set; } = [];
 
@@ -270,6 +273,19 @@ public sealed class WatermarkSettings
     public double Opacity { get; set; } = 0.6;
     public string Place { get; set; } = "BottomRight";
     public bool Tiled { get; set; }
+}
+
+/// <summary>Add Background's last choices; sizes are shares of the picture's longest side.</summary>
+public sealed class BeautifySettings
+{
+    public bool Used { get; set; }
+    public string Fill { get; set; } = "";
+    public double Padding { get; set; } = 0.08;
+    public double Corners { get; set; } = 0.02;
+    public double Shadow { get; set; } = 0.025;
+    public Petal.App.Tools.Parts.BackgroundRatio Ratio { get; set; }
+    public Petal.App.Tools.Parts.WindowFrame Frame { get; set; }
+    public bool BlurPrivate { get; set; }
 }
 
 public static class SettingsStore

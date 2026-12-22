@@ -54,7 +54,7 @@
  "tool:AddBackground": {
   "category": "pictures",
   "summary": "Menaruh gambar di atas latar belakang gradien, warna, atau gambar, dengan jarak tepi, sudut membulat, dan bayangan.",
-  "details": "Tambah Latar Belakang menaruh gambar di atas latar belakang dengan pratinjau langsung. Pilih salah satu dari dua belas gradien lembut (Fajar, Laguna, Aurora, Persik, Ultraungu, Mint, Langit, Bara, Malam, Merona, Jeruk, Grafit), salah satu dari delapan belas warna solid, warna pilihan Anda sendiri, atau gambar Anda sendiri, yang juga mendapat penggeser Buram. Jarak tepi, Sudut, dan Bayangan dimulai pada ukuran yang cocok untuk gambar tersebut, dan Rasio bisa Otomatis, 1:1, 16:9, 4:5, atau 9:16. Simpan dengan Latar Belakang menyimpan hasilnya di samping file asli sebagai 'nama Background' dalam format yang sama; Atur Ulang kembali ke nilai bawaan. Warna lain apa pun juga bisa dipilih: palet bebas, dengan kode hex untuk diketik atau ditempel.",
+  "details": "Tambah Latar Belakang menaruh gambar di atas latar belakang dengan pratinjau langsung. Pilih salah satu dari dua belas gradien lembut (Fajar, Laguna, Aurora, Persik, Ultraungu, Mint, Langit, Bara, Malam, Merona, Jeruk, Grafit), salah satu dari delapan belas warna solid, warna pilihan Anda sendiri, atau gambar Anda sendiri, yang juga mendapat penggeser Buram. Jarak tepi, Sudut, dan Bayangan dimulai pada ukuran yang cocok untuk gambar tersebut, dan Rasio bisa Otomatis, 1:1, 16:9, 4:5, atau 9:16. Simpan dengan Latar Belakang menyimpan hasilnya di samping file asli sebagai 'nama Background' dalam format yang sama; Atur Ulang kembali ke nilai bawaan. Warna lain apa pun juga bisa dipilih: palet bebas, dengan kode hex untuk diketik atau ditempel. Di Jendela, Terang atau Gelap menggambar bilah judul jendela di atas gambar; Samarkan detail pribadi menyamarkan alamat e-mail, nomor telepon dan kartu, IBAN, alamat IP, dan kata sandi; pilihan yang Anda pakai saat menyimpan diingat untuk gambar berikutnya.",
   "how": "Seret satu gambar, ketuk Ctrl, lalu lepaskan di BERI LATAR; pilih latar belakang, atur Jarak tepi, Sudut, dan Bayangan, lalu pilih Simpan dengan Latar Belakang.",
   "worksOn": "Satu gambar dalam satu waktu.",
   "examples": [
@@ -3150,6 +3150,28 @@
    "aman dibagikan",
    "anonimkan",
    "blur kata sandi"
+  ]
+ },
+ "do:screen.beautify": {
+  "category": "screen",
+  "summary": "Mengambil tangkapan layar dan menaruhnya di atas latar, dengan tepi, sudut membulat, bayangan, dan bila mau bingkai jendela, siap dibagikan.",
+  "details": "Seret di atas suatu area; gambar menunggu di folder sementara DropWheel dan terbuka di jendela Tambah Latar. Pilih gradien, warna, atau gambar Anda sendiri, atur Tepi, Sudut, dan Bayangan, pilih Rasio, dan di Jendela pilih Tidak ada, Terang, atau Gelap untuk menggambar bilah judul jendela beserta tiga tombolnya di atas gambar. Samarkan detail pribadi mencari alamat e-mail, nomor telepon, nomor kartu, IBAN, alamat IP, dan kata sandi lalu menyamarkannya hingga tak bisa dipulihkan. Simpan Tangkapan Layar menyimpan gambar yang sudah dipercantik di folder Screenshots di dalam Pictures dan menaruhnya di papan klip; gambar polosnya dihapus. Pilihan Anda disimpan untuk lain kali. Setelah tangkapan layar apa pun, kartu yang memberi tahu tempat penyimpanannya juga punya tombol Percantik.",
+  "how": "Tekan Ctrl+Win+Z tanpa memilih apa pun, pilih PERCANTIK di roda Layar, seret di atas area, atur latar, lalu tekan Simpan Tangkapan Layar.",
+  "worksOn": "",
+  "examples": [
+   "Tangkapan layar aplikasi Anda untuk sebuah unggahan: gradien Aurora, sudut membulat, dan bingkai jendela gelap.",
+   "Halaman pengaturan untuk tutorial, dengan e-mail Anda disamarkan.",
+   "Obrolan untuk story 9:16 di atas warna polos."
+  ],
+  "keywords": [
+   "percantik tangkapan layar",
+   "tangkapan layar cantik",
+   "latar tangkapan layar",
+   "bingkai jendela",
+   "mockup",
+   "samarkan email",
+   "sudut membulat",
+   "bayangan"
   ]
  },
  "do:screen.colour": {

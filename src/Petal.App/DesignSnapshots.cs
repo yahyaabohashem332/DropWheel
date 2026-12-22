@@ -25,6 +25,12 @@ internal static partial class DesignSnapshots
         [
             ("annotate", () => new Tools.Windows.AnnotateWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AnnotatePhoto), F("landscape.jpg"), jobs, at)),
             ("addbg", () => new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), F("figures.png"), jobs, at)),
+            // A screenshot to beautify, with the choices last saved with: a dark window's frame on Aurora at 16:9.
+            ("beautify", () =>
+            {
+                Settings.SettingsStore.Current.Beautify = new Settings.BeautifySettings { Used = true, Fill = "Aurora", Padding = 0.08, Corners = 0.02, Shadow = 0.025, Ratio = Tools.Parts.BackgroundRatio.Widescreen, Frame = Tools.Parts.WindowFrame.Dark };
+                return new Tools.Windows.AddBackgroundWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.AddBackground), F("figures.png"), jobs, at) { Screenshot = true };
+            }),
             ("collage", () => new Tools.Windows.CollageWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.CreateCollage), [F("landscape.jpg"), F("figures.png"), F("landscape.jpg")], jobs, at)),
             ("metadata", () => new Tools.Windows.MetadataWindow(Petal.Core.Tools.ToolRegistry.Get(Petal.Core.Tools.ToolId.Metadata), [F("landscape.jpg")], jobs, at)),
             .. ExtraToolCases(F, jobs, at),
@@ -1007,7 +1013,8 @@ internal static partial class DesignSnapshots
         ("drawbar", () => new Screen.DrawToolbar(Screen.DrawOverlay.ForSnapshot())),
         ("colourpanel", () => Tools.Parts.ColourWindow.ForSnapshot(Color.FromRgb(0x2E, 0x8B, 0xC4), [Colors.Black, Colors.White, Color.FromRgb(0xEB, 0x4D, 0x47), Color.FromRgb(0xFF, 0xD2, 0x3F), Color.FromRgb(0x34, 0xC7, 0x59), Color.FromRgb(0x3B, 0x82, 0xF6)])),
         ("progresscard", () => Hud.HudCard.ProgressForSnapshot("Adding captions", "lesson.mp4 · 37%", 0.37)),
-        ("savedshot", () => Hud.HudCard.SavedForSnapshot("Screenshot saved and copied", Path.Combine(Wheels.Screenshots.Folder, "Screenshot 2026-10-23 09.41.12.png"))),
+        ("savedshot", () => Hud.HudCard.SavedForSnapshot("Screenshot saved and copied", Path.Combine(Wheels.Screenshots.Folder, "Screenshot 2026-10-23 09.41.12.png"), beautify: true)),
+        ("beautifyguide", () => Guide.GuideCard.ForSnapshot("do:screen.beautify")),
         ("guidecard", () => Guide.GuideCard.ForSnapshot("tool:Compress")),
         ("fixarabiccard", () => Hud.HudCard.DoneForSnapshot("Nothing looks broken", "It reads right, or can't be told for sure.")),
         ("fixarabicguide", () => Guide.GuideCard.ForSnapshot("do:text.fixarabic")),

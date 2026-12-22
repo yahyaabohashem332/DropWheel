@@ -55,7 +55,7 @@
  "tool:AddBackground": {
   "category": "pictures",
   "summary": "Place une image sur un fond dégradé, uni ou une image, avec une marge, des coins arrondis et une ombre.",
-  "details": "Ajouter un arrière-plan place l'image sur un fond, avec un aperçu en direct. Choisissez l'un des douze dégradés doux (Aube, Lagon, Aurore, Pêche, Ultraviolet, Menthe, Ciel, Braise, Nuit, Rosé, Agrumes, Graphite), l'une des dix-huit couleurs unies, votre propre couleur, ou une image à vous, qui dispose en plus d'un curseur Flou. Marge intérieure, Coins et Ombre partent de tailles adaptées à l'image, et Proportions peut valoir Auto, 1:1, 16:9, 4:5 ou 9:16. Enregistrer avec l'arrière-plan enregistre le résultat à côté de l'original sous le nom « nom Background », dans le même format ; Réinitialiser revient aux réglages par défaut. Toute autre couleur peut aussi être choisie : une palette libre, avec son code hexadécimal à saisir ou coller.",
+  "details": "Ajouter un arrière-plan place l'image sur un fond, avec un aperçu en direct. Choisissez l'un des douze dégradés doux (Aube, Lagon, Aurore, Pêche, Ultraviolet, Menthe, Ciel, Braise, Nuit, Rosé, Agrumes, Graphite), l'une des dix-huit couleurs unies, votre propre couleur, ou une image à vous, qui dispose en plus d'un curseur Flou. Marge intérieure, Coins et Ombre partent de tailles adaptées à l'image, et Proportions peut valoir Auto, 1:1, 16:9, 4:5 ou 9:16. Enregistrer avec l'arrière-plan enregistre le résultat à côté de l'original sous le nom « nom Background », dans le même format ; Réinitialiser revient aux réglages par défaut. Toute autre couleur peut aussi être choisie : une palette libre, avec son code hexadécimal à saisir ou coller. Sous Fenêtre, Clair ou Sombre dessine la barre de titre d’une fenêtre au-dessus de l’image ; Flouter les informations privées floute adresses e-mail, numéros de téléphone et de carte, IBAN, adresses IP et mots de passe ; les choix avec lesquels vous avez enregistré sont gardés pour l’image suivante.",
   "how": "Faites glisser une image, appuyez sur Ctrl et déposez-la sur AJOUT FOND ; choisissez un fond, réglez Marge intérieure, Coins et Ombre, puis choisissez Enregistrer avec l'arrière-plan.",
   "worksOn": "Une image à la fois.",
   "examples": [
@@ -3060,6 +3060,28 @@
    "partager sans risque",
    "anonymiser",
    "flouter un mot de passe"
+  ]
+ },
+ "do:screen.beautify": {
+  "category": "screen",
+  "summary": "Fait une capture d’écran et la place sur un fond, avec marge, coins arrondis, ombre et, si vous le souhaitez, un cadre de fenêtre, prête à publier.",
+  "details": "Faites glisser sur une zone ; l’image attend dans le dossier temporaire de DropWheel et s’ouvre dans la fenêtre Ajouter un arrière-plan. Choisissez un dégradé, une couleur ou une image à vous, réglez Marge intérieure, Coins et Ombre, choisissez des Proportions et, sous Fenêtre, choisissez Aucun, Clair ou Sombre pour dessiner au-dessus de l’image la barre de titre d’une fenêtre avec ses trois boutons. Flouter les informations privées cherche les adresses e-mail, numéros de téléphone, numéros de carte, IBAN, adresses IP et mots de passe et les floute de façon irréversible. Enregistrer la capture enregistre l’image embellie dans le dossier Captures d’écran du dossier Images et la place dans le Presse-papiers ; l’image brute est supprimée. Vos choix sont gardés pour la prochaine fois. Après toute capture, la carte qui indique où elle est enregistrée a aussi un bouton Embellir.",
+  "how": "Appuyez sur Ctrl+Win+Z sans rien sélectionner, choisissez EMBELLIR sur la roue Écran, faites glisser sur la zone, réglez le fond et appuyez sur Enregistrer la capture.",
+  "worksOn": "",
+  "examples": [
+   "Une capture de votre application pour un post : dégradé Aurore, coins arrondis et cadre de fenêtre sombre.",
+   "Une page de réglages pour un tutoriel, avec votre adresse e-mail floutée.",
+   "Une conversation pour une story en 9:16, sur une couleur unie."
+  ],
+  "keywords": [
+   "embellir une capture",
+   "jolie capture d’écran",
+   "fond de capture",
+   "cadre de fenêtre",
+   "mockup",
+   "flouter l’e-mail",
+   "coins arrondis",
+   "ombre portée"
   ]
  },
  "do:screen.colour": {

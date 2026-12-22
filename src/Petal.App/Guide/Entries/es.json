@@ -57,7 +57,7 @@
  "tool:AddBackground": {
   "category": "pictures",
   "summary": "Coloca una imagen sobre un fondo degradado, de color o de imagen, con relleno, esquinas redondeadas y sombra.",
-  "details": "Añadir fondo pone la imagen sobre un fondo con vista previa en vivo. Elige uno de doce degradados suaves (Amanecer, Laguna, Aurora, Melocotón, Ultravioleta, Menta, Cielo, Brasa, Noche, Rubor, Cítrico, Grafito), uno de dieciocho colores sólidos, un color propio o una imagen tuya, que además tiene un control Desenfocar. Relleno, Esquinas y Sombra empiezan con tamaños adecuados a la imagen, y Proporción puede ser Automático, 1:1, 16:9, 4:5 o 9:16. Guardar con fondo guarda el resultado junto al original como «nombre Background» en el mismo formato; Restablecer vuelve a los valores predeterminados. También se puede elegir cualquier otro color: una paleta libre, con su código hexadecimal para escribirlo o pegarlo.",
+  "details": "Añadir fondo pone la imagen sobre un fondo con vista previa en vivo. Elige uno de doce degradados suaves (Amanecer, Laguna, Aurora, Melocotón, Ultravioleta, Menta, Cielo, Brasa, Noche, Rubor, Cítrico, Grafito), uno de dieciocho colores sólidos, un color propio o una imagen tuya, que además tiene un control Desenfocar. Relleno, Esquinas y Sombra empiezan con tamaños adecuados a la imagen, y Proporción puede ser Automático, 1:1, 16:9, 4:5 o 9:16. Guardar con fondo guarda el resultado junto al original como «nombre Background» en el mismo formato; Restablecer vuelve a los valores predeterminados. También se puede elegir cualquier otro color: una paleta libre, con su código hexadecimal para escribirlo o pegarlo. En Ventana, Claro u Oscuro dibuja la barra de título de una ventana encima de la imagen; Difuminar los datos privados difumina correos, números de teléfono y de tarjeta, IBAN, direcciones IP y contraseñas; las elecciones con las que guardaste se conservan para la siguiente imagen.",
   "how": "Arrastra una imagen, pulsa Ctrl y suéltala sobre PONER FONDO; elige un fondo, ajusta Relleno, Esquinas y Sombra y luego elige Guardar con fondo.",
   "worksOn": "Una imagen cada vez.",
   "examples": [
@@ -3095,6 +3095,28 @@
    "compartir con seguridad",
    "anonimizar",
    "difuminar contraseña"
+  ]
+ },
+ "do:screen.beautify": {
+  "category": "screen",
+  "summary": "Hace una captura de pantalla y la pone sobre un fondo, con margen, esquinas redondeadas, sombra y, si quieres, un marco de ventana, lista para publicar.",
+  "details": "Arrastra sobre una zona; la imagen espera en la carpeta temporal de DropWheel y se abre en la ventana Añadir fondo. Elige un degradado, un color o una imagen tuya, ajusta Margen, Esquinas y Sombra, elige una Proporción y, en Ventana, elige Ninguno, Claro u Oscuro para dibujar encima de la imagen la barra de título de una ventana con sus tres botones. Difuminar los datos privados busca direcciones de correo, números de teléfono, números de tarjeta, IBAN, direcciones IP y contraseñas y los difumina sin posibilidad de recuperarlos. Guardar captura guarda la imagen embellecida en la carpeta Capturas de pantalla dentro de Imágenes y la copia al portapapeles; la imagen sin retocar se borra. Tus elecciones se guardan para la próxima vez. Después de cualquier captura, la tarjeta que dice dónde se guardó también tiene un botón Embellecer.",
+  "how": "Pulsa Ctrl+Win+Z sin nada seleccionado, elige EMBELLECER en la rueda Pantalla, arrastra sobre la zona, ajusta el fondo y pulsa Guardar captura.",
+  "worksOn": "",
+  "examples": [
+   "Una captura de tu aplicación para una publicación: degradado Aurora, esquinas redondeadas y marco de ventana oscuro.",
+   "Una página de ajustes para un tutorial, con tu correo difuminado.",
+   "Un chat para una historia en 9:16, sobre un color liso."
+  ],
+  "keywords": [
+   "embellecer captura",
+   "captura bonita",
+   "fondo para captura",
+   "marco de ventana",
+   "mockup",
+   "difuminar correo",
+   "esquinas redondeadas",
+   "sombra"
   ]
  },
  "do:screen.colour": {

@@ -12,6 +12,23 @@ public sealed record BackgroundFill(string Name, Func<Rect, Brush> Create, bool 
 
     public static BackgroundFill FromImage(BitmapSource image) => new("Image", _ => new ImageBrush(image) { Stretch = Stretch.UniformToFill }, IsImage: true);
 
+    /// <summary>A gradient by its name, or a solid colour by its hex code; null for anything else.</summary>
+    public static BackgroundFill? Named(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return null;
+        if (Gradients.FirstOrDefault(g => g.Name == name) is { } gradient)
+            return gradient;
+        try
+        {
+            return name.StartsWith('#') && ColorConverter.ConvertFromString(name) is Color c ? Solid(c) : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Soft multi-point "mesh" gradients, built from layered radial gradients.</summary>
     public static readonly IReadOnlyList<BackgroundFill> Gradients =
     [
@@ -69,14 +86,27 @@ public enum BackgroundRatio
     Story,
 }
 
-public sealed record BackgroundOptions(BackgroundFill Fill, double Padding, double Corners, double Shadow, BackgroundRatio Ratio, double BackgroundBlur = 0);
+/// <summary>A window's frame drawn round the picture, as if it were a window on the screen.</summary>
+public enum WindowFrame
+{
+    None,
+    Light,
+    Dark,
+}
+
+public sealed record BackgroundOptions(BackgroundFill Fill, double Padding, double Corners, double Shadow, BackgroundRatio Ratio, double BackgroundBlur = 0,
+    WindowFrame Frame = WindowFrame.None);
 
 /// <summary>Places a photo on a new canvas. The same drawing is used for the preview and the saved file.</summary>
 public static class BackgroundComposer
 {
+    /// <summary>The height of a window frame's title bar over a picture of this size: in proportion, so a preview looks as the saved file does.</summary>
+    public static double TitleBar(Size photo, BackgroundOptions o) =>
+        o.Frame == WindowFrame.None ? 0 : Math.Round(Math.Max(photo.Width, photo.Height) * 0.04);
+
     public static Size CanvasSize(Size photo, BackgroundOptions o)
     {
-        double w = photo.Width + o.Padding * 2, h = photo.Height + o.Padding * 2;
+        double w = photo.Width + o.Padding * 2, h = photo.Height + TitleBar(photo, o) + o.Padding * 2;
         double? ratio = o.Ratio switch
         {
             BackgroundRatio.Square => 1,
@@ -97,7 +127,9 @@ public static class BackgroundComposer
     {
         var size = new Size(photo.PixelWidth, photo.PixelHeight);
         var canvas = CanvasSize(size, o);
-        var rect = new Rect((canvas.Width - size.Width) / 2, (canvas.Height - size.Height) / 2, size.Width, size.Height);
+        double bar = TitleBar(size, o);
+        // The picture with its frame, if any: the bar sits on top, the picture under it.
+        var rect = new Rect((canvas.Width - size.Width) / 2, (canvas.Height - size.Height - bar) / 2, size.Width, size.Height + bar);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
@@ -115,12 +147,37 @@ public static class BackgroundComposer
                 }
             }
             dc.PushClip(new RectangleGeometry(rect, o.Corners, o.Corners));
-            dc.DrawImage(photo, rect);
+            if (bar > 0)
+                DrawFrame(dc, new Rect(rect.X, rect.Y, rect.Width, bar), o.Frame);
+            dc.DrawImage(photo, new Rect(rect.X, rect.Y + bar, size.Width, size.Height));
             dc.Pop();
         }
         if (o.Fill.IsImage && o.BackgroundBlur > 0)
             visual.Effect = null; // Blur is applied to the background layer in Render.
         return visual;
+    }
+
+    /// <summary>
+    /// A window's title bar as Windows 11 draws one: light or dark, with minimise, maximise and close at its right end,
+    /// a hairline under it.
+    /// </summary>
+    private static void DrawFrame(DrawingContext dc, Rect bar, WindowFrame frame)
+    {
+        bool dark = frame == WindowFrame.Dark;
+        dc.DrawRectangle(new SolidColorBrush(dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF3, 0xF3, 0xF3)), null, bar);
+        double h = bar.Height;
+        var line = new Pen(new SolidColorBrush(dark ? Color.FromRgb(0x3A, 0x3A, 0x3A) : Color.FromRgb(0xE0, 0xE0, 0xE0)), Math.Max(1, h * 0.03));
+        dc.DrawLine(line, new Point(bar.Left, bar.Bottom - line.Thickness / 2), new Point(bar.Right, bar.Bottom - line.Thickness / 2));
+        var ink = new Pen(new SolidColorBrush(dark ? Color.FromRgb(0xE6, 0xE6, 0xE6) : Color.FromRgb(0x1F, 0x1F, 0x1F)), Math.Max(0.6, h * 0.035));
+        double cell = h * 1.55, glyph = h * 0.24, y = bar.Top + h / 2;
+        // From the right: close, maximise, minimise, each in the middle of its own cell.
+        double x = bar.Right - cell / 2;
+        dc.DrawLine(ink, new Point(x - glyph, y - glyph), new Point(x + glyph, y + glyph));
+        dc.DrawLine(ink, new Point(x - glyph, y + glyph), new Point(x + glyph, y - glyph));
+        x -= cell;
+        dc.DrawRectangle(null, ink, new Rect(x - glyph, y - glyph, glyph * 2, glyph * 2));
+        x -= cell;
+        dc.DrawLine(ink, new Point(x - glyph, y), new Point(x + glyph, y));
     }
 
     public static BitmapSource Render(BitmapSource photo, BackgroundOptions o)

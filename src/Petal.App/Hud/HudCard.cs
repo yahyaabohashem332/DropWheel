@@ -50,6 +50,9 @@ public sealed class HudCard : Window
     private Palette _palette = Theme.Current;
     private readonly double _height, _width;
     private readonly string? _savedPath;
+
+    /// <summary>A screenshot's card also offers to put it on a background (Add Background, as a screenshot).</summary>
+    private readonly Action? _beautify;
     // While the card is on the taskbar: its button there, and the progress it shows.
     private TaskbarStandIn? _standIn;
     private double? _fraction;
@@ -60,9 +63,10 @@ public sealed class HudCard : Window
     /// <summary>Invoked when a finished card is clicked.</summary>
     public Action? OnClick { get; set; }
 
-    private HudCard(string? savedPath = null)
+    private HudCard(string? savedPath = null, Action? beautify = null)
     {
         _savedPath = savedPath;
+        _beautify = beautify;
         _height = savedPath is null ? CardHeight : SavedHeight;
         _width = savedPath is null ? CardWidth : SavedWidth;
         WindowStyle = WindowStyle.None;
@@ -112,9 +116,9 @@ public sealed class HudCard : Window
     /// to show it in that folder or open it. <paramref name="note"/>, when there is one, takes the folder's
     /// line (the folder stays in its tooltip).
     /// </summary>
-    public static HudCard ShowSaved(string title, string path, string? note = null)
+    public static HudCard ShowSaved(string title, string path, string? note = null, Action? beautify = null)
     {
-        var card = new HudCard(path);
+        var card = new HudCard(path, beautify);
         var folder = System.IO.Path.GetDirectoryName(path) ?? path;
         card._title.Text = Localization.L.T(title);
         card._subtitle.Text = note ?? folder;
@@ -136,9 +140,9 @@ public sealed class HudCard : Window
     }
 
     /// <summary>For design snapshots: a saved file's card, built but not shown.</summary>
-    internal static HudCard SavedForSnapshot(string title, string path, string? note = null)
+    internal static HudCard SavedForSnapshot(string title, string path, string? note = null, bool beautify = false)
     {
-        var card = new HudCard(path);
+        var card = new HudCard(path, beautify ? () => { } : null);
         card._title.Text = Localization.L.T(title);
         card._subtitle.Text = note ?? System.IO.Path.GetDirectoryName(path) ?? path;
         card._subtitle.FlowDirection = note is null ? FlowDirection.LeftToRight : Localization.L.Direction;
@@ -190,7 +194,7 @@ public sealed class HudCard : Window
         return card;
     }
 
-    private static ScreenPoint SavedCornerPoint()
+    internal static ScreenPoint SavedCornerPoint()
     {
         var (_, work, scale) = MonitorAt(new POINT(0, 0));
         return new ScreenPoint(
@@ -504,6 +508,19 @@ public sealed class HudCard : Window
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
             buttons.Children.Add(CardButton("folderOpen", "Show in Folder", () => Shell.ExplorerSelection.Reveal([path])));
             buttons.Children.Add(CardButton("externalLink", "Open", () => OpenFile(path)));
+            if (_beautify is { } beautify)
+            {
+                var button = CardButton("frame", "Beautify", beautify);
+                buttons.Children.Add(button);
+                // Where the three names are long (French, Turkish…), the last one keeps its icon and says its name on hover.
+                buttons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (buttons.DesiredSize.Width > _width - 34 - 16 - 18 && button.Child is StackPanel { Children: [FrameworkElement glyph, TextBlock name] })
+                {
+                    name.Visibility = Visibility.Collapsed;
+                    glyph.Margin = new Thickness(0);
+                    button.ToolTip = name.Text;
+                }
+            }
             text.Children.Add(buttons);
         }
         else

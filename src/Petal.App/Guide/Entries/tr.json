@@ -54,7 +54,7 @@
  "tool:AddBackground": {
   "category": "pictures",
   "summary": "Bir resmi kenar boşluğu, yuvarlak köşeler ve gölgeyle bir degrade, renk ya da resim arka planının üzerine yerleştirir.",
-  "details": "Arka Plan Ekle, resmi canlı önizlemeyle bir arka planın üzerine koyar. On iki yumuşak degradeden birini (Şafak, Lagün, Kuzey Işıkları, Şeftali, Ultraviyole, Nane, Gökyüzü, Kor, Gece, Pudra, Narenciye, Grafit), on sekiz düz renkten birini, kendi rengini ya da kendi resmini seç; kendi resmin için bir de Bulanıklık kaydırıcısı gelir. Kenar boşluğu, Köşeler ve Gölge resme uyan boyutlarda başlar; Oran Otomatik, 1:1, 16:9, 4:5 veya 9:16 olabilir. Arka Planla Kaydet sonucu aynı biçimde orijinalin yanına 'ad Background' adıyla kaydeder; Sıfırla varsayılanlara döner. Başka herhangi bir renk de seçilebilir: serbest bir renk paleti ve yazılıp yapıştırılabilen hex kodu.",
+  "details": "Arka Plan Ekle, resmi canlı önizlemeyle bir arka planın üzerine koyar. On iki yumuşak degradeden birini (Şafak, Lagün, Kuzey Işıkları, Şeftali, Ultraviyole, Nane, Gökyüzü, Kor, Gece, Pudra, Narenciye, Grafit), on sekiz düz renkten birini, kendi rengini ya da kendi resmini seç; kendi resmin için bir de Bulanıklık kaydırıcısı gelir. Kenar boşluğu, Köşeler ve Gölge resme uyan boyutlarda başlar; Oran Otomatik, 1:1, 16:9, 4:5 veya 9:16 olabilir. Arka Planla Kaydet sonucu aynı biçimde orijinalin yanına 'ad Background' adıyla kaydeder; Sıfırla varsayılanlara döner. Başka herhangi bir renk de seçilebilir: serbest bir renk paleti ve yazılıp yapıştırılabilen hex kodu. Pencere'de Açık veya Koyu, resmin üstüne bir pencere başlık çubuğu çizer; Özel bilgileri bulanıklaştır e-posta adreslerini, telefon ve kart numaralarını, IBAN'ları, IP adreslerini ve parolaları bulanıklaştırır; kaydederken kullandığınız seçimler sonraki resim için saklanır.",
   "how": "Bir resmi sürükle, Ctrl'ye dokun ve ZEMİN EKLE yaprağına bırak; bir arka plan seç, Kenar boşluğu, Köşeler ve Gölge'yi ayarla, sonra Arka Planla Kaydet'i seç.",
   "worksOn": "Tek seferde bir resim.",
   "examples": [
@@ -3131,6 +3131,28 @@
    "güvenle paylaş",
    "anonimleştir",
    "parolayı bulanıklaştır"
+  ]
+ },
+ "do:screen.beautify": {
+  "category": "screen",
+  "summary": "Ekran görüntüsü alır ve onu kenar boşluğu, yuvarlak köşeler, gölge ve isterseniz bir pencere çerçevesiyle bir arka plana yerleştirir; paylaşmaya hazır.",
+  "details": "Bir alanın üzerinde sürükleyin; resim DropWheel'in geçici klasöründe bekler ve Arka Plan Ekle penceresinde açılır. Bir degrade, bir renk ya da kendi resminizi seçin, Kenar Boşluğu, Köşeler ve Gölge'yi ayarlayın, bir Oran seçin ve Pencere'de Yok, Açık veya Koyu'yu seçerek resmin üstüne üç düğmesiyle bir pencere başlık çubuğu çizdirin. Özel bilgileri bulanıklaştır; e-posta adreslerini, telefon numaralarını, kart numaralarını, IBAN'ları, IP adreslerini ve parolaları bulur ve geri getirilemeyecek şekilde bulanıklaştırır. Ekran Görüntüsünü Kaydet, düzenlenmiş resmi Resimler içindeki Ekran Görüntüleri klasörüne kaydeder ve panoya koyar; düz resim silinir. Seçimleriniz bir dahaki sefere saklanır. Her ekran görüntüsünden sonra, nereye kaydedildiğini söyleyen kartta bir Güzelleştir düğmesi de vardır.",
+  "how": "Hiçbir şey seçmeden Ctrl+Win+Z'ye basın, Ekran çarkında GÜZELLEŞTİR'i seçin, alanın üzerinde sürükleyin, arka planı ayarlayın ve Ekran Görüntüsünü Kaydet'e basın.",
+  "worksOn": "",
+  "examples": [
+   "Bir gönderi için uygulamanızın ekran görüntüsü: Aurora degradesi, yuvarlak köşeler ve koyu bir pencere çerçevesi.",
+   "Bir anlatım için ayarlar sayfası, e-posta adresiniz bulanık.",
+   "Bir hikâye için 9:16 oranında, düz renk üzerinde bir sohbet."
+  ],
+  "keywords": [
+   "ekran görüntüsü güzelleştir",
+   "güzel ekran görüntüsü",
+   "ekran görüntüsü arka planı",
+   "pencere çerçevesi",
+   "mockup",
+   "e-postayı bulanıklaştır",
+   "yuvarlak köşeler",
+   "gölge"
   ]
  },
  "do:screen.colour": {

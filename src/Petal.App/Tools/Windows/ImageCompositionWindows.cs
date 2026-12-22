@@ -10,6 +10,7 @@ using Petal.App.Jobs;
 using Petal.App.Tools.Parts;
 using Petal.Core.Jobs;
 using Petal.Core.Tools;
+using Petal.Engines.Imaging;
 using Petal.App.Localization;
 
 namespace Petal.App.Tools.Windows;
@@ -32,7 +33,7 @@ public abstract class SingleImageWindow : ToolWindow
     protected ScreenPoint At { get; }
 
     /// <summary>Set as the picture goes to be saved: closing then loses nothing.</summary>
-    protected bool Saved { get; private set; }
+    protected bool Saved { get; set; }
 
     /// <summary>Closes the window and saves the rendered image beside the original on a HUD card.</summary>
     protected void SaveRendered(Func<BitmapSource> render, string? extension = null)
@@ -227,11 +228,39 @@ public sealed class AddBackgroundWindow : SingleImageWindow
     private readonly LabeledSlider _shadow;
     private readonly LabeledSlider _blur;
     private readonly Segmented<BackgroundRatio> _ratio;
+    private readonly Segmented<WindowFrame> _frame;
+    private readonly CheckBox _private = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock _privateNote;
     private readonly List<(BackgroundFill Fill, Border Swatch)> _swatches = [];
     private readonly Grid _blurRow;
     private BitmapSource? _photo;
     private BitmapSource? _small;
+    private BitmapSource? _plainPhoto;
+    private BitmapSource? _plainSmall;
+    private BitmapSource? _coveredPhoto;
+    private BitmapSource? _coveredSmall;
+    private string? _covered;
     private BackgroundFill _fill = BackgroundFill.Gradients[0];
+
+    /// <summary>
+    /// A screenshot just taken: the file is the picture in Petal's temporary folder, deleted when the window closes; the
+    /// result goes to the screenshots folder and onto the clipboard.
+    /// </summary>
+    public bool Screenshot
+    {
+        get => _screenshot;
+        init
+        {
+            _screenshot = value;
+            if (value)
+            {
+                PrimaryButton.Content = L.T("Save Screenshot");
+                FooterNote = Path.GetFileName(Wheels.Screenshots.Folder);
+            }
+        }
+    }
+
+    private readonly bool _screenshot;
 
     public AddBackgroundWindow(ToolInfo tool, string file, JobRunner jobs, ScreenPoint at) : base(tool, file, jobs, at, 460)
     {
@@ -257,15 +286,35 @@ public sealed class AddBackgroundWindow : SingleImageWindow
         Body.Children.Add(_blurRow);
         _ratio = Segments([(BackgroundRatio.Auto, "Auto"), (BackgroundRatio.Square, "1:1"), (BackgroundRatio.Widescreen, "16:9"), (BackgroundRatio.Portrait, "4:5"), (BackgroundRatio.Story, "9:16")], BackgroundRatio.Auto);
         Body.Children.Add(Row("Ratio", _ratio, 90, 10));
+        _frame = Segments([(WindowFrame.None, "None"), (WindowFrame.Light, "Light"), (WindowFrame.Dark, "Dark")], WindowFrame.None);
+        Body.Children.Add(Row("Window", _frame, 90, 10));
+        _private.Content = L.T("Blur private details");
+        _private.ToolTip = L.T("E-mail addresses, phone numbers, card numbers, IBANs, IP addresses and passwords");
+        Body.Children.Add(_private);
+        _privateNote = Text("", "Petal.Caption");
+        _privateNote.Margin = new Thickness(24, 2, 0, 0);
+        _privateNote.Visibility = Visibility.Collapsed;
+        Body.Children.Add(_privateNote);
 
         foreach (var s in new[] { _padding, _corners, _shadow, _blur }) s.Changed += _ => Refresh();
         _ratio.Changed += _ => Refresh();
+        _frame.Changed += _ => Refresh();
+        _private.Click += async (_, _) => await CoverPrivateAsync(_private.IsChecked == true);
+
+        Closed += (_, _) =>
+        {
+            if (_covered is not null)
+                try { System.IO.File.Delete(_covered); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (Screenshot && !Saved)
+                Wheels.Screenshots.ForgetTemporary(File);
+        };
 
         ResetButton.Visibility = Visibility.Visible;
         ResetButton.Click += (_, _) =>
         {
-            Defaults();
+            Defaults(remembered: false);
             _ratio.Value = BackgroundRatio.Auto;
+            _frame.Value = WindowFrame.None;
             Select(BackgroundFill.Gradients[0]);
         };
         PrimaryButton.Content = L.T("Save with Background");
@@ -275,23 +324,29 @@ public sealed class AddBackgroundWindow : SingleImageWindow
         {
             if (_photo is null) return;
             var options = Options(1);
-            SaveRendered(() => BackgroundComposer.Render(_photo, options));
+            Remember();
+            if (Screenshot)
+                SaveScreenshot(BackgroundComposer.Render(_photo, options));
+            else
+                SaveRendered(() => BackgroundComposer.Render(_photo, options));
         };
 
         Loaded += async (_, _) =>
         {
             try
             {
-                _photo = await ImageLoader.LoadAsync(file);
+                _photo = _plainPhoto = await ImageLoader.LoadAsync(file);
                 // A smaller copy keeps the live preview fast; settings scale with it.
-                _small = await ImageLoader.LoadAsync(file, 720);
+                _small = _plainSmall = await ImageLoader.LoadAsync(file, 720);
                 double longest = Math.Max(_photo.PixelWidth, _photo.PixelHeight);
                 _padding.Inner.Maximum = Math.Round(longest * 0.5);
                 _corners.Inner.Maximum = Math.Round(longest * 0.15);
                 _shadow.Inner.Maximum = Math.Round(longest * 0.1);
-                Defaults();
+                Defaults(remembered: true);
                 PrimaryButton.IsEnabled = true;
                 Refresh();
+                if (_private.IsChecked == true)
+                    await CoverPrivateAsync(true);
             }
             catch (Exception ex)
             {
@@ -299,18 +354,31 @@ public sealed class AddBackgroundWindow : SingleImageWindow
                 FooterNote = "Couldn't open this image.";
             }
         };
+        var last = Petal.App.Settings.SettingsStore.Current.Beautify;
+        if (last.Used)
+        {
+            _ratio.Value = last.Ratio;
+            _frame.Value = last.Frame;
+            _private.IsChecked = last.BlurPrivate;
+            _fill = BackgroundFill.Named(last.Fill) ?? _fill;
+        }
         Select(_fill);
     }
 
-    /// <summary>The starting values, in proportion to the photo once it is open (Reset goes back to these too).</summary>
-    private void Defaults()
+    /// <summary>
+    /// The starting values, in proportion to the photo once it is open: the last ones saved with, or the usual ones
+    /// (which Reset goes back to).
+    /// </summary>
+    private void Defaults(bool remembered = false)
     {
+        var last = Petal.App.Settings.SettingsStore.Current.Beautify;
         if (_photo is { } photo)
         {
             double longest = Math.Max(photo.PixelWidth, photo.PixelHeight);
-            _padding.Value = Math.Round(longest * 0.08);
-            _corners.Value = Math.Round(longest * 0.02);
-            _shadow.Value = Math.Round(longest * 0.025);
+            bool use = remembered && last.Used;
+            _padding.Value = Math.Round(longest * (use ? last.Padding : 0.08));
+            _corners.Value = Math.Round(longest * (use ? last.Corners : 0.02));
+            _shadow.Value = Math.Round(longest * (use ? last.Shadow : 0.025));
         }
         else
         {
@@ -322,7 +390,111 @@ public sealed class AddBackgroundWindow : SingleImageWindow
     }
 
     private BackgroundOptions Options(double scale) =>
-        new(_fill, _padding.Value * scale, _corners.Value * scale, _shadow.Value * scale, _ratio.Value, _blur.Value * scale);
+        new(_fill, _padding.Value * scale, _corners.Value * scale, _shadow.Value * scale, _ratio.Value, _blur.Value * scale, _frame.Value);
+
+    /// <summary>What was saved with, for the next picture: sizes as shares of the picture, so they suit any size.</summary>
+    private void Remember()
+    {
+        if (_photo is null)
+            return;
+        double longest = Math.Max(_photo.PixelWidth, _photo.PixelHeight);
+        var settings = Petal.App.Settings.SettingsStore.Current;
+        settings.Beautify = new Petal.App.Settings.BeautifySettings
+        {
+            Used = true,
+            // A picture of the user's own as the background isn't kept: the next one starts from the first gradient.
+            Fill = _fill.IsImage ? BackgroundFill.Gradients[0].Name : _fill.Name,
+            Padding = _padding.Value / longest,
+            Corners = _corners.Value / longest,
+            Shadow = _shadow.Value / longest,
+            Ratio = _ratio.Value,
+            Frame = _frame.Value,
+            BlurPrivate = _private.IsChecked == true,
+        };
+        Petal.App.Settings.SettingsStore.Save();
+    }
+
+    /// <summary>
+    /// Private details (e-mail addresses, phone numbers, card numbers, IBANs, IP addresses, passwords) found by reading the
+    /// picture and blurred past recovery in a copy that the window uses from then on; the original is never changed.
+    /// </summary>
+    private async Task CoverPrivateAsync(bool cover)
+    {
+        if (_plainPhoto is null || _plainSmall is null)
+            return;
+        if (!cover)
+        {
+            (_photo, _small) = (_plainPhoto, _plainSmall);
+            _privateNote.Visibility = Visibility.Collapsed;
+            Refresh();
+            return;
+        }
+        if (_coveredPhoto is not null && _coveredSmall is not null)
+        {
+            (_photo, _small) = (_coveredPhoto, _coveredSmall);
+            _privateNote.Visibility = Visibility.Visible;
+            Refresh();
+            return;
+        }
+        _private.IsEnabled = false;
+        PrimaryButton.IsEnabled = false;
+        _privateNote.Text = L.T("Looking for private details…");
+        _privateNote.Visibility = Visibility.Visible;
+        try
+        {
+            var found = await ImageRedactor.DetectPrivateAsync(File);
+            if (found.Count == 0)
+            {
+                _privateNote.Text = L.T("No private details found.");
+                return;
+            }
+            var folder = Path.Combine(Path.GetTempPath(), "Petal", "Private");
+            Directory.CreateDirectory(folder);
+            _covered = Path.Combine(folder, $"covered-{Guid.NewGuid():N}.png");
+            var regions = found.Select(f => new RedactionRegion(f.Bounds, RedactionStyle.Blur)).ToList();
+            await ImageRedactor.RedactAsync(File, _covered, regions, null, CancellationToken.None);
+            _coveredPhoto = await ImageLoader.LoadAsync(_covered);
+            _coveredSmall = await ImageLoader.LoadAsync(_covered, 720);
+            _privateNote.Text = L.P(found.Count, "Covered {0} private detail.", "Covered {0} private details.");
+            if (_private.IsChecked == true)
+                (_photo, _small) = (_coveredPhoto, _coveredSmall);
+            Refresh();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Error(ex, "Covering private details for a background");
+            _privateNote.Text = L.T("Couldn't look for private details in this picture.");
+            _private.IsChecked = false;
+        }
+        finally
+        {
+            _private.IsEnabled = true;
+            PrimaryButton.IsEnabled = _photo is not null;
+        }
+    }
+
+    /// <summary>A screenshot made up: into the screenshots folder and onto the clipboard, with the card that says where.</summary>
+    private void SaveScreenshot(BitmapSource image)
+    {
+        Saved = true;
+        Close();
+        try
+        {
+            var path = Wheels.Screenshots.Save(image);
+            Wheels.Screenshots.KeepFile(path, "Screenshot saved and copied");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Saving a made-up screenshot");
+            bool copied = Wheels.Screenshots.Copy(image);
+            Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Fail(L.T("Couldn't save"),
+                copied ? L.F("It is on the clipboard, but not in the screenshots folder: {0}", Petal.App.Jobs.JobRunner.Friendly(ex)) : Petal.App.Jobs.JobRunner.Friendly(ex));
+        }
+        finally
+        {
+            Wheels.Screenshots.ForgetTemporary(File);
+        }
+    }
 
     private void Refresh()
     {
