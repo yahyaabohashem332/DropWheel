@@ -108,6 +108,7 @@ public sealed class Mesh
         var triangles = new int[n * 3];
         for (int t = 0; t < n; t++)
         {
+            Budget.Tick();
             int at = 84 + t * 50 + 12;
             for (int k = 0; k < 9; k++)
                 points[t * 9 + k] = BitConverter.ToSingle(b, at + k * 4);
@@ -124,6 +125,7 @@ public sealed class Mesh
         var triangles = new List<int>();
         foreach (var raw in Lines(text))
         {
+            Budget.Tick();
             var line = raw.Trim();
             if (!line.StartsWith("vertex", StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -165,6 +167,7 @@ public sealed class Mesh
         var triangles = new List<int>();
         foreach (var raw in Lines(text))
         {
+            Budget.Tick();
             var line = raw.Trim();
             if (line.StartsWith("v ", StringComparison.Ordinal))
             {
@@ -210,6 +213,7 @@ public sealed class Mesh
         var elements = new List<(string Name, int Count, List<(string Type, string? ListCount, string Name)> Properties)>();
         foreach (var raw in Lines(header))
         {
+            Budget.Tick();
             var p = raw.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (p.Length == 0)
                 continue;
@@ -233,6 +237,7 @@ public sealed class Mesh
                 for (int i = 0; i < count; i++)
                     foreach (var (type, listCount, prop) in properties)
                     {
+                        Budget.Tick();
                         if (listCount is not null)
                         {
                             int k = int.Parse(words[w++], CultureInfo.InvariantCulture);
@@ -280,6 +285,7 @@ public sealed class Mesh
                 for (int i = 0; i < count; i++)
                     foreach (var (type, listCount, prop) in properties)
                     {
+                        Budget.Tick();
                         if (listCount is not null)
                         {
                             int k = (int)Read(listCount);
@@ -330,6 +336,7 @@ public sealed class Mesh
         int objectStart = 0;
         while (reader.Read())
         {
+            Budget.Tick();
             if (reader.NodeType != XmlNodeType.Element)
                 continue;
             switch (reader.LocalName)
@@ -370,6 +377,7 @@ public sealed class Mesh
         int binStart = -1;
         while (at + 8 <= b.Length)
         {
+            Budget.Tick();
             int length = BitConverter.ToInt32(b, at);
             uint type = BitConverter.ToUInt32(b, at + 4);
             // A damaged length would keep the reading in place for ever.
@@ -432,6 +440,7 @@ public sealed class Mesh
             var mesh = (Dictionary<string, object?>)meshes[meshIndex]!;
             foreach (var p in List(mesh, "primitives").OfType<Dictionary<string, object?>>())
             {
+                Budget.Tick();
                 if (p.TryGetValue("mode", out var mode) && mode is double m && (int)m != 4)
                     continue;
                 if (p["attributes"] is not Dictionary<string, object?> attributes || !attributes.ContainsKey("POSITION"))
@@ -440,6 +449,7 @@ public sealed class Mesh
                 int first = points.Count / 3;
                 for (int i = 0; i < count; i++)
                 {
+                    Budget.Tick();
                     double x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
                     points.Add((float)(matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]));
                     points.Add((float)(matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]));
@@ -457,6 +467,7 @@ public sealed class Mesh
         {
             if (depth > 64 || ++visits > 100_000 || triangles.Count / 3 >= MostTriangles)
                 return;
+            Budget.Tick();
             var node = (Dictionary<string, object?>)nodes[nodeIndex]!;
             var matrix = Multiply(parent, Local(node));
             if (node.ContainsKey("mesh"))
@@ -539,6 +550,7 @@ public sealed class Mesh
         float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
         for (int i = 0; i < Points.Length; i += 3)
         {
+            Budget.Tick();
             minX = Math.Min(minX, Points[i]); maxX = Math.Max(maxX, Points[i]);
             minY = Math.Min(minY, Points[i + 1]); maxY = Math.Max(maxY, Points[i + 1]);
             minZ = Math.Min(minZ, Points[i + 2]); maxZ = Math.Max(maxZ, Points[i + 2]);
@@ -554,6 +566,7 @@ public sealed class Mesh
         double lx = double.MaxValue, ly = double.MaxValue, hx = double.MinValue, hy = double.MinValue;
         for (int i = 0; i < n; i++)
         {
+            Budget.Tick();
             double x = Points[i * 3] - cx, y = Points[i * 3 + 1] - cy, z = Points[i * 3 + 2] - cz;
             // Up is +Y in the view.
             if (zUp)
@@ -571,6 +584,7 @@ public sealed class Mesh
         double ox = big / 2.0 - (lx + hx) / 2 * scale, oy = big / 2.0 - (ly + hy) / 2 * scale;
         for (int i = 0; i < n; i++)
         {
+            Budget.Tick();
             sx[i] = sx[i] * scale + ox;
             sy[i] = sy[i] * scale + oy;
             sz[i] *= scale;
@@ -583,6 +597,7 @@ public sealed class Mesh
         double lightX = -0.45, lightY = -0.6, lightZ = -0.66;
         for (int t = 0; t + 2 < Triangles.Length; t += 3)
         {
+            Budget.Tick();
             int i0 = Triangles[t], i1 = Triangles[t + 1], i2 = Triangles[t + 2];
             double ux = sx[i1] - sx[i0], uy = sy[i1] - sy[i0], uz = sz[i1] - sz[i0];
             double vx = sx[i2] - sx[i0], vy = sy[i2] - sy[i0], vz = sz[i2] - sz[i0];
@@ -620,6 +635,7 @@ public sealed class Mesh
             return;
         for (int y = top; y <= bottom; y++)
         {
+            Budget.Tick();
             double py = y + 0.5;
             for (int x = left; x <= right; x++)
             {
@@ -680,6 +696,7 @@ internal static class Json
                 }
                 while (true)
                 {
+                    Budget.Tick();
                     Space(s, ref at);
                     var key = (string)Value(s, ref at, depth + 1)!;
                     Space(s, ref at);
@@ -707,6 +724,7 @@ internal static class Json
                 }
                 while (true)
                 {
+                    Budget.Tick();
                     list.Add(Value(s, ref at, depth + 1));
                     Space(s, ref at);
                     if (s[at] == ',')

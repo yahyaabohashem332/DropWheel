@@ -24,6 +24,9 @@ public sealed class ThumbnailProvider : IInitializeWithStream, IThumbnailProvide
 
     private IStream? _stream;
 
+    /// <summary>The most a thumbnail may take.</summary>
+    internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(8);
+
     public void Initialize(IStream stream, int mode)
     {
         if (_stream is not null)
@@ -38,6 +41,8 @@ public sealed class ThumbnailProvider : IInitializeWithStream, IThumbnailProvide
         var source = _stream ?? throw new COMException("Not initialised", unchecked((int)0x8000FFFF));
         try
         {
+            // Explorer's thumbnail process serves the whole folder: a file that takes longer gets its icon instead.
+            using var _ = Budget.Start(Limit);
             using var stream = new ComStreamReader(source);
             using var picture = Previews.Read(stream, size) ?? throw new COMException("No preview in the file", unchecked((int)0x80004005));
             bitmap = ToHBitmap(picture);
@@ -137,6 +142,7 @@ public sealed class ThumbnailProvider : IInitializeWithStream, IThumbnailProvide
         {
             if (count == 0)
                 return 0;
+            Budget.Check();
             var chunk = offset == 0 ? buffer : new byte[count];
             var read = Marshal.AllocCoTaskMem(4);
             try
@@ -156,6 +162,7 @@ public sealed class ThumbnailProvider : IInitializeWithStream, IThumbnailProvide
 
         public override long Seek(long offset, SeekOrigin origin)
         {
+            Budget.Check();
             var result = Marshal.AllocCoTaskMem(8);
             try
             {

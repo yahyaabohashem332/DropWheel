@@ -174,6 +174,7 @@ public static class EmbeddedPreview
         {
             for (int y = 0; y < height; y++)
             {
+                Budget.Tick();
                 if (compression == 1)
                 {
                     int count = counts![c * height + y];
@@ -203,6 +204,7 @@ public static class EmbeddedPreview
             var line = new byte[outW * 4];
             for (int y = 0; y < outH; y++)
             {
+                Budget.Tick();
                 for (int x = 0; x < outW; x++)
                 {
                     int i = y * outW + x;
@@ -246,6 +248,7 @@ public static class EmbeddedPreview
         int i = 0, o = 0;
         while (i < length && o < row.Length)
         {
+            Budget.Tick();
             int n = (sbyte)packed[i++];
             if (n >= 0)
             {
@@ -273,6 +276,7 @@ public static class EmbeddedPreview
         var sig = new byte[4];
         while (s.Position + 12 <= end)
         {
+            Budget.Tick();
             if (ReadFully(s, sig, 0, 4) < 4 || Encoding.ASCII.GetString(sig) is not ("8BIM" or "MeSa" or "AgHg" or "PHUT" or "DCSR"))
                 return null;
             int id = ReadBig16(s);
@@ -363,6 +367,7 @@ public static class EmbeddedPreview
     {
         foreach (var (start, length) in Windows(s.Length))
         {
+            Budget.Tick();
             s.Position = start;
             var bytes = new byte[length];
             int n = ReadFully(s, bytes, 0, bytes.Length);
@@ -393,6 +398,7 @@ public static class EmbeddedPreview
             int at = 0;
             while ((at = text.IndexOf(tag, at, StringComparison.Ordinal)) >= 0)
             {
+                Budget.Tick();
                 at += tag.Length;
                 int start;
                 char end;
@@ -493,6 +499,7 @@ public static class EmbeddedPreview
         int total = 0;
         while (total < count)
         {
+            Budget.Tick();
             int n = s.Read(buffer, offset + total, count - total);
             if (n <= 0)
                 break;

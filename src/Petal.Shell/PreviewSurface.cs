@@ -25,6 +25,8 @@ internal abstract class PreviewSurface : UserControl
     {
         try
         {
+            // The preview pane waits on this: a file that takes longer is shown as nothing to preview.
+            using var _ = Budget.Start(Limit);
             if (bytes.Length > 8)
             {
                 if (PdfPages.Looks(bytes, Math.Min(bytes.Length, 1024)) && PdfPages.Render(bytes, 0, 64, out int pages) is { } first)
@@ -43,11 +45,14 @@ internal abstract class PreviewSurface : UserControl
                     return new PictureSurface(picture, layers, background, text);
             }
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or OutOfMemoryException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or OutOfMemoryException or TimeoutException)
         {
         }
         return new NothingSurface(background, text);
     }
+
+    /// <summary>The most the preview pane's first picture may take.</summary>
+    internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
     /// <summary>Waits until whatever is drawn after the surface is made has been drawn (for a test's picture).</summary>
     public virtual void Settle()

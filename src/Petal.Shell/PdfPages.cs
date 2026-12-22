@@ -118,6 +118,7 @@ public static class PdfPages
         int at = 0;
         while (at < bytes.Length)
         {
+            Budget.Tick();
             int n = stream.Read(bytes, at, bytes.Length - at);
             if (n <= 0)
                 break;

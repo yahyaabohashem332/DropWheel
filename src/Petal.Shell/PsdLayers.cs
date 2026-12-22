@@ -50,6 +50,7 @@ public static class PsdLayers
             var found = new List<(string Name, bool Visible, int Divider)>();
             for (int i = 0; i < count && i < 10000; i++)
             {
+                Budget.Tick();
                 s.Position += 16; // the layer's rectangle
                 int channels = Big16(s);
                 s.Position += channels * (big ? 10 : 6);
@@ -75,6 +76,7 @@ public static class PsdLayers
                 int divider = 0;
                 while (s.Position + 12 <= end)
                 {
+                    Budget.Tick();
                     var sig = new byte[4];
                     Fill(s, sig);
                     if (sig[0] != '8' || sig[1] != 'B')
@@ -132,6 +134,7 @@ public static class PsdLayers
         int total = 0;
         while (total < buffer.Length)
         {
+            Budget.Tick();
             int n = s.Read(buffer, total, buffer.Length - total);
             if (n <= 0)
                 throw new EndOfStreamException();

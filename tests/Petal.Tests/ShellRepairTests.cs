@@ -34,6 +34,66 @@ public sealed class ShellRepairTests
         return stream.ToArray();
     }
 
+    /// <summary>A sound model of many triangles, as text: slow to read on purpose.</summary>
+    private static byte[] BigObj(int triangles)
+    {
+        var sb = new StringBuilder("# many triangles\n");
+        for (int i = 0; i < triangles; i++)
+            sb.Append(FormattableString.Invariant($"v {i} 0 0\nv {i} 1 0\nv {i} 0 1\nf {3 * i + 1} {3 * i + 2} {3 * i + 3}\n"));
+        return Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    [Fact]
+    public void A_file_slower_than_the_time_given_stops_and_gives_its_icon()
+    {
+        var model = BigObj(20_000);
+        // Without a time limit (DropWheel's own previews) it is read whole.
+        Assert.Equal(20_000, Quick(() => Mesh.Read(model))!.TriangleCount);
+        // Past the time Explorer's thumbnail is given, the reading stops at once.
+        Assert.Throws<TimeoutException>(() =>
+        {
+            using var _ = Budget.Start(TimeSpan.Zero);
+            Mesh.Read(model);
+        });
+        // The limit ends with its scope; a longer one inside a shorter one doesn't lengthen it.
+        Assert.NotNull(Mesh.Read(model));
+        Assert.Throws<TimeoutException>(() =>
+        {
+            using var outer = Budget.Start(TimeSpan.Zero);
+            using var inner = Budget.Start(TimeSpan.FromMinutes(1));
+            Mesh.Read(model);
+        });
+        Assert.NotNull(Mesh.Read(model));
+    }
+
+    [Fact]
+    public void The_preview_pane_shows_nothing_for_a_file_slower_than_its_time()
+    {
+        var handler = new PreviewHandler();
+        handler.InitializeWith(BigObj(20_000));
+        using (var drawn = handler.Snapshot(200, 150))
+            Assert.True(Coloured(drawn) > 0, "The model is drawn in time");
+        var slow = new PreviewHandler();
+        slow.InitializeWith(BigObj(20_000));
+        using (Budget.Start(TimeSpan.Zero))
+        using (var nothing = slow.Snapshot(200, 150))
+            Assert.Equal(0, Coloured(nothing));
+    }
+
+    /// <summary>How many pixels are neither white nor grey: the model's shading.</summary>
+    private static int Coloured(Bitmap picture)
+    {
+        int n = 0;
+        for (int y = 0; y < picture.Height; y += 2)
+            for (int x = 0; x < picture.Width; x += 2)
+            {
+                var c = picture.GetPixel(x, y);
+                if (Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) > 24)
+                    n++;
+            }
+        return n;
+    }
+
     [Fact]
     public void A_GLB_chunk_of_negative_length_ends_the_reading()
     {
