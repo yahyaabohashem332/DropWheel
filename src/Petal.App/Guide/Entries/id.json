@@ -1635,12 +1635,12 @@
  },
  "tool:OrganizeFolder": {
   "category": "folders",
-  "summary": "Memilah file dalam folder ke dalam folder-folder menurut jenis atau bulan, dengan cuplikan layar dan faktur dipisahkan.",
-  "details": "Rapikan Folder memindahkan file di dalam folder yang dilepas; tidak ada yang disalin atau dihapus, dan Riwayat bisa mengembalikan semuanya. Urutkan Menurut jenis membuat folder seperti Gambar, Video, Musik, Dokumen, Arsip, dan Penginstal, dengan 'Cuplikan layar di foldernya sendiri' dan 'Faktur dan kuitansi di foldernya sendiri' (keduanya aktif; faktur ditemukan dengan membaca teks PDF dan foto), dan file lainnya tetap di tempatnya. Menurut bulan menaruh file ke folder tahun dan bulan (2024 › 2024-07): foto menurut hari pengambilannya, sisanya menurut hari terakhir diubah. Anda juga bisa mengganti nama foto sesuai waktu pengambilannya (2024-07-15 18.30.05) dan menyertakan file di subfolder (keduanya awalnya nonaktif); ringkasan menampilkan berapa banyak file yang masuk ke mana sebelum Anda menekan Rapikan.",
-  "how": "Seret folder, ketuk Ctrl, lalu lepaskan di ATUR; pilih Menurut jenis atau Menurut bulan, lalu tekan Rapikan.",
+  "summary": "Memilah file dalam folder ke dalam folder-folder menurut jenis atau bulan, dengan cuplikan layar dan faktur dipisahkan, atau seperti yang Anda jelaskan dengan kata-kata sendiri.",
+  "details": "Rapikan Folder memindahkan file di dalam folder yang dilepas; tidak ada yang disalin atau dihapus, dan Riwayat bisa mengembalikan semuanya. Urutkan Menurut jenis membuat folder seperti Gambar, Video, Musik, Dokumen, Arsip, dan Penginstal, dengan 'Cuplikan layar di foldernya sendiri' dan 'Faktur dan kuitansi di foldernya sendiri' (keduanya aktif; faktur ditemukan dengan membaca teks PDF dan foto), dan file lainnya tetap di tempatnya. Menurut bulan menaruh file ke folder tahun dan bulan (2024 › 2024-07): foto menurut hari pengambilannya, sisanya menurut hari terakhir diubah. Anda juga bisa mengganti nama foto sesuai waktu pengambilannya (2024-07-15 18.30.05) dan menyertakan file di subfolder (keduanya awalnya nonaktif); ringkasan menampilkan berapa banyak file yang masuk ke mana sebelum Anda menekan Rapikan. Seperti yang saya jelaskan memungkinkan Anda mengatakan keinginan Anda dengan kata-kata sendiri, misalnya 'faktur dalam satu folder, foto per tahun, sisanya apa adanya': model AI, di PC ini atau dengan kunci API Anda sendiri, hanya diperlihatkan isi folder (berapa file tiap jenis, tahunnya, dan beberapa nama, tidak pernah filenya) lalu menulis aturan, bukan pemindahan. DropWheel memeriksa setiap aturan (tidak ada yang keluar dari folder, tidak ada yang dihapus atau ditimpa: angka ditambahkan bila nama sudah dipakai), lalu Buat Rencana menampilkan setiap aturan beserta jumlah file yang diambilnya dan ke mana setiap file akan pergi. Hapus centang aturan atau satu file untuk mengecualikannya, lalu tekan Rapikan. File yang terbuka di program lain tetap di tempatnya dan disebut di kartu, dan membatalkannya di Riwayat mengembalikan setiap file dan menghapus folder yang dibuatnya.",
+  "how": "Seret folder, ketuk Ctrl, lalu lepaskan di ATUR; pilih Menurut jenis atau Menurut bulan, lalu tekan Rapikan. Atau pilih Seperti yang saya jelaskan, katakan keinginan Anda, tekan Buat Rencana, periksa, lalu tekan Rapikan.",
   "worksOn": "Folder yang dilepas (atau beberapa).",
   "examples": [
-   "Folder Unduhan yang berantakan berisi 600 file dipilah ke Gambar, Dokumen, Penginstal, dan Faktur.",
+   "Folder Unduhan yang dipilah seperti yang Anda katakan: 'faktur dalam satu folder, foto per tahun, sisanya apa adanya'.",
    "Cadangan ponsel berisi 3.000 foto dimasukkan ke folder menurut tahun dan bulan.",
    "Desktop penuh cuplikan layar dipindahkan ke folder Cuplikan Layar tersendiri."
   ],
@@ -1655,7 +1655,9 @@
    "urutkan foto",
    "folder faktur",
    "folder screenshot",
-   "pengatur file"
+   "pengatur file",
+   "atur seperti yang saya jelaskan",
+   "rapikan dengan ai"
   ]
  },
  "tool:FolderPdf": {

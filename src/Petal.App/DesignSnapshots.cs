@@ -317,6 +317,21 @@ internal static partial class DesignSnapshots
     }
 
     /// <summary>What Check Before Sending finds in a photo, a PDF, a letter and a list of customers.</summary>
+    /// <summary>A plan as the model's rules would make it for the sample folder, in the interface's language.</summary>
+    private static void SampleSortPlan(Tools.Windows.OrganizeFolderWindow window, string root, IReadOnlyList<string> files)
+    {
+        bool arabic = Localization.L.IsArabic;
+        var request = arabic ? "الصور حسب السنة، والمستندات وملفات PDF في مجلد، والباقي كما هو" : "Photos by year, documents and PDFs in one folder, and leave the rest as it is";
+        var rules = Petal.Recipes.OrganizeByWords.ReadRules(arabic
+            ? """{"rules": [{"folder": "الصور/{year}", "kinds": ["picture"]}, {"folder": "المستندات", "kinds": ["pdf", "document"]}]}"""
+            : """{"rules": [{"folder": "Photos/{year}", "kinds": ["picture"]}, {"folder": "Documents", "kinds": ["pdf", "document"]}]}""");
+        var looked = files.Select((f, i) => new Petal.Recipes.SortedFile(f, Path.GetExtension(f), [Petal.Recipes.OrganizeByWords.PlainKind(f)], 1000,
+            new DateTime(2022 + i % 3, 6, 1), Path.GetFileNameWithoutExtension(f).ToLowerInvariant(), null)).ToList();
+        window.Describe();
+        window.RequestBox.Text = request;
+        window.ShowPlan(rules, new Dictionary<string, IReadOnlyList<Petal.Recipes.SortedFile>>(StringComparer.OrdinalIgnoreCase) { [root] = looked }, request, false);
+    }
+
     private static IReadOnlyList<Petal.Recipes.SharingReport> SampleSharingReports(Func<string, string> file)
     {
         var folder = Path.GetDirectoryName(file("landscape.jpg"))!;
@@ -400,6 +415,12 @@ internal static partial class DesignSnapshots
         return
         [
             ("organizefolder", () => new Tools.Windows.OrganizeFolderWindow(T(Petal.Core.Tools.ToolId.OrganizeFolder), folder, jobs, at)),
+            ("organizewords", () =>
+            {
+                var window = new Tools.Windows.OrganizeFolderWindow(T(Petal.Core.Tools.ToolId.OrganizeFolder), folder, jobs, at);
+                window.Loaded += (_, _) => SampleSortPlan(window, folder.Folders[0], folder.Files.Where(f => f.RelativeDirectory.Length == 0).Select(f => f.Path).ToList());
+                return window;
+            }),
             ("folderpdf", () => new Tools.Windows.FolderPdfWindow(T(Petal.Core.Tools.ToolId.FolderPdf), folder, jobs, at)),
             ("contactsheet", () => new Tools.Windows.ContactSheetWindow(T(Petal.Core.Tools.ToolId.ContactSheet), folder, jobs, at)),
             ("folderreport", () => new Tools.Windows.FolderReportWindow(T(Petal.Core.Tools.ToolId.FolderReport), folder, jobs, at)),

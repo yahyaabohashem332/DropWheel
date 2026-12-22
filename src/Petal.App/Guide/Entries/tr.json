@@ -1614,12 +1614,12 @@
  },
  "tool:OrganizeFolder": {
   "category": "folders",
-  "summary": "Bir klasördeki dosyaları türe ya da aya göre klasörlere ayırır; ekran görüntülerini ve faturaları ayrı tutar.",
-  "details": "Klasörü Düzenle dosyaları bırakılan klasörün içinde taşır; hiçbir şey kopyalanmaz ya da silinmez ve Geçmiş her şeyi geri koyabilir. Türe göre sıralama Resimler, Videolar, Müzik, Belgeler, Arşivler ve Yükleyiciler gibi klasörler oluşturur; 'Ekran görüntüleri kendi klasörlerinde' ve 'Faturalar ve fişler kendi klasörlerinde' seçenekleri vardır (ikisi de açık; faturalar PDF'lerin ve fotoğrafların metni okunarak bulunur); diğer dosyalar olduğu yerde kalır. Aya göre, dosyaları yıl ve ay klasörlerine koyar (2024 › 2024-07): fotoğrafları çekildikleri güne, diğerlerini son değiştikleri güne göre. Ayrıca fotoğrafları çekildikleri ana göre adlandırabilir (2024-07-15 18.30.05) ve alt klasörlerdeki dosyaları dahil edebilirsin (ikisi de ilk başta kapalı); Düzenle'ye basmadan önce bir özet kaç dosyanın nereye gideceğini gösterir.",
-  "how": "Klasörü sürükle, Ctrl'ye dokun ve DÜZENLE yaprağına bırak; Türe göre ya da Aya göre'yi seç ve Düzenle'ye bas.",
+  "summary": "Bir klasördeki dosyaları türe ya da aya göre klasörlere ayırır; ekran görüntülerini ve faturaları ayrı tutar ya da kendi sözlerinizle tarif ettiğiniz gibi sıralar.",
+  "details": "Klasörü Düzenle dosyaları bırakılan klasörün içinde taşır; hiçbir şey kopyalanmaz ya da silinmez ve Geçmiş her şeyi geri koyabilir. Türe göre sıralama Resimler, Videolar, Müzik, Belgeler, Arşivler ve Yükleyiciler gibi klasörler oluşturur; 'Ekran görüntüleri kendi klasörlerinde' ve 'Faturalar ve fişler kendi klasörlerinde' seçenekleri vardır (ikisi de açık; faturalar PDF'lerin ve fotoğrafların metni okunarak bulunur); diğer dosyalar olduğu yerde kalır. Aya göre, dosyaları yıl ve ay klasörlerine koyar (2024 › 2024-07): fotoğrafları çekildikleri güne, diğerlerini son değiştikleri güne göre. Ayrıca fotoğrafları çekildikleri ana göre adlandırabilir (2024-07-15 18.30.05) ve alt klasörlerdeki dosyaları dahil edebilirsin (ikisi de ilk başta kapalı); Düzenle'ye basmadan önce bir özet kaç dosyanın nereye gideceğini gösterir. Tarif ettiğim gibi, nasıl istediğinizi kendi sözlerinizle söylemenizi sağlar, örneğin 'faturalar tek bir klasörde, fotoğraflar yıla göre, gerisi olduğu gibi': bu bilgisayardaki ya da kendi API anahtarınızla çalışan YZ modeline yalnızca klasörün içeriği gösterilir (her türden kaç dosya olduğu, yılları ve bazı adları; dosyaların kendisi asla) ve model taşıma değil, kural yazar. DropWheel her kuralı denetler (hiçbir şey klasörün dışına çıkmaz, hiçbir şey silinmez ya da üzerine yazılmaz: ad alınmışsa bir sayı eklenir), sonra Plan Yap her kuralı, aldığı dosya sayısını ve her dosyanın nereye gideceğini gösterir. Bir kuralın ya da tek bir dosyanın işaretini kaldırarak onu dışarıda bırakın, sonra Düzenle'ye basın. Başka bir programda açık olan dosya yerinde kalır ve kartta belirtilir; Geçmiş'ten geri almak her dosyayı yerine koyar ve oluşturduğu klasörleri kaldırır.",
+  "how": "Klasörü sürükle, Ctrl'ye dokun ve DÜZENLE yaprağına bırak; Türe göre ya da Aya göre'yi seç ve Düzenle'ye bas. Ya da Tarif ettiğim gibi'yi seç, nasıl istediğini söyle, Plan Yap'a bas, gözden geçir ve Düzenle'ye bas.",
   "worksOn": "Bırakılan bir klasör (ya da birkaç tane).",
   "examples": [
-   "600 dosyalık dağınık bir İndirilenler klasörü; Resimler, Belgeler, Yükleyiciler ve Faturalar olarak ayrıldı.",
+   "Söylediğiniz gibi sıralanan bir İndirilenler klasörü: 'faturalar tek bir klasörde, fotoğraflar yıla göre, gerisi olduğu gibi'.",
    "3.000 fotoğraflık bir telefon yedeği, yıl ve aya göre klasörlere konuldu.",
    "Ekran görüntüleriyle dolu bir masaüstü, kendine ait bir Ekran Görüntüleri klasörüne taşındı."
   ],
@@ -1634,7 +1634,9 @@
    "fatura klasörü",
    "ekran görüntüsü klasörü",
    "dosya düzenleyici",
-   "dağınık klasör"
+   "dağınık klasör",
+   "tarif ettiğim gibi sırala",
+   "yapay zekâ ile düzenle"
   ]
  },
  "tool:FolderPdf": {

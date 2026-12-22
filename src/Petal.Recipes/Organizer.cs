@@ -44,8 +44,8 @@ public sealed record OrganizeOptions
 /// </summary>
 public static partial class Organizer
 {
-    private static readonly HashSet<string> InstallerExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller" };
-    private static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase) { ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".iso" };
+    internal static readonly HashSet<string> InstallerExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller" };
+    internal static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase) { ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".iso" };
 
     /// <summary>Folder names for each category: English, Arabic.</summary>
     public static IReadOnlyList<string> Names(FileCategory category) => category switch
@@ -65,6 +65,12 @@ public static partial class Organizer
 
     [GeneratedRegex(@"invoice|receipt|bill to|amount due|subtotal|sub-total|grand total|total due|\bvat\b|tax invoice|payment|فاتوره|ايصال|المجموع|الاجمالي|ضريبه|المبلغ المستحق|رقم الفاتوره|سند قبض")]
     private static partial Regex InvoiceWord();
+
+    /// <summary>A file named as an invoice or a receipt, in the eight languages ("فاتورة الكهرباء.pdf", "Invoice_2041.pdf").</summary>
+    [GeneratedRegex(@"invoice|receipt|\bbill\b|فاتوره|ايصال|فاكتور|فاکتور|رسيد|رسید|fatura|makbuz|factura|recibo|facture|re[cç]u\b|faktur|kwitansi|struk\b")]
+    private static partial Regex InvoiceNameWord();
+
+    internal static bool HasInvoiceName(string path) => InvoiceNameWord().IsMatch(AskPetal.Fold(Path.GetFileNameWithoutExtension(path)));
 
     [GeneratedRegex(@"(?:\d[\d,.]*\s?(?:\$|€|£|usd|eur|sar|aed|egp|try|ريال|دينار|درهم|جنيه|ليره|ل\.س|tl)|(?:\$|€|£)\s?\d)")]
     private static partial Regex Amount();
@@ -131,6 +137,9 @@ public static partial class Organizer
 
     private static async Task<bool> IsInvoiceAsync(string path, FileFormat format, ConverterRegistry converters, ConversionSettings settings, CancellationToken ct)
     {
+        // Its name says so: nothing to read.
+        if (HasInvoiceName(path))
+            return true;
         try
         {
             string text;

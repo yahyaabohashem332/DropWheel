@@ -24,7 +24,8 @@ public sealed record HistoryEntry(
     IReadOnlyList<RenamedPath>? Renames = null,
     bool Undone = false,
     IReadOnlyList<string>? Recycled = null,
-    IReadOnlyList<FileMark?>? Marks = null);
+    IReadOnlyList<FileMark?>? Marks = null,
+    IReadOnlyList<string>? Folders = null);
 
 public sealed record RenamedPath(string From, string To);
 
@@ -87,13 +88,14 @@ public static class History
     /// result but never taken away by undoing.
     /// </param>
     /// <param name="recycled">Originals the settings had moved to the Recycle Bin; undoing puts them back.</param>
+    /// <param name="folders">Folders the moves made; undoing them all takes away those left empty.</param>
     public static void Add(string title, IReadOnlyList<string> inputs, IReadOnlyList<string> outputs, IReadOnlyList<RenamedPath>? renames = null,
-        IReadOnlyList<string>? recycled = null)
+        IReadOnlyList<string>? recycled = null, IReadOnlyList<string>? folders = null)
     {
         if (!Enabled() || outputs.Count == 0 && renames is not { Count: > 0 })
             return;
         Insert(new HistoryEntry(Guid.NewGuid(), DateTime.Now, title, inputs, outputs, renames,
-            Recycled: recycled is { Count: > 0 } ? recycled : null, Marks: outputs.Select(FileMark.Of).ToList()));
+            Recycled: recycled is { Count: > 0 } ? recycled : null, Marks: outputs.Select(FileMark.Of).ToList(), Folders: folders is { Count: > 0 } ? folders : null));
     }
 
     private static void Insert(HistoryEntry entry)
@@ -148,6 +150,17 @@ public static class History
             FolderWatcher.PuttingBack(renames.Select(r => r.From));
             var back = BatchRename.Undo(renames.Select(r => (r.From, r.To)).ToList()).Select(b => b.From).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var left = renames.Where(r => !back.Contains(r.To)).ToList();
+            // The folders the moves made, once nothing is left in them: deepest first, and never one that holds anything.
+            if (left.Count == 0)
+                foreach (var folder in (entry.Folders ?? []).OrderByDescending(f => f.Length))
+                    try
+                    {
+                        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                            Directory.Delete(folder);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
             after = entry with { Undone = left.Count == 0, Renames = left.Count == 0 ? renames : left };
             outcome = new(renames.Count - left.Count, left.Count);
         }

@@ -1622,12 +1622,12 @@
  },
  "tool:OrganizeFolder": {
   "category": "folders",
-  "summary": "Ordena los archivos de una carpeta en carpetas por tipo o por mes, con las capturas de pantalla y las facturas aparte.",
-  "details": "Organizar carpeta mueve archivos dentro de la carpeta que sueltas; no se copia ni se borra nada, e Historial puede devolverlo todo a su sitio. Por tipo crea carpetas como Imágenes, Videos, Música, Documentos, Archivos comprimidos e Instaladores, con «Capturas de pantalla en su propia carpeta» y «Facturas y recibos en su propia carpeta» (las dos activadas; las facturas se encuentran leyendo el texto de los PDF y las fotos), y los demás archivos se quedan donde están. Por mes pone los archivos en carpetas de año y mes (2024 › 2024-07): las fotos según el día en que se tomaron, el resto según el día en que cambiaron por última vez. También puedes cambiar el nombre de las fotos por el momento en que se tomaron (2024-07-15 18.30.05) e incluir los archivos de las subcarpetas (las dos desactivadas al principio); un resumen muestra cuántos archivos van a cada sitio antes de pulsar Organizar.",
-  "how": "Arrastra la carpeta, pulsa Ctrl y suéltala sobre ORGANIZAR; elige Por tipo o Por mes y pulsa Organizar.",
+  "summary": "Ordena los archivos de una carpeta en carpetas por tipo o por mes, con las capturas de pantalla y las facturas aparte, o como lo describas con tus palabras.",
+  "details": "Organizar carpeta mueve archivos dentro de la carpeta que sueltas; no se copia ni se borra nada, e Historial puede devolverlo todo a su sitio. Por tipo crea carpetas como Imágenes, Videos, Música, Documentos, Archivos comprimidos e Instaladores, con «Capturas de pantalla en su propia carpeta» y «Facturas y recibos en su propia carpeta» (las dos activadas; las facturas se encuentran leyendo el texto de los PDF y las fotos), y los demás archivos se quedan donde están. Por mes pone los archivos en carpetas de año y mes (2024 › 2024-07): las fotos según el día en que se tomaron, el resto según el día en que cambiaron por última vez. También puedes cambiar el nombre de las fotos por el momento en que se tomaron (2024-07-15 18.30.05) e incluir los archivos de las subcarpetas (las dos desactivadas al principio); un resumen muestra cuántos archivos van a cada sitio antes de pulsar Organizar. Como lo describo te deja decir cómo lo quieres con tus palabras, por ejemplo «las facturas en una carpeta, las fotos por año y el resto como está»: al modelo de IA, en este PC o con tu propia clave de API, solo se le muestra lo que contiene la carpeta (cuántos archivos de cada tipo, sus años y algunos nombres, nunca los archivos) y escribe reglas, no movimientos. DropWheel revisa cada regla (nada sale de la carpeta, nada se elimina ni se sobrescribe: se añade un número cuando un nombre está ocupado) y luego Hacer un plan muestra cada regla con cuántos archivos toma y adónde iría cada archivo. Desmarca una regla o un solo archivo para dejarlo fuera y pulsa Organizar. Un archivo abierto en otro programa se queda en su sitio y se nombra en la tarjeta, y deshacerlo en el Historial devuelve cada archivo a su sitio y quita las carpetas que creó.",
+  "how": "Arrastra la carpeta, pulsa Ctrl y suéltala sobre ORGANIZAR; elige Por tipo o Por mes y pulsa Organizar. O elige Como lo describo, di cómo lo quieres, pulsa Hacer un plan, revísalo y pulsa Organizar.",
   "worksOn": "Una carpeta que sueltes (o varias).",
   "examples": [
-   "Una carpeta de Descargas desordenada con 600 archivos repartidos en Imágenes, Documentos, Instaladores y Facturas.",
+   "Una carpeta de Descargas ordenada como dijiste: «las facturas en una carpeta, las fotos por año y el resto como está».",
    "Una copia de seguridad del móvil con 3000 fotos puesta en carpetas por año y mes.",
    "Un escritorio lleno de capturas de pantalla movidas a una carpeta de capturas propia."
   ],
@@ -1642,7 +1642,9 @@
    "carpeta de facturas",
    "carpeta de capturas",
    "organizador de archivos",
-   "poner orden"
+   "poner orden",
+   "ordenar como lo describo",
+   "organizar con ia"
   ]
  },
  "tool:FolderPdf": {

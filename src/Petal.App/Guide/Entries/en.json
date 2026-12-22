@@ -1588,11 +1588,11 @@
  },
  "tool:OrganizeFolder": {
   "category": "folders",
-  "summary": "Sorts the files of a folder into folders by kind or by month, with screenshots and invoices apart.",
-  "details": "Organize Folder moves files within the dropped folder; nothing is copied or deleted, and History can put everything back. Sort By kind makes folders such as Pictures, Videos, Music, Documents, Archives and Installers, with 'Screenshots in a folder of their own' and 'Invoices and receipts in a folder of their own' (both on; invoices are found by reading the text of PDFs and photos), and other files stay where they are. By month puts files into year and month folders (2024 › 2024-07): photos by the day they were taken, the rest by the day they last changed. You can also rename photos after the moment they were taken (2024-07-15 18.30.05) and include files in subfolders (both off at first); a summary shows how many files go where before you press Organize.",
-  "how": "Drag the folder, tap Ctrl and drop on ORGANIZE; choose By kind or By month and press Organize.",
+  "summary": "Sorts the files of a folder into folders by kind or by month, with screenshots and invoices apart, or as you describe it in your own words.",
+  "details": "Organize Folder moves files within the dropped folder; nothing is copied or deleted, and History can put everything back. Sort By kind makes folders such as Pictures, Videos, Music, Documents, Archives and Installers, with 'Screenshots in a folder of their own' and 'Invoices and receipts in a folder of their own' (both on; invoices are found by reading the text of PDFs and photos), and other files stay where they are. By month puts files into year and month folders (2024 › 2024-07): photos by the day they were taken, the rest by the day they last changed. You can also rename photos after the moment they were taken (2024-07-15 18.30.05) and include files in subfolders (both off at first); a summary shows how many files go where before you press Organize. As I describe lets you say how you want it in your own words, such as 'invoices in one folder, photos by year, the rest as it is': the AI model, on this PC or on your own API key, is shown only what the folder holds (how many files of each type, their years and some names, never the files) and writes rules, not moves. DropWheel checks every rule (nothing goes outside the folder, nothing is deleted or written over: a number is added when a name is taken), then Make a Plan shows each rule with how many files it takes and where each would go. Untick a rule or a single file to leave it out, then press Organize. A file another program has open stays and is named on the card, and undoing it in History puts every file back and takes away the folders it made.",
+  "how": "Drag the folder, tap Ctrl and drop on ORGANIZE; choose By kind or By month and press Organize. Or choose As I describe, say how you want it, press Make a Plan, look it over and press Organize.",
   "examples": [
-   "A messy Downloads folder of 600 files sorted into Pictures, Documents, Installers and Invoices.",
+   "A Downloads folder sorted as you said it: 'invoices in one folder, photos by year, the rest as it is'.",
    "A phone backup of 3,000 photos put into folders by year and month.",
    "A desktop full of screenshots moved into a Screenshots folder of its own."
   ],
@@ -1607,7 +1607,9 @@
    "sort photos",
    "invoices folder",
    "screenshots folder",
-   "file organizer"
+   "file organizer",
+   "sort as I describe",
+   "organize with ai"
   ]
  },
  "tool:FolderPdf": {

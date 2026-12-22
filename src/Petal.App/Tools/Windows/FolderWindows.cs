@@ -1,14 +1,17 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using Petal.App.Input;
 using Petal.App.Jobs;
 using Petal.App.Localization;
 using Petal.App.Settings;
+using Petal.App.Tools.Parts;
 using Petal.Core.Formats;
 using Petal.Core.Jobs;
 using Petal.Core.Tools;
 using Petal.Recipes;
+using Petal.Recipes.Cloud;
 
 namespace Petal.App.Tools.Windows;
 
@@ -75,10 +78,14 @@ public abstract class FolderToolWindow : ToolWindow
     protected static bool IsPicture(FolderFile f) => f.Kind == FormatFamily.Image;
 }
 
-/// <summary>Sorts a folder's files into folders by what they are, or by the month they are from. Undone from History.</summary>
+/// <summary>
+/// Sorts a folder's files into folders by what they are, by the month they are from, or as the user describes it in their
+/// own words: then the AI model writes rules, DropWheel shows where every file would go, and nothing moves before the user
+/// says so. Undone from History.
+/// </summary>
 public sealed class OrganizeFolderWindow : FolderToolWindow
 {
-    private readonly Segmented<string> _by = Segments([("kind", "By kind"), ("month", "By month")], "kind");
+    private readonly Segmented<string> _by = Segments([("kind", "By kind"), ("month", "By month"), ("words", "As I describe")], "kind");
     private readonly CheckBox _screenshots = Check("Screenshots in a folder of their own", true);
     private readonly CheckBox _invoices = Check("Invoices and receipts in a folder of their own", true);
     private readonly CheckBox _rename = Check("Rename photos after the moment they were taken", false);
@@ -86,7 +93,29 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
     private readonly StackPanel _kindOptions = new();
     private readonly TextBlock _summary;
 
-    public OrganizeFolderWindow(ToolInfo tool, FolderContents contents, JobRunner jobs, ScreenPoint at) : base(tool, contents, jobs, at)
+    // As I describe.
+    private readonly StackPanel _words = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBox _request = new()
+    {
+        AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 140, MaxLength = 600,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8, 7, 8, 7), Margin = new Thickness(0, 6, 0, 0),
+    };
+    private readonly ModelPanel _writer = new(OrganizeByWords.Models) { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock _where = Text("", "Petal.Caption");
+    private readonly TextBlock _status = Text("", "Petal.Caption");
+    private readonly StackPanel _plan = new() { Margin = new Thickness(0, 12, 0, 0) };
+    private IReadOnlyList<SortRule>? _rules;
+    private Dictionary<string, IReadOnlyList<SortedFile>>? _looked;
+    private readonly HashSet<int> _off = [];
+    private readonly HashSet<string> _kept = new(StringComparer.OrdinalIgnoreCase);
+    private string _planned = "";
+    private bool _planSubfolders;
+    private CancellationTokenSource? _cts;
+
+    /// <summary>The most files listed under a rule, each with a box to keep it where it is.</summary>
+    private const int Listed = 200;
+
+    public OrganizeFolderWindow(ToolInfo tool, FolderContents contents, JobRunner jobs, ScreenPoint at) : base(tool, contents, jobs, at, 460)
     {
         // History can put it back only when a history is kept (Settings).
         Body.Children.Add(Text(SettingsStore.Current.KeepHistory
@@ -97,8 +126,21 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
         _kindOptions.Children.Add(_invoices);
         _kindOptions.Children.Add(Text("Invoices are recognised by reading the text of PDFs and photos, which takes a little longer.", "Petal.Caption").WithMarginT(4));
         Body.Children.Add(_kindOptions);
+
+        var hint = Text("Say how you want it sorted, in your own words. For example: invoices in one folder, photos by year, and leave the rest as it is.", "Petal.Caption");
+        hint.Margin = new Thickness(0, 12, 0, 0);
+        _words.Children.Add(hint);
+        _words.Children.Add(_request);
+        _words.Children.Add(_writer);
+        _where.Margin = new Thickness(0, 6, 0, 0);
+        _words.Children.Add(_where);
+        _status.Margin = new Thickness(0, 8, 0, 0);
+        _words.Children.Add(_status);
+        _words.Children.Add(_plan);
+        // Subfolders change the plan: they come before it.
         Body.Children.Add(_rename);
         Body.Children.Add(_subfolders);
+        Body.Children.Add(_words);
         _summary = Text("", "Petal.Caption");
         _summary.TextWrapping = TextWrapping.Wrap;
         _summary.Margin = new Thickness(0, 14, 0, 0);
@@ -106,14 +148,32 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
         _by.Changed += _ => Sync();
         _subfolders.Checked += (_, _) => Sync();
         _subfolders.Unchecked += (_, _) => Sync();
+        _request.TextChanged += (_, _) => SyncButton();
+        _writer.Ready += Sync;
+        _writer.Switched += Sync;
         PrimaryButton.Content = L.T("Organize");
-        PrimaryButton.Click += (_, _) => Apply();
+        PrimaryButton.Click += (_, _) => Primary();
+        Closed += (_, _) => _cts?.Cancel();
         Sync();
     }
+
+    private bool ByWords => _by.Value == "words";
+
+    /// <summary>A plan is shown, made for what the box says now and the same files.</summary>
+    private bool Planned => _rules is not null && _planned == _request.Text.Trim() && _planSubfolders == On(_subfolders);
 
     private void Sync()
     {
         _kindOptions.Visibility = _by.Value == "kind" ? Visibility.Visible : Visibility.Collapsed;
+        _words.Visibility = ByWords ? Visibility.Visible : Visibility.Collapsed;
+        _rename.Visibility = ByWords ? Visibility.Collapsed : Visibility.Visible;
+        _summary.Visibility = ByWords ? Visibility.Collapsed : Visibility.Visible;
+        _writer.Wanted = ByWords;
+        _where.Text = CloudAi.CanWrite ? L.F("What the folder holds (names, types and dates, never the files) goes to {0}, on your own API key.", CloudAi.Name(CloudAi.Writing!.Provider))
+            : L.T("It runs on this PC: nothing about the folder leaves it.");
+        SyncButton();
+        if (ByWords)
+            return;
         var files = AllFiles(On(_subfolders));
         if (_by.Value == "month")
         {
@@ -132,6 +192,263 @@ public sealed class OrganizeFolderWindow : FolderToolWindow
         _summary.Text = parts.Count == 0 ? L.T("There are no files to sort.") : string.Join(" · ", parts);
     }
 
+    private void SyncButton()
+    {
+        if (!ByWords)
+        {
+            PrimaryButton.Content = L.T("Organize");
+            PrimaryButton.IsEnabled = true;
+            return;
+        }
+        bool planned = Planned;
+        PrimaryButton.Content = L.T(planned ? "Organize" : "Make a Plan");
+        PrimaryButton.IsEnabled = _cts is null && (planned ? Moves().Count > 0 : _request.Text.Trim().Length > 0 && (_writer.IsReady || OrganizeByWords.Ready));
+        _plan.Opacity = planned || _rules is null ? 1 : 0.45;
+    }
+
+    private void Primary()
+    {
+        if (!ByWords)
+            Apply();
+        else if (Planned)
+            ApplyPlan();
+        else
+            _ = MakePlanAsync();
+    }
+
+    // ---- As I describe ----
+
+    /// <summary>For tests: making the plan, once asked for.</summary>
+    internal Task? Planning { get; private set; }
+
+    /// <summary>For tests: moving the files of the plan, once asked for.</summary>
+    internal Task? Organizing { get; private set; }
+
+    internal TextBox RequestBox => _request;
+
+    internal bool IncludeSubfolders
+    {
+        set => _subfolders.IsChecked = value;
+    }
+
+    internal void Describe() => _by.Value = "words";
+
+    internal void Press() => Primary();
+
+    private Task MakePlanAsync() => Planning = MakePlanCoreAsync();
+
+    private async Task MakePlanCoreAsync()
+    {
+        var request = _request.Text.Trim();
+        bool subfolders = On(_subfolders);
+        var roots = Contents.Folders;
+        var files = roots.ToDictionary(r => r, r => (IReadOnlyList<string>)FilesOf(r, subfolders).Select(f => f.Path).ToList(), StringComparer.OrdinalIgnoreCase);
+        var all = files.Values.SelectMany(f => f).ToList();
+        if (all.Count == 0)
+        {
+            _status.Text = L.T("There are no files to sort.");
+            return;
+        }
+        using var cts = new CancellationTokenSource();
+        _cts = cts;
+        _plan.Children.Clear();
+        _rules = null;
+        SyncButton();
+        try
+        {
+            _status.Text = L.T("The AI model is writing the rules…");
+            var rules = await OrganizeByWords.RulesAsync(roots[0], all, request, cts.Token);
+            _status.Text = L.T("Seeing where each file goes…");
+            var looked = new Dictionary<string, IReadOnlyList<SortedFile>>(StringComparer.OrdinalIgnoreCase);
+            var settings = SettingsStore.Current.Conversion;
+            int done = 0;
+            foreach (var root in roots)
+            {
+                int before = done;
+                var progress = new Progress<double>(p => _status.Text = L.F("Seeing where each file goes… {0}%", (int)(100 * (before + p * files[root].Count) / all.Count)));
+                looked[root] = await Task.Run(() => OrganizeByWords.LookAsync(files[root], rules, Jobs.Converters, settings, progress, cts.Token), cts.Token);
+                done += files[root].Count;
+            }
+            ShowPlan(rules, looked, request, subfolders);
+        }
+        catch (OperationCanceledException)
+        {
+            _status.Text = "";
+        }
+        catch (Exception ex) when (ex is SortRulesException or InvalidOperationException or IOException or System.Net.Http.HttpRequestException)
+        {
+            _status.Text = L.T("That didn't work.") + " " + L.T(ex.Message);
+        }
+        finally
+        {
+            _cts = null;
+            SyncButton();
+        }
+    }
+
+    /// <summary>Shows where the files would go, rule by rule; each rule and each file can be left out.</summary>
+    internal void ShowPlan(IReadOnlyList<SortRule> rules, Dictionary<string, IReadOnlyList<SortedFile>> looked, string request, bool subfolders)
+    {
+        _rules = rules;
+        _looked = looked;
+        _planned = request;
+        _planSubfolders = subfolders;
+        _off.Clear();
+        _kept.Clear();
+        Redraw();
+        SyncButton();
+    }
+
+    private IReadOnlyList<SortMove> AllMoves(out int staying)
+    {
+        var moves = new List<SortMove>();
+        staying = 0;
+        foreach (var (root, files) in _looked!)
+        {
+            var plan = OrganizeByWords.Plan(root, files, _rules!, _off);
+            moves.AddRange(plan.Moves);
+            staying += plan.Staying;
+        }
+        return moves;
+    }
+
+    /// <summary>The moves the user kept: rules on, files not unticked.</summary>
+    private List<SortMove> Moves() => _rules is null ? [] : AllMoves(out _).Where(m => !_kept.Contains(m.From)).ToList();
+
+    private void Redraw()
+    {
+        _plan.Children.Clear();
+        var moves = AllMoves(out int staying);
+        int moving = moves.Count(m => !_kept.Contains(m.From));
+        staying += moves.Count - moving;
+        _status.Text = moving == 0 ? L.T("No file would move: every file is where these rules put it, or no rule takes it.")
+            : L.P(moving, "{0} file would move", "{0} files would move") + " · " + L.P(staying, "{0} file stays where it is", "{0} files stay where they are");
+        for (int i = 0; i < _rules!.Count; i++)
+        {
+            int index = i;
+            var rule = _rules[i];
+            var mine = moves.Where(m => m.Rule == i).ToList();
+            var head = new CheckBox
+            {
+                IsChecked = !_off.Contains(i),
+                Margin = new Thickness(0, 8, 0, 0),
+                Content = new TextBlock { Text = Into(rule, mine) + " · " + (_off.Contains(i) ? L.T("off") : L.P(mine.Count, "{0} file", "{0} files")), TextWrapping = TextWrapping.Wrap },
+            };
+            head.Checked += (_, _) => { _off.Remove(index); Redraw(); SyncButton(); };
+            head.Unchecked += (_, _) => { _off.Add(index); Redraw(); SyncButton(); };
+            _plan.Children.Add(head);
+            var conditions = Conditions(rule);
+            if (conditions.Length > 0)
+                _plan.Children.Add(Text(conditions, "Petal.Caption").WithMarginT(2));
+            if (mine.Count == 0)
+                continue;
+            var list = new StackPanel { Margin = new Thickness(26, 2, 0, 0) };
+            foreach (var move in mine.Take(Listed))
+            {
+                var root = _looked!.Keys.First(r => move.From.StartsWith(r, StringComparison.OrdinalIgnoreCase));
+                var file = new CheckBox
+                {
+                    IsChecked = !_kept.Contains(move.From),
+                    Margin = new Thickness(0, 3, 0, 0),
+                    Content = new TextBlock { Text = Row(root, move), TextTrimming = TextTrimming.CharacterEllipsis },
+                };
+                file.Checked += (_, _) => { _kept.Remove(move.From); Redraw(); SyncButton(); };
+                file.Unchecked += (_, _) => { _kept.Add(move.From); Redraw(); SyncButton(); };
+                list.Children.Add(file);
+            }
+            if (mine.Count > Listed)
+                list.Children.Add(Text(L.F("and {0} more", mine.Count - Listed), "Petal.Caption").WithMarginT(3));
+            _plan.Children.Add(new Expander { Header = L.T("Files"), Content = list, Margin = new Thickness(26, 2, 0, 0), IsExpanded = _rules.Count == 1 || moves.Count <= 12 });
+        }
+    }
+
+    /// <summary>
+    /// Where a rule puts its files: the folders themselves where it names them by year, month or kind ("Photos › 2022",
+    /// "Photos › 2023" and how many more), never "{year}".
+    /// </summary>
+    private string Into(SortRule rule, IReadOnlyList<SortMove> mine)
+    {
+        static string Shown(string folder) => folder.Replace("/", " › ").Replace("\\", " › ");
+        if (!rule.Folder.Contains('{'))
+            return L.F("Into “{0}”", Shown(rule.Folder));
+        var folders = mine.Select(m =>
+        {
+            var root = _looked!.Keys.First(r => m.From.StartsWith(r, StringComparison.OrdinalIgnoreCase));
+            return Path.GetRelativePath(root, Path.GetDirectoryName(m.To)!);
+        }).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        if (folders.Count == 0)
+            return L.F("Into “{0}”", Shown(Regex.Replace(rule.Folder, @"/?\{(year|month|kind)\}", "", RegexOptions.IgnoreCase)));
+        var named = string.Join(L.IsRightToLeft ? "، " : ", ", folders.Take(3).Select(Shown));
+        return L.F("Into “{0}”", named) + (folders.Count > 3 ? " " + L.F("and {0} more", folders.Count - 3) : "");
+    }
+
+    /// <summary>
+    /// A file and where it goes: "Day 2 › beach.jpg → Photos › 2022", with its new name only when a number had to be added.
+    /// Right to left, each name is held in its own direction, so a Latin name and an Arabic folder don't run into each other.
+    /// </summary>
+    private static string Row(string root, SortMove move)
+    {
+        static string Held(string part) => !L.IsRightToLeft ? part
+            : part.FirstOrDefault(char.IsLetterOrDigit) is var c && c is >= '\u0590' and <= '\u08FF' ? "\u202B" + part + "\u202C" : "\u202A" + part + "\u202C";
+        static string Path(string relative) => string.Join(" › ", relative.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Select(Held));
+        var from = System.IO.Path.GetRelativePath(root, move.From);
+        var to = System.IO.Path.GetRelativePath(root, move.To);
+        bool renamed = !string.Equals(System.IO.Path.GetFileName(move.From), System.IO.Path.GetFileName(move.To), StringComparison.Ordinal);
+        var folder = System.IO.Path.GetDirectoryName(to) ?? "";
+        return Path(from) + (L.IsRightToLeft ? "  ←  " : "  →  ") + Path(renamed ? to : folder);
+    }
+
+    /// <summary>What a rule asks, in the interface's words.</summary>
+    private static string Conditions(SortRule rule)
+    {
+        var parts = new List<string>();
+        var comma = L.IsRightToLeft ? "، " : ", ";
+        if (rule.Kinds.Count > 0)
+            parts.Add(string.Join(comma, rule.Kinds.Select(k => L.T(OrganizeByWords.KindFolder(k)))));
+        if (rule.Extensions.Count > 0)
+            parts.Add(string.Join(comma, rule.Extensions));
+        if (rule.NameWords.Count > 0)
+            parts.Add(L.F("name has: {0}", string.Join(comma, rule.NameWords)));
+        if (rule.TextWords.Count > 0)
+            parts.Add(L.F("text has: {0}", string.Join(comma, rule.TextWords)));
+        if (rule.After is { } after)
+            parts.Add(L.F("from {0}", after.ToString("d", L.Culture)));
+        if (rule.Before is { } before)
+            parts.Add(L.F("before {0}", before.ToString("d", L.Culture)));
+        if (rule.LargerMb is { } larger)
+            parts.Add(L.F("over {0} MB", larger.ToString("0.#", L.Culture)));
+        if (rule.SmallerMb is { } smaller)
+            parts.Add(L.F("under {0} MB", smaller.ToString("0.#", L.Culture)));
+        return parts.Count == 0 ? L.T("every other file") : string.Join(" · ", parts);
+    }
+
+    private void ApplyPlan()
+    {
+        var moves = Moves();
+        if (moves.Count == 0)
+            return;
+        var roots = _looked!.Keys.ToList();
+        int moved = 0, left = 0;
+        Close();
+        var work = roots.Select(root => new WorkItem(root, FolderContents.NameOf(root), (p, ct) =>
+        {
+            var mine = moves.Where(m => m.From.StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
+            var stayed = new List<string>();
+            var made = new List<string>();
+            var done = OrganizeByWords.Apply(mine, stayed, made, p, ct);
+            Interlocked.Add(ref moved, done.Count);
+            Interlocked.Add(ref left, stayed.Count);
+            // Kept as renames, so undoing moves everything back (never into the Recycle Bin).
+            if (done.Count > 0)
+                History.Add(L.F("Organized {0}", FolderContents.NameOf(root)), done.Select(m => m.From).ToList(), [], done.Select(m => new RenamedPath(m.From, m.To)).ToList(), folders: made);
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult((IReadOnlyList<string>)[]);
+        })).ToList();
+        Organizing = Jobs.RunAsync("Organizing", "Folder organized", work, At, _ =>
+            L.P(moved, "{0} file moved", "{0} files moved") + (left == 0 ? "" : " · " + L.P(left, "{0} file is open in another program and stayed", "{0} files are open in another program and stayed")));
+    }
+
+    // ---- By kind, by month ----
     private void Apply()
     {
         bool byMonth = _by.Value == "month", subfolders = On(_subfolders), rename = On(_rename);

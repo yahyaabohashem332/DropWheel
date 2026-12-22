@@ -1600,12 +1600,12 @@
  },
  "tool:OrganizeFolder": {
   "category": "folders",
-  "summary": "Trie les fichiers d'un dossier dans des dossiers par type ou par mois, avec les captures d'écran et les factures à part.",
-  "details": "Organiser le dossier déplace les fichiers à l'intérieur du dossier déposé ; rien n'est copié ni supprimé, et l'Historique peut tout remettre en place. Le tri Par type crée des dossiers comme Images, Vidéos, Musique, Documents, Archives et Installateurs, avec « Les captures d'écran dans un dossier à part » et « Les factures et reçus dans un dossier à part » (les deux activés ; les factures sont repérées en lisant le texte des PDF et des photos), et les autres fichiers restent où ils sont. Par mois range les fichiers dans des dossiers par année et par mois (2024 › 2024-07) : les photos selon le jour de leur prise de vue, le reste selon le jour de leur dernière modification. Vous pouvez aussi renommer les photos d'après le moment de leur prise de vue (2024-07-15 18.30.05) et inclure les fichiers des sous-dossiers (les deux désactivés au départ) ; un résumé indique combien de fichiers vont où avant que vous appuyiez sur Organiser.",
-  "how": "Faites glisser le dossier, appuyez sur Ctrl et déposez-le sur ORGANISER ; choisissez Par type ou Par mois et appuyez sur Organiser.",
+  "summary": "Trie les fichiers d'un dossier dans des dossiers par type ou par mois, avec les captures d'écran et les factures à part, ou comme vous le décrivez avec vos mots.",
+  "details": "Organiser le dossier déplace les fichiers à l'intérieur du dossier déposé ; rien n'est copié ni supprimé, et l'Historique peut tout remettre en place. Le tri Par type crée des dossiers comme Images, Vidéos, Musique, Documents, Archives et Installateurs, avec « Les captures d'écran dans un dossier à part » et « Les factures et reçus dans un dossier à part » (les deux activés ; les factures sont repérées en lisant le texte des PDF et des photos), et les autres fichiers restent où ils sont. Par mois range les fichiers dans des dossiers par année et par mois (2024 › 2024-07) : les photos selon le jour de leur prise de vue, le reste selon le jour de leur dernière modification. Vous pouvez aussi renommer les photos d'après le moment de leur prise de vue (2024-07-15 18.30.05) et inclure les fichiers des sous-dossiers (les deux désactivés au départ) ; un résumé indique combien de fichiers vont où avant que vous appuyiez sur Organiser. Comme je le décris vous permet de dire ce que vous voulez avec vos mots, par exemple « les factures dans un dossier, les photos par année, le reste tel quel » : le modèle d'IA, sur ce PC ou avec votre propre clé API, ne voit que ce que contient le dossier (combien de fichiers de chaque type, leurs années et quelques noms, jamais les fichiers) et écrit des règles, pas des déplacements. DropWheel vérifie chaque règle (rien ne sort du dossier, rien n'est supprimé ni écrasé : un numéro est ajouté quand un nom est pris), puis Faire un plan montre chaque règle avec le nombre de fichiers qu'elle prend et où irait chaque fichier. Décochez une règle ou un seul fichier pour l'écarter, puis appuyez sur Organiser. Un fichier ouvert dans un autre programme reste à sa place et est cité sur la carte, et l'annuler dans l'Historique remet chaque fichier à sa place et retire les dossiers créés.",
+  "how": "Faites glisser le dossier, appuyez sur Ctrl et déposez-le sur ORGANISER ; choisissez Par type ou Par mois et appuyez sur Organiser. Ou choisissez Comme je le décris, dites ce que vous voulez, appuyez sur Faire un plan, relisez-le et appuyez sur Organiser.",
   "worksOn": "Un dossier déposé (ou plusieurs).",
   "examples": [
-   "Un dossier Téléchargements en désordre de 600 fichiers trié en Images, Documents, Installateurs et Factures.",
+   "Un dossier Téléchargements trié comme vous l'avez dit : « les factures dans un dossier, les photos par année, le reste tel quel ».",
    "Une sauvegarde de téléphone de 3 000 photos rangée dans des dossiers par année et par mois.",
    "Un bureau plein de captures d'écran déplacées dans un dossier Captures d'écran à part."
   ],
@@ -1619,7 +1619,9 @@
    "trier des photos",
    "dossier factures",
    "dossier captures d'écran",
-   "rangement de fichiers"
+   "rangement de fichiers",
+   "trier comme je le décris",
+   "organiser avec l'ia"
   ]
  },
  "tool:FolderPdf": {
