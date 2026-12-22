@@ -22,6 +22,8 @@ internal sealed record PdfWord(string Text, double Left, double Right, double To
     public int? Color { get; init; }
     /// <summary>Whether a space comes before the word where its line's reading order differs from its order on the page.</summary>
     public bool? SpaceBefore { get; init; }
+    /// <summary>The file lays out a slash between numbers in Arabic text as it does a hyphen (Word does).</summary>
+    public bool SlashSeparates { get; init; }
 }
 
 internal sealed record PdfPicture(double Left, double Top, double Right, double Bottom, ImageData Image);
@@ -59,12 +61,15 @@ internal static class PdfContent
         using (var pdf = PigDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true }))
         {
             var info = pdf.Information;
+            var slash = SlashSeparates(pdf);
             metadata.Title = Clean(info.Title);
             metadata.Author = Clean(info.Author);
             metadata.Subject = Clean(info.Subject);
             metadata.Keywords = Clean(info.Keywords);
 
             var count = pdf.NumberOfPages;
+            // Read from the fonts themselves only when a page's text turns out to be glyph numbers.
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? glyphText = null;
             for (var n = 1; n <= count; n++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -80,7 +85,13 @@ internal static class PdfContent
                     needsOcr.Add(n - 1);
                     continue;
                 }
-                var content = ReadPage(page, n - 1, options);
+                var content = ReadPage(page, n - 1, options, slashSeparates: slash);
+                if (Unreadable(content))
+                {
+                    glyphText ??= PdfGlyphText.Read(bytes);
+                    if (glyphText.Count > 0)
+                        content = ReadPage(page, n - 1, options, glyphText, slash);
+                }
                 pages.Add(content);
                 var letters = content.Words.Sum(w => w.Text.Count(char.IsLetterOrDigit));
                 if (letters < 8)
@@ -99,6 +110,7 @@ internal static class PdfContent
                 progress?.Report(0.5 + 0.5 * ++done / needsOcr.Count);
             }
         }
+        PdfArabicLetters.Tidy(pages);
         progress?.Report(1);
         return (pages, metadata);
     }
@@ -111,13 +123,56 @@ internal static class PdfContent
         using var pdf = PigDocument.Open(File.ReadAllBytes(path), new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
         if (index < 0 || index >= pdf.NumberOfPages)
             return new PdfPageContent { Index = index, Width = 612, Height = 792 };
-        return ReadPage(pdf.GetPage(index + 1), index, new PdfContentOptions { Ocr = false, Pictures = false });
+        return ReadPage(pdf.GetPage(index + 1), index, new PdfContentOptions { Ocr = false, Pictures = false }, slashSeparates: SlashSeparates(pdf));
     }
 
     /// <summary>One page of an open document, its words only.</summary>
     internal static PdfPageContent ReadPageWords(Page page, int index) => ReadPage(page, index, new PdfContentOptions { Ocr = false, Pictures = false });
 
-    private static PdfPageContent ReadPage(Page page, int index, PdfContentOptions options)
+    /// <summary>
+    /// Text that is not what its fonts draw: most of it signs (Word's codes without their map read as "(%'&$#"), or a
+    /// letter no writing would put there: Greek, Coptic, Lao or rare Latin letters among Arabic ones (glyph numbers
+    /// read as characters, "ϡΎόϟ"; MuPDF's map giving "Ǆ" for lam), control characters or private ones.
+    /// </summary>
+    internal static bool Unreadable(PdfPageContent content)
+    {
+        int total = 0, signs = 0;
+        foreach (var word in content.Words)
+        {
+            bool rtl = word.Text.Any(PdfReadingOrder.IsRtlLetter);
+            foreach (var c in word.Text)
+            {
+                if (char.IsWhiteSpace(c))
+                    continue;
+                total++;
+                if (char.IsControl(c) || c is >= '\uE000' and <= '\uF8FF')
+                    return true;
+                if (rtl && c is >= '\u0180' and <= '\u02FF' or >= '\u0370' and <= '\u03FF' or >= '\u0E00' and <= '\u0EFF')
+                    return true;
+                if (c < '\u0080' && !char.IsLetterOrDigit(c) || c is >= '\u0370' and <= '\u03FF')
+                    signs++;
+            }
+        }
+        return total >= 20 && signs * 2 > total;
+    }
+
+    /// <summary>Whether Microsoft Word wrote the file, which lays out a slash between numbers in Arabic text as a hyphen.</summary>
+    private static bool SlashSeparates(PigDocument pdf)
+    {
+        try
+        {
+            var info = pdf.Information;
+            bool Word(string? s) => s is not null && s.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) && s.Contains("Word", StringComparison.OrdinalIgnoreCase);
+            return Word(info.Producer) || Word(info.Creator);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    private static PdfPageContent ReadPage(Page page, int index, PdfContentOptions options,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? glyphText = null, bool slashSeparates = false)
     {
         // PdfPig already gives positions on the page as displayed (its /Rotate applied, the
         // visible box's bottom-left at the origin, y up), with Width and Height to match.
@@ -130,7 +185,11 @@ internal static class PdfContent
         IEnumerable<Word> words;
         try
         {
-            words = page.GetWords();
+            // Arabic, and text read from the fonts, have their letters mended first (see PdfArabicLetters).
+            var letters = page.Letters;
+            words = glyphText is { Count: > 0 } || letters.Any(l => l.Value.Any(PdfReadingOrder.IsRtlLetter))
+                ? UglyToad.PdfPig.Util.DefaultWordExtractor.Instance.GetWords(PdfArabicLetters.Repair(letters, glyphText))
+                : page.GetWords();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -155,10 +214,9 @@ internal static class PdfContent
             var ordered = rtl ? letters.OrderByDescending(l => l.StartBaseLine.X).ToList() : letters;
             // Digits and Latin letters inside an Arabic word ("2019م", "بـ15") still read from the left.
             if (letters.Any(l => l.Value.Length > 0 && PdfReadingOrder.IsRtlLetter(l.Value[0])))
-                ordered = LeftToRightRuns(letters.OrderByDescending(l => l.StartBaseLine.X).ToList());
-            var text = string.Concat(ordered.Select(l => l.Value));
-            if (rtl)
-                text = Bidi.NormalizeExtracted(text);
+                ordered = LeftToRightRuns(letters.OrderByDescending(l => l.StartBaseLine.X).ToList(), slashSeparates);
+            // Presentation forms (MuPDF's "ﻡ" after a date) are letters whichever way the word reads.
+            var text = Bidi.NormalizeExtracted(string.Concat(ordered.Select(l => l.Value)));
             text = text.Replace('\u00A0', ' ').Trim();
             if (text.Length == 0)
                 continue;
@@ -172,7 +230,7 @@ internal static class PdfContent
             var name = letters[0].FontName ?? font?.Name ?? "";
             var bold = font?.IsBold == true || HasWeight(name);
             var italic = font?.IsItalic == true || name.Contains("Italic", StringComparison.OrdinalIgnoreCase) || name.Contains("Oblique", StringComparison.OrdinalIgnoreCase);
-            content.Words.Add(new PdfWord(text, left, right, top, bottom, size, bold, italic, StripSubset(name)) { Color = ColorOf(letters[0]) });
+            content.Words.Add(new PdfWord(text, left, right, top, bottom, size, bold, italic, StripSubset(name)) { Color = ColorOf(letters[0]), SlashSeparates = slashSeparates });
         }
 
         try
@@ -202,8 +260,12 @@ internal static class PdfContent
         return content;
     }
 
-    /// <summary>Letters from the right, with each run of digits or Latin letters (and the signs inside it) put back to read from the left.</summary>
-    private static List<Letter> LeftToRightRuns(List<Letter> fromRight)
+    /// <summary>
+    /// Letters from the right, with each run of Latin letters (and the signs inside it) put back to read from the left, and
+    /// each number: in a run of numbers and signs only, the numbers read from the left and the run from the right, as an
+    /// Arabic word lays them out (see <see cref="PdfReadingOrder.Numbers"/>).
+    /// </summary>
+    private static List<Letter> LeftToRightRuns(List<Letter> fromRight, bool slashSeparates)
     {
         bool Rtl(Letter l) => l.Value.Length > 0 && Bidi.IsRtlChar(l.Value[0]);
         bool Strong(Letter l) => l.Value.Length > 0 && char.IsLetterOrDigit(l.Value[0]) && !Rtl(l);
@@ -215,7 +277,20 @@ internal static class PdfContent
             for (int j = i + 1; j < fromRight.Count && !Rtl(fromRight[j]); j++)
                 if (Strong(fromRight[j]))
                     end = j;
-            fromRight.Reverse(i, end - i + 1);
+            var run = fromRight.GetRange(i, end - i + 1);
+            if (run.All(l => l.Value.Length == 1 && !char.IsLetter(l.Value[0])))
+            {
+                // From the left as shown, then its parts from the right.
+                run.Reverse();
+                var visual = string.Concat(run.Select(l => l.Value));
+                var parts = PdfReadingOrder.NumberParts(visual, slashSeparates);
+                parts.Reverse();
+                var read = parts.SelectMany(p => run.GetRange(p.Start, p.Length)).ToList();
+                for (int k = 0; k < read.Count; k++)
+                    fromRight[i + k] = read[k];
+            }
+            else
+                fromRight.Reverse(i, end - i + 1);
             i = end;
         }
         return fromRight;
@@ -358,10 +433,18 @@ internal static class PdfContent
             page.Words.Clear();
             page.Pictures.Clear();
             page.Scanned = true;
-            // A line's font size is estimated from its tallest word (ink height is ~0.9 em with descenders).
-            foreach (var line in words.GroupBy(w => w.Line))
+            // A line's font size is estimated from its tallest word (ink height is ~0.9 em with descenders). A line whose
+            // letters happen to reach neither up nor down ("العملاء.") measures a fifth smaller than its paragraph: sizes
+            // within a quarter of the page's usual one are taken as that one.
+            var lines = words.GroupBy(w => w.Line).ToList();
+            var sizes = lines.Select(l => (Size: l.Max(w => w.Height) / scale / 0.9, Weight: l.Sum(w => w.Text.Length))).ToList();
+            var usual = sizes.Count == 0 ? 0 : sizes.OrderBy(s => s.Size).SkipWhile((s, k) => sizes.OrderBy(t => t.Size).Take(k + 1).Sum(t => t.Weight) * 2 < sizes.Sum(t => t.Weight)).First().Size;
+            for (int n = 0; n < lines.Count; n++)
             {
-                var size = line.Max(w => w.Height) / scale / 0.9;
+                var line = lines[n];
+                var size = sizes[n].Size;
+                if (usual > 0 && size > 0.75 * usual && size < 1.25 * usual)
+                    size = usual;
                 var top = line.Min(w => w.Y) / scale;
                 var bottom = line.Max(w => w.Y + w.Height) / scale;
                 var center = (top + bottom) / 2;

@@ -4298,5 +4298,10 @@ internal static class Arabic
         ["What's inside reads each file on this PC: a document's title, an invoice's number and sender, a screenshot's words, what a photo shows, a recording's title or first sentence."] = "«المحتوى» يقرأ كل ملف على هذا الجهاز: عنوان المستند، ورقم الفاتورة ومُصدرها، وكلمات لقطة الشاشة، وما تُظهره الصورة، وعنوان التسجيل أو أول جملة فيه.",
         ["Names in"] = "لغة الأسماء",
         ["Each file's own language"] = "لغة كل ملف",
+        ["FIX ARABIC"] = "المقلوب",
+        ["Fix Broken Arabic"] = "أصلح النص العربي المقلوب",
+        ["Arabic copied from a PDF that comes out backwards (مالسلا), in shaped letters or with its letters apart, put right. Text that isn't broken stays as it is."] = "النص العربي المنسوخ من PDF فيخرج مقلوبًا (مالسلا)، أو بأشكال الحروف المعزولة، أو بحروف مفرّقة، يعود سليمًا. والنص السليم يبقى كما هو.",
+        ["Nothing looks broken"] = "لا يبدو فيه خلل",
+        ["It reads right, or can't be told for sure."] = "يُقرأ سليمًا، أو لا يُعرف المقصود يقينًا.",
     };
 }

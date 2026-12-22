@@ -1009,6 +1009,8 @@ internal static partial class DesignSnapshots
         ("progresscard", () => Hud.HudCard.ProgressForSnapshot("Adding captions", "lesson.mp4 · 37%", 0.37)),
         ("savedshot", () => Hud.HudCard.SavedForSnapshot("Screenshot saved and copied", Path.Combine(Wheels.Screenshots.Folder, "Screenshot 2026-10-23 09.41.12.png"))),
         ("guidecard", () => Guide.GuideCard.ForSnapshot("tool:Compress")),
+        ("fixarabiccard", () => Hud.HudCard.DoneForSnapshot("Nothing looks broken", "It reads right, or can't be told for sure.")),
+        ("fixarabicguide", () => Guide.GuideCard.ForSnapshot("do:text.fixarabic")),
         ("savedrecording", () => Hud.HudCard.SavedForSnapshot("Recording saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Recording 2026-10-23 09.42.30.mp4"), Localization.L.T("The camera couldn't be added; the recording is saved without it."))),
         ("timer", Private<Screen.TimerWindow>),
         ("timerrunning", () => Screen.TimerWindow.ForSnapshot(TimeSpan.FromMinutes(5))),

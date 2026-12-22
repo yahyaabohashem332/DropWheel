@@ -19,7 +19,7 @@ public partial class LocalizationTests
     private static readonly HashSet<string> NotTranslated = new(StringComparer.Ordinal)
     {
         // The support address and the subject of a report, which the developer reads; a sample for a snapshot.
-        "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.",
+        "supportdropwheel@gmail.com", "AI content", "a problem", "Pasaremos el lanzamiento al próximo jueves.", "do:text.fixarabic",
         // A damaged PDF's bytes, for the password window's snapshot.
         "%PDF-1.7", "cut short",
         // A camera's name found in a photo, for Check Before Sending's snapshot.

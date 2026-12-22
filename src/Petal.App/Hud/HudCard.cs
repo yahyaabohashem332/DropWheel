@@ -150,6 +150,20 @@ public sealed class HudCard : Window
         return card;
     }
 
+    /// <summary>For design snapshots: a card that ended well, built but not shown.</summary>
+    internal static HudCard DoneForSnapshot(string title, string subtitle)
+    {
+        var card = new HudCard();
+        card._finished = true;
+        card._title.Text = Localization.L.T(title);
+        card._subtitle.Text = Localization.L.T(subtitle);
+        card._indeterminate = false;
+        card._fill.Width = CardWidth - 64;
+        card.ShowBadge(success: true);
+        card._badge.RenderTransform = Transform.Identity;
+        return card;
+    }
+
     /// <summary>For design snapshots: a card part way through its work, built but not shown.</summary>
     internal static HudCard ProgressForSnapshot(string title, string subtitle, double fraction)
     {

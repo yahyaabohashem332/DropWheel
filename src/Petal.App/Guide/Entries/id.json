@@ -3975,6 +3975,27 @@
    "angka arab-indik"
   ]
  },
+ "do:text.fixarabic": {
+  "category": "text",
+  "summary": "Membetulkan teks Arab yang dirusak PDF atau program lama: huruf terbalik (مالسلا untuk السلام), bentuk presentasi huruf, atau huruf yang terpisah-pisah.",
+  "details": "Pilih teks Arab yang rusak di aplikasi mana pun, lalu pilih PERBAIKI ARAB. Teks yang disimpan sebagaimana digambar, dari kiri, dikembalikan ke urutan baca; kata Latin, alamat email, dan angka seperti 15/11/2026 tetap di arah yang benar, harakat tetap pada hurufnya, dan kurung yang terbalik dibetulkan. Huruf berbentuk yang diberikan sebagian PDF (ﺍﻟﺴﻼﻡ) menjadi huruf biasa, dan huruf yang terpisah (ا ل س ل ا م) disatukan menjadi kata di tempat jarak atau bentuknya menunjukkan akhir kata. Sebuah baris hanya dibalik jika kata-katanya sendiri menunjukkan bahwa ia terbalik (ة atau ى di awal kata, ال di akhir kata, huruf yang tersambung ke arah yang salah), atau jika sisa pilihan menunjukkannya dengan jelas. Teks Arab yang terbaca semestinya, atau yang tidak bisa dipastikan, dibiarkan persis apa adanya, dengan kartu yang mengatakannya. Hasilnya ditempel di atas pilihan, dan papan klip Anda dikembalikan sesudahnya.",
+  "how": "Pilih teksnya, tekan Ctrl+Win+Z (tanpa ada file yang dipilih), Tab ke roda Teks, buka grup RAPIKAN, lalu pilih PERBAIKI ARAB. Grup itu memuatnya jika antarmuka atau salah satu keyboard memakai aksara Arab; jika tidak, tambahkan di Pengaturan DropWheel di bawah Roda.",
+  "examples": [
+   "Paragraf yang disalin dari PDF lama terbaca ةسردملا ىلإ تبهذ: PERBAIKI ARAB menjadikannya ذهبت إلى المدرسة.",
+   "Teks yang ditempel dari situs web ke Word tampil dengan bentuk huruf terpisah yang tidak ditemukan pencarian: menjadi teks Arab biasa.",
+   "Judul yang terekstrak sebagai ا ل ت ق ر ي ر  ا ل س ن و ي menjadi التقرير السنوي."
+  ],
+  "worksOn": "Teks yang Anda pilih di aplikasi mana pun; bukan file.",
+  "keywords": [
+   "arab terbalik",
+   "teks arab rusak",
+   "salin arab dari pdf",
+   "perbaiki teks arab",
+   "huruf arab terpisah",
+   "bentuk presentasi",
+   "arab terbalik pdf"
+  ]
+ },
  "do:text.tidy": {
   "category": "text",
   "summary": "Membersihkan teks yang dipilih: spasi ganda, spasi di akhir baris, dan baris kosong berlebih dihapus.",

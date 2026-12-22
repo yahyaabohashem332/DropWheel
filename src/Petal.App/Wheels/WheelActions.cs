@@ -293,6 +293,7 @@ public static class WheelActions
         Text("text.sentence", "SENTENCE", "Sentence case", "pilcrow", "Only the first word of each sentence starts with a capital."),
         Text("text.diacritics", "TASHKEEL", "Remove Diacritics", "eraser", "Takes the harakat and tatweel off Arabic text."),
         Text("text.digits", "DIGITS", "Swap Digits", "hash", "Arabic digits ١٢٣ into 123, or the other way."),
+        Text("text.fixarabic", "FIX ARABIC", "Fix Broken Arabic", "flipH", "Arabic copied from a PDF that comes out backwards (مالسلا), in shaped letters or with its letters apart, put right. Text that isn't broken stays as it is."),
         Text("text.tidy", "TIDY", "Tidy Spaces", "tidyText", "Double spaces, spaces at line ends and extra empty lines taken out."),
         Text("text.count", "COUNT", "Count Words", "sigma", "Words, characters, lines and sentences in the selection."),
         Text("text.calculate", "CALCULATE", "Calculate", "calculator", "Works out a selected sum or unit conversion (12% of 340, 5 km in mi) and copies the answer."),

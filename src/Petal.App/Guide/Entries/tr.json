@@ -3959,6 +3959,28 @@
    "doğu arap rakamları"
   ]
  },
+ "do:text.fixarabic": {
+  "category": "text",
+  "summary": "Bir PDF'in ya da eski bir programın bozduğu Arapçayı düzeltir: ters harfler (السلام yerine مالسلا), şekilli harf biçimleri ya da ayrık harfler.",
+  "details": "Bozuk Arapçayı herhangi bir uygulamada seç ve ARAPÇAYI ONAR'ı seç. Soldan çizildiği gibi saklanan metin okuma sırasına döner; Latin kelimeler, e-posta adresleri ve 15/11/2026 gibi sayılar doğru yönde kalır, harekeler kendi harflerinde durur ve ters dönmüş parantezler düzelir. Bazı PDF'lerin verdiği şekilli harfler (ﺍﻟﺴﻼﻡ) sıradan harflere dönüşür; ayrık harfler (ا ل س ل ا م) ise boşlukların ya da biçimlerinin kelime sonlarını gösterdiği yerde birleştirilir. Bir satır yalnızca kendi kelimeleri ters olduğunu söylediğinde (kelime başında ة ya da ى, kelime sonunda ال, yanlış yöne bağlanmış harfler) ya da seçimin geri kalanı bunu açıkça söylediğinde çevrilir. Doğru okunan Arapça ya da kesin söylenemeyen metin olduğu gibi kalır ve bunu söyleyen bir kart çıkar. Sonuç seçimin yerine yapıştırılır, panon ardından eski hâline döner.",
+  "how": "Metni seç, Ctrl+Win+Z'ye bas (hiç dosya seçili değilken), Tab ile Metin çarkına geç, TOPARLA grubunu aç ve ARAPÇAYI ONAR'ı seç. Arayüz ya da bir klavye Arap alfabesi kullanıyorsa grupta yer alır; değilse DropWheel Ayarları'nda Çarklar altında ekle.",
+  "examples": [
+   "Eski bir PDF'ten kopyalanan paragraf ةسردملا ىلإ تبهذ diye okunuyor: ARAPÇAYI ONAR ذهبت إلى المدرسة yapar.",
+   "Bir web sitesinden Word'e yapıştırılan metin, aramanın bulamadığı ayrı şekilli harflerle görünüyor: sıradan Arapçaya dönüşür.",
+   "ا ل ت ق ر ي ر  ا ل س ن و ي diye çıkarılan bir başlık التقرير السنوي olur."
+  ],
+  "worksOn": "Herhangi bir uygulamada seçtiğin metin; dosya yok.",
+  "keywords": [
+   "ters arapça",
+   "bozuk arapça",
+   "arapça pdf kopyalama",
+   "arapça metni düzelt",
+   "ayrık arapça harfler",
+   "şekilli harfler",
+   "ters dönmüş arapça",
+   "arapça harf sırası"
+  ]
+ },
  "do:text.tidy": {
   "category": "text",
   "summary": "Seçili metni temizler: çift boşluklar, satır sonlarındaki boşluklar ve fazla boş satırlar kaldırılır.",

@@ -3861,6 +3861,27 @@
    "chiffres arabes orientaux"
   ]
  },
+ "do:text.fixarabic": {
+  "category": "text",
+  "summary": "Répare l’arabe qu’un PDF ou un vieux programme a abîmé : lettres à l’envers (مالسلا pour السلام), formes de présentation des lettres, ou lettres séparées.",
+  "details": "Sélectionnez l’arabe abîmé dans n’importe quelle application et choisissez RÉPARER L’ARABE. Le texte stocké tel qu’il est dessiné, depuis la gauche, est remis dans l’ordre de lecture ; les mots latins, les adresses e-mail et les nombres comme 15/11/2026 restent dans le bon sens, les signes diacritiques restent sur leurs lettres et les parenthèses inversées sont remises à l’endroit. Les lettres mises en forme que donnent certains PDF (ﺍﻟﺴﻼﻡ) deviennent des lettres ordinaires, et les lettres séparées (ا ل س ل ا م) sont rassemblées en mots là où les espaces ou leurs formes montrent la fin des mots. Une ligne n’est retournée que si ses propres mots disent qu’elle est à l’envers (ة ou ى en début de mot, l’article ال en fin de mot, des lettres liées dans le mauvais sens), ou si le reste de la sélection le dit clairement. L’arabe qui se lit comme il faut, ou le texte dont on ne peut être sûr, reste exactement tel quel, avec une carte qui le dit. Le résultat est collé à la place de la sélection, et votre Presse-papiers est remis en place ensuite.",
+  "how": "Sélectionnez le texte, appuyez sur Ctrl+Win+Z (sans fichier sélectionné), allez avec Tab jusqu'à la roue Texte, ouvrez le groupe ESPACES et choisissez RÉPARER L’ARABE. Le groupe le contient quand l'interface ou un clavier utilise l'écriture arabe ; sinon, ajoutez-le dans Paramètres de DropWheel, sous Roues.",
+  "examples": [
+   "Un paragraphe copié d’un ancien PDF se lit ةسردملا ىلإ تبهذ : RÉPARER L’ARABE donne ذهبت إلى المدرسة.",
+   "Un texte collé d’un site web dans Word s’affiche en formes de lettres séparées que la recherche ne trouve pas : il redevient de l’arabe ordinaire.",
+   "Un titre extrait sous la forme ا ل ت ق ر ي ر  ا ل س ن و ي devient التقرير السنوي."
+  ],
+  "worksOn": "Du texte que vous sélectionnez dans n'importe quelle application ; pas de fichiers.",
+  "keywords": [
+   "arabe à l’envers",
+   "arabe inversé",
+   "arabe abîmé",
+   "copier arabe pdf",
+   "réparer texte arabe",
+   "lettres arabes séparées",
+   "formes de présentation"
+  ]
+ },
  "do:text.tidy": {
   "category": "text",
   "summary": "Nettoie le texte sélectionné : doubles espaces, espaces en fin de ligne et lignes vides en trop retirés.",

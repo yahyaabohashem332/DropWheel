@@ -31,6 +31,7 @@ internal static class TextActions
         ["text.diacritics"] = TextTools.RemoveDiacritics,
         ["text.digits"] = TextTools.SwapDigits,
         ["text.tidy"] = TextTools.TidySpaces,
+        ["text.fixarabic"] = ArabicRepair.Fix,
     };
 
     public static async Task RunAsync(string id, WheelActionContext c)
@@ -48,7 +49,10 @@ internal static class TextActions
             var changed = change(text);
             if (changed == text)
             {
-                c.Host.Card(c.At, L.T("Nothing to change"), "", true);
+                if (id == "text.fixarabic")
+                    c.Host.Card(c.At, L.T("Nothing looks broken"), L.T("It reads right, or can't be told for sure."), true);
+                else
+                    c.Host.Card(c.At, L.T("Nothing to change"), "", true);
                 return;
             }
             if (!await SelectedText.ReplaceAsync(c.Target, changed))

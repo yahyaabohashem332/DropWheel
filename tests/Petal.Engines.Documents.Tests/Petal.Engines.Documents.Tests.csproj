@@ -23,6 +23,10 @@
     <ProjectReference Include="..\..\src\Petal.Engines.Documents\Petal.Engines.Documents.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Samples\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The helper programs Petal ships, so tests exercise those builds rather than any on the PATH. -->
   <ItemGroup Condition="Exists('..\..\tools\bin\ffmpeg\ffmpeg.exe')">
     <None Include="..\..\tools\bin\ffmpeg\*" LinkBase="tools\ffmpeg" CopyToOutputDirectory="PreserveNewest" Visible="false" />

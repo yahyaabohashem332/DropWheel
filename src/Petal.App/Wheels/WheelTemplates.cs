@@ -7,7 +7,7 @@ namespace Petal.App.Wheels;
 public static class WheelTemplates
 {
     /// <summary>Raised to add wheels made after the user's settings were: see <see cref="Upgrade"/>.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     private static WheelEntry A(string action) => new() { Kind = EntryKind.Action, Action = action };
 
@@ -98,7 +98,7 @@ public static class WheelTemplates
             .. ArabicInUse() ? [A("text.fixlayout")] : Array.Empty<WheelEntry>(), A("text.translate"), A("text.dictate"),
             Group("Case", "caseText", A("text.upper"), A("text.lower"), A("text.title"), A("text.sentence")),
             A("text.calculate"), A("text.count"),
-            ArabicInUse() ? Group("Tidy", "tidyText", A("text.tidy"), A("text.diacritics"), A("text.digits")) : A("text.tidy"),
+            ArabicInUse() ? Group("Tidy", "tidyText", A("text.tidy"), A("text.diacritics"), A("text.digits"), A("text.fixarabic")) : A("text.tidy"),
             A("text.summarize"), A("text.rewrite"),
         ],
     };
@@ -351,6 +351,17 @@ public static class WheelTemplates
             if (settings.Wheels.FirstOrDefault(w => w.Template == "screen") is { } screen && screen.Items.Count < 12
                 && !screen.Items.Any(e => e.Action == "screen.private"))
                 screen.Items.Insert(Math.Min(6, screen.Items.Count), A("screen.private"));
+        }
+        if (settings.WheelsVersion < 4)
+        {
+            // The Text wheel's Tidy group, where it has one, gets Fix Broken Arabic after the digits.
+            foreach (var text in settings.Wheels.Where(w => w.Template == "text"))
+            {
+                bool has = text.Items.Any(e => e.Action == "text.fixarabic" || (e.Children?.Any(c => c.Action == "text.fixarabic") ?? false));
+                if (!has && text.Items.FirstOrDefault(e => e.Kind == EntryKind.Group && (e.Children?.Any(c => c.Action == "text.digits") ?? false)) is { Children: { } tidy }
+                    && tidy.Count < 12)
+                    tidy.Insert(tidy.FindIndex(c => c.Action == "text.digits") + 1, A("text.fixarabic"));
+            }
         }
         settings.WheelsVersion = Version;
         return true;

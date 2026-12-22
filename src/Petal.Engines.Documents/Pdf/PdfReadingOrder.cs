@@ -166,24 +166,57 @@ internal static partial class PdfReadingOrder
             result.Add(visual[left] with { Text = sign, SpaceBefore = false });
     }
 
-    /// <summary>A number or sign as the page showed it in right-to-left text, turned back: ".5" was "5.", "90+" was "+90", "%25" was "25%".</summary>
-    private static PdfWord Fixed(PdfWord word)
+    /// <summary>
+    /// A number or sign as the page showed it in right-to-left text, turned back: ".5" was "5.", "90+" was "+90", "%25"
+    /// was "25%", "10-5" was "5-10", "4567-123-0532" was "0532-123-4567" (see <see cref="Numbers"/>).
+    /// </summary>
+    private static PdfWord Fixed(PdfWord word) =>
+        word.Text.Any(char.IsLetter) ? word : word with { Text = Numbers(word.Text, word.SlashSeparates) };
+
+    /// <summary>
+    /// Numbers and signs as the bidirectional algorithm laid them out after an Arabic letter, read back. There digits are
+    /// Arabic numbers, which only common separators join (a comma, a full stop, a colon; a slash too, except in Word,
+    /// which keeps the rule from before Unicode 6.3), so "5-10" shows as "10-5" and "15/11/2026" from Word as
+    /// "2026/11/15": each number reads from the left and the numbers and the signs between them from the right.
+    /// </summary>
+    /// <param name="visual">The word's characters from the left, as shown.</param>
+    internal static string Numbers(string visual, bool slashSeparates)
     {
-        var text = word.Text;
-        if (text.Any(char.IsLetter))
-            return word;
-        if (text.Length > 1 && Trailing.Contains(text[0]) && char.IsDigit(text[1]))
-            return word with { Text = text[1..] + text[0] };
-        if (SignAfter().IsMatch(text))
-            return word with { Text = text[^1] + text[..^1] };
-        return word;
+        var parts = NumberParts(visual, slashSeparates).Select(p => visual.Substring(p.Start, p.Length)).ToList();
+        parts.Reverse();
+        return string.Concat(parts);
     }
+
+    /// <summary>The numbers (with what joins them) and the signs of <paramref name="visual"/>, from the left.</summary>
+    internal static List<(int Start, int Length)> NumberParts(string visual, bool slashSeparates)
+    {
+        var parts = new List<(int, int)>();
+        for (int i = 0; i < visual.Length;)
+        {
+            int start = i;
+            // A sign before a number at the start stays with it ("+90"): the algorithm puts it after, so the page
+            // that shows it before (Word, a scan read by OCR) wrote the number from the left.
+            if (i == 0 && visual.Length > 1 && visual[0] is '+' or '-' or '\u2212' && char.IsDigit(visual[1]))
+                i++;
+            if (i < visual.Length && char.IsDigit(visual[i]))
+            {
+                i++;
+                while (i < visual.Length && (char.IsDigit(visual[i])
+                       || Joins(visual[i], slashSeparates) && i + 1 < visual.Length && char.IsDigit(visual[i + 1]) && char.IsDigit(visual[i - 1])))
+                    i++;
+            }
+            else
+                i++;
+            parts.Add((start, i - start));
+        }
+        return parts;
+    }
+
+    private static bool Joins(char c, bool slashSeparates) => c is ',' or '.' or ':' or '\u060C' or '\u066B' or '\u066C' or '\u00A0' || c == '/' && !slashSeparates;
 
     private static bool IsMarker(string text) => Marker().IsMatch(text);
 
     [GeneratedRegex(@"^(\(?\d{1,3}[.)]|[.]\d{1,3})$")]
     private static partial Regex Marker();
 
-    [GeneratedRegex(@"^\d+[+\-]$")]
-    private static partial Regex SignAfter();
 }

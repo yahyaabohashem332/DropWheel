@@ -3840,6 +3840,29 @@
    "arabic indic digits"
   ]
  },
+ "do:text.fixarabic": {
+  "category": "text",
+  "summary": "Puts right Arabic that a PDF or an old program broke: letters backwards (مالسلا for السلام), shaped presentation forms, or letters set apart.",
+  "details": "Select the broken Arabic in any app and choose FIX ARABIC. Text stored as it was drawn, from the left, is turned back into reading order, with Latin words, e-mail addresses and numbers such as 15/11/2026 kept the right way round, the diacritics on their own letters and mirrored brackets swapped back; the shaped letters some PDFs give (ﺍﻟﺴﻼﻡ) become ordinary letters; and letters set apart (ا ل س ل ا م) are joined into words where the gaps or their shapes show where words end. A line is only turned round when its own words say it is backwards (ة or ى starting a word, the article ال ending one, shaped letters joined the wrong way), or when the rest of the selection says so clearly. Arabic that reads as it should, or text that can't be told for sure, is left exactly as it is, with a card that says so. The result is pasted back over the selection, and your clipboard is put back afterwards.",
+  "how": "Select the text, press Ctrl+Win+Z (with no files selected), Tab to the Text wheel, open the TIDY group and choose FIX ARABIC. The group holds it when the interface or a keyboard uses Arabic script; otherwise add it under Wheels in DropWheel Settings.",
+  "examples": [
+   "A paragraph copied from an old PDF reads ةسردملا ىلإ تبهذ: FIX ARABIC gives ذهبت إلى المدرسة.",
+   "Text pasted from a website into Word shows separate shaped letters that a search can't find: they become ordinary Arabic.",
+   "A heading extracted as ا ل ت ق ر ي ر  ا ل س ن و ي becomes التقرير السنوي."
+  ],
+  "worksOn": "Text you select in any app; no files.",
+  "keywords": [
+   "reversed arabic",
+   "backwards arabic",
+   "broken arabic",
+   "arabic pdf copy",
+   "fix arabic text",
+   "presentation forms",
+   "separated arabic letters",
+   "arabic letters apart",
+   "mirrored arabic"
+  ]
+ },
  "do:text.tidy": {
   "category": "text",
   "summary": "Cleans the selected text: double spaces, spaces at line ends and extra empty lines taken out.",

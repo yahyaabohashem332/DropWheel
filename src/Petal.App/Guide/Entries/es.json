@@ -3904,6 +3904,27 @@
    "dígitos árabes"
   ]
  },
+ "do:text.fixarabic": {
+  "category": "text",
+  "summary": "Arregla el árabe que un PDF o un programa antiguo rompió: letras al revés (مالسلا en lugar de السلام), formas de presentación de las letras o letras separadas.",
+  "details": "Selecciona el árabe roto en cualquier aplicación y elige REPARAR ÁRABE. El texto guardado tal como se dibujó, desde la izquierda, vuelve al orden de lectura; las palabras latinas, las direcciones de correo y números como 15/11/2026 quedan en el sentido correcto, los diacríticos se quedan en sus letras y los paréntesis invertidos se corrigen. Las letras con forma que dan algunos PDF (ﺍﻟﺴﻼﻡ) pasan a ser letras normales, y las letras separadas (ا ل س ل ا م) se unen en palabras donde los espacios o sus formas muestran dónde acaban las palabras. Una línea solo se da la vuelta cuando sus propias palabras dicen que está al revés (ة o ى al principio de una palabra, el artículo ال al final, letras unidas en el sentido equivocado), o cuando el resto de la selección lo dice con claridad. El árabe que se lee como debe, o el texto del que no se puede estar seguro, queda exactamente igual, con una tarjeta que lo dice. El resultado se pega sobre la selección y tu portapapeles se restaura después.",
+  "how": "Selecciona el texto, pulsa Ctrl+Win+Z (sin archivos seleccionados), pasa con Tab a la rueda Texto, abre el grupo ORDENAR y elige REPARAR ÁRABE. El grupo lo contiene cuando la interfaz o un teclado usan escritura árabe; si no, añádelo en Configuración de DropWheel, en Ruedas.",
+  "examples": [
+   "Un párrafo copiado de un PDF antiguo se lee ةسردملا ىلإ تبهذ: REPARAR ÁRABE lo deja en ذهبت إلى المدرسة.",
+   "Un texto pegado de una web en Word aparece con formas de letras sueltas que la búsqueda no encuentra: vuelve a ser árabe normal.",
+   "Un título extraído como ا ل ت ق ر ي ر  ا ل س ن و ي pasa a ser التقرير السنوي."
+  ],
+  "worksOn": "Texto que selecciones en cualquier aplicación; no archivos.",
+  "keywords": [
+   "árabe al revés",
+   "árabe invertido",
+   "árabe roto",
+   "copiar árabe de pdf",
+   "arreglar texto árabe",
+   "letras árabes separadas",
+   "formas de presentación"
+  ]
+ },
  "do:text.tidy": {
   "category": "text",
   "summary": "Limpia el texto seleccionado: quita los espacios dobles, los espacios al final de las líneas y las líneas vacías de sobra.",
