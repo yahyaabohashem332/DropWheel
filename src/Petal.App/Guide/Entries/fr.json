@@ -4701,5 +4701,31 @@
    "agent ia",
    "outils ia"
   ]
+ },
+ "tool:CheckBeforeSending": {
+  "category": "files",
+  "summary": "Montre ce que des fichiers révèlent de ceux qui les ont faits, ou contiennent qui ne devrait pas circuler, puis crée des copies propres sans ce que vous choisissez.",
+  "details": "Vérifier avant d'envoyer examine d'abord chaque fichier sur ce PC et liste ce qu'il a trouvé, fichier par fichier : le lieu où une photo ou une vidéo a été prise, l'appareil photo ou le téléphone, les noms des auteurs et des sociétés, les dates, les programmes qui l'ont créé, les commentaires de Word, Excel et PowerPoint avec leurs auteurs, les modifications suivies de Word (ce qui a été supprimé est encore dans le fichier), le texte masqué, et les adresses e-mail, numéros de téléphone et de carte, IBAN et mots de passe dans le texte, lus aussi dans les images et les pages numérisées. Vous choisissez ensuite : retirer les détails cachés ; supprimer les commentaires, accepter les modifications suivies et retirer le texte masqué ; masquer les détails privés dans les PDF et les images (dans un PDF, les mots eux-mêmes sont retirés, pas seulement cachés) ; et, pour plusieurs fichiers, mettre les copies propres dans un seul ZIP. Chaque copie est enregistrée à côté de l'original sous le nom « nom Clean » puis examinée à nouveau, et la carte de fin indique si quelque chose de ce que vous avez choisi est encore là. Les originaux ne sont pas modifiés. Les fichiers texte sont seulement examinés, et les adresses e-mail et numéros des fichiers Office sont seulement signalés : modifiez-les dans Word, Excel ou PowerPoint. Pour un nettoyage rapide sans fenêtre, Nettoyer pour partager sur la roue des actions retire seulement les détails cachés.",
+  "how": "Faites glisser les fichiers, appuyez sur Ctrl et déposez-les sur VÉRIFIER ; lisez ce qui a été trouvé, choisissez ce qui part, puis choisissez Créer des copies propres.",
+  "worksOn": "Photos et images, vidéos, audio, PDF, et fichiers Word, Excel et PowerPoint ; les fichiers texte, CSV, Markdown et HTML sont seulement examinés. Un fichier ou plusieurs.",
+  "examples": [
+   "Un contrat envoyé à l'autre partie : ses commentaires et modifications suivies partent, elle ne voit que le texte final.",
+   "Des photos pour une annonce de vente, sans le lieu GPS ni le nom du téléphone.",
+   "Une facture numérisée dont le numéro de carte est masqué avant de partir au support."
+  ],
+  "keywords": [
+   "supprimer les métadonnées",
+   "avant d'envoyer",
+   "vérification de confidentialité",
+   "modifications suivies",
+   "supprimer les commentaires",
+   "texte masqué",
+   "position gps",
+   "informations personnelles",
+   "inspecteur de document",
+   "masquer l'e-mail",
+   "nettoyer le fichier",
+   "exif"
+  ]
  }
 }

@@ -71,10 +71,10 @@ public class RegistryTests
     }
 
     [Fact]
-    public void There_are_72_tools_and_17_actions()
+    public void There_are_73_tools_and_17_actions()
     {
-        Assert.Equal(72, ToolRegistry.All.Count);
-        Assert.Equal(72, ToolRegistry.All.Select(t => t.Id).Distinct().Count());
+        Assert.Equal(73, ToolRegistry.All.Count);
+        Assert.Equal(73, ToolRegistry.All.Select(t => t.Id).Distinct().Count());
         Assert.Equal(Enum.GetValues<ToolId>().Length, ToolRegistry.All.Count);
         Assert.Equal(17, Petal.Core.Actions.FileActionRegistry.All.Count);
     }
@@ -82,9 +82,9 @@ public class RegistryTests
     [Fact]
     public void Tools_change_with_selection_size()
     {
-        Assert.Equal(18, ToolRegistry.ToolsFor([F.Jpg]).Count);
+        Assert.Equal(19, ToolRegistry.ToolsFor([F.Jpg]).Count);
         var multi = ToolRegistry.ToolsFor([F.Jpg, F.Png]).Select(t => t.Id).ToList();
-        Assert.Equal([ToolId.Compress, ToolId.Metadata, ToolId.ResizeImage, ToolId.CropImage, ToolId.Watermark, ToolId.RemoveBackground, ToolId.TranslatePicture, ToolId.TraceToSvg, ToolId.CreatePdf, ToolId.MakeSearchable, ToolId.CreateCollage, ToolId.TableFromImage, ToolId.CompareFiles], multi);
+        Assert.Equal([ToolId.Compress, ToolId.Metadata, ToolId.CheckBeforeSending, ToolId.ResizeImage, ToolId.CropImage, ToolId.Watermark, ToolId.RemoveBackground, ToolId.TranslatePicture, ToolId.TraceToSvg, ToolId.CreatePdf, ToolId.MakeSearchable, ToolId.CreateCollage, ToolId.TableFromImage, ToolId.CompareFiles], multi);
         Assert.Contains(ToolId.Transcribe, ToolRegistry.ToolsFor([F.Mp3]).Select(t => t.Id));
         Assert.Contains(ToolId.Transcribe, ToolRegistry.ToolsFor([F.Mp4, F.Mov]).Select(t => t.Id));
         Assert.Contains(ToolId.Watermark, ToolRegistry.ToolsFor([F.Mp4]).Select(t => t.Id));
@@ -94,17 +94,17 @@ public class RegistryTests
         Assert.DoesNotContain(ToolId.SignPdf, ToolRegistry.ToolsFor([F.Pdf, F.Pdf]).Select(t => t.Id));
         Assert.Contains(ToolId.JoinVideos, ToolRegistry.ToolsFor([F.Mp4, F.Mov]).Select(t => t.Id));
         Assert.Contains(ToolId.MergePdfs, ToolRegistry.ToolsFor([F.Pdf, F.Pdf]).Select(t => t.Id));
-        Assert.Equal([ToolId.AskFile, ToolId.StudyNotes, ToolId.StudyFile, ToolId.TranslateDocument, ToolId.ReadAloud], ToolRegistry.ToolsFor([F.Docx]).Select(t => t.Id));
-        Assert.Equal([ToolId.AskFile, ToolId.StudyFile, ToolId.ReadAloud], ToolRegistry.ToolsFor([F.Txt]).Select(t => t.Id));
+        Assert.Equal([ToolId.AskFile, ToolId.StudyNotes, ToolId.StudyFile, ToolId.TranslateDocument, ToolId.ReadAloud, ToolId.CheckBeforeSending], ToolRegistry.ToolsFor([F.Docx]).Select(t => t.Id));
+        Assert.Equal([ToolId.AskFile, ToolId.StudyFile, ToolId.ReadAloud, ToolId.CheckBeforeSending], ToolRegistry.ToolsFor([F.Txt]).Select(t => t.Id));
         Assert.Equal([ToolId.AskFile, ToolId.StudyFile, ToolId.ReadAloud], ToolRegistry.ToolsFor([F.Epub]).Select(t => t.Id));
-        Assert.Equal([ToolId.AskFile, ToolId.StudyFile, ToolId.TranslateDocument], ToolRegistry.ToolsFor([F.Pptx]).Select(t => t.Id));
+        Assert.Equal([ToolId.AskFile, ToolId.StudyFile, ToolId.TranslateDocument, ToolId.CheckBeforeSending], ToolRegistry.ToolsFor([F.Pptx]).Select(t => t.Id));
         Assert.Equal([ToolId.AskFile, ToolId.StudyFile], ToolRegistry.ToolsFor([F.Ppt]).Select(t => t.Id));
-        Assert.Equal([ToolId.TranslateDocument], ToolRegistry.ToolsFor([F.Pptx, F.Pptx]).Select(t => t.Id));
+        Assert.Equal([ToolId.TranslateDocument, ToolId.CheckBeforeSending], ToolRegistry.ToolsFor([F.Pptx, F.Pptx]).Select(t => t.Id));
         Assert.Contains(ToolId.StudyFile, ToolRegistry.ToolsFor([F.Pdf]).Select(t => t.Id));
         Assert.Contains(ToolId.StudyFile, ToolRegistry.ToolsFor([F.Mp4]).Select(t => t.Id));
         Assert.Contains(ToolId.StudyFile, ToolRegistry.ToolsFor([F.Mp3]).Select(t => t.Id));
         Assert.DoesNotContain(ToolId.StudyFile, ToolRegistry.ToolsFor([F.Pdf, F.Pdf]).Select(t => t.Id));
-        Assert.Equal([ToolId.AskFile, ToolId.TranslateDocument], ToolRegistry.ToolsFor([F.Xlsx]).Select(t => t.Id));
+        Assert.Equal([ToolId.AskFile, ToolId.TranslateDocument, ToolId.CheckBeforeSending], ToolRegistry.ToolsFor([F.Xlsx]).Select(t => t.Id));
         Assert.Equal([ToolId.AskFile], ToolRegistry.ToolsFor([F.Xls]).Select(t => t.Id));
         Assert.Contains(ToolId.TranslateDocument, ToolRegistry.ToolsFor([F.Pdf]).Select(t => t.Id));
         Assert.Contains(ToolId.TranslateDocument, ToolRegistry.ToolsFor([F.Pdf, F.Pdf]).Select(t => t.Id));

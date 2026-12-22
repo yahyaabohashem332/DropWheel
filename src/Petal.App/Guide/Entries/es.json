@@ -4741,5 +4741,31 @@
    "agente de ia",
    "herramientas de ia"
   ]
+ },
+ "tool:CheckBeforeSending": {
+  "category": "files",
+  "summary": "Muestra lo que los archivos revelan de quién los hizo, o lo que contienen que no debería salir, y luego crea copias limpias sin lo que elijas.",
+  "details": "Revisar antes de enviar revisa primero cada archivo en este PC y enumera lo que encontró, archivo por archivo: dónde se tomó una foto o un vídeo, la cámara o el teléfono, los nombres de autores y empresas, las fechas, los programas que lo hicieron, los comentarios de Word, Excel y PowerPoint con quién los escribió, los cambios con seguimiento de Word (lo eliminado sigue en el archivo), el texto oculto, y direcciones de correo, números de teléfono y de tarjeta, IBAN y contraseñas en el texto, leídos también de imágenes y páginas escaneadas. Después eliges: quitar los detalles ocultos; quitar los comentarios, aceptar los cambios con seguimiento y quitar el texto oculto; tapar los datos privados en PDF e imágenes (en un PDF las palabras se eliminan de verdad, no solo se tapan); y, con varios archivos, poner las copias limpias en un solo ZIP. Cada copia se guarda junto al original como «nombre Clean» y se revisa de nuevo, y la tarjeta final dice si queda algo de lo que elegiste. Los originales no se modifican. Los archivos de texto solo se revisan, y las direcciones de correo y los números en archivos de Office solo se señalan: cámbialos en Word, Excel o PowerPoint. Para una limpieza rápida sin ventana, Limpiar para compartir en la rueda de acciones quita solo los detalles ocultos.",
+  "how": "Arrastra los archivos, pulsa Ctrl y suéltalos en REVISAR; lee lo encontrado, elige qué se quita y luego elige Crear copias limpias.",
+  "worksOn": "Fotos e imágenes, vídeos, audio, PDF y archivos de Word, Excel y PowerPoint; los archivos de texto, CSV, Markdown y HTML solo se revisan. Uno o varios archivos.",
+  "examples": [
+   "Un contrato que va a la otra parte: se quitan sus comentarios y cambios con seguimiento, así solo ve el texto final.",
+   "Fotos para un anuncio de venta, sin la ubicación GPS ni el nombre del teléfono.",
+   "Una factura escaneada con tu número de tarjeta tapado antes de enviarla a soporte."
+  ],
+  "keywords": [
+   "quitar metadatos",
+   "antes de enviar",
+   "revisión de privacidad",
+   "cambios con seguimiento",
+   "quitar comentarios",
+   "texto oculto",
+   "ubicación gps",
+   "información personal",
+   "inspector de documentos",
+   "tapar correo",
+   "limpiar archivo",
+   "exif"
+  ]
  }
 }

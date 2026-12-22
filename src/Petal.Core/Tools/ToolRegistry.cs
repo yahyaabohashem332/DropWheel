@@ -62,6 +62,9 @@ public static class ToolRegistry
         new(TraceToSvg, "TO SVG", "Trace to SVG", "spline", true, ToolSelection.SingleOrBatch, "Traced", ToolOutputKind.FixedFormat, "svg"),
         // Faces and number plates found and followed through a video, and covered.
         new(AutoBlur, "AUTO BLUR", "Blur Faces and Plates", "scanFace", true, ToolSelection.Single, "Blurred"),
+        // What files tell about who made them, or hold that shouldn't go further, shown before anything is sent; then clean
+        // copies with what the user chose taken out, each looked through again.
+        new(CheckBeforeSending, "CHECK", "Check Before Sending", "eyeOff", true, ToolSelection.SingleOrBatch, "Clean"),
         new(StudyNotes, "STUDY", "Study Notes", "book", true, ToolSelection.Single, "Study", ToolOutputKind.FixedFormat, "md"),
         // A book, course material or a lecture as one page to study from and send to students: explained part by part,
         // its terms, cards and questions, with where in the file each comes from; it opens in any browser, offline.
@@ -103,22 +106,22 @@ public static class ToolRegistry
     public static ToolInfo Get(ToolId id) => ById[id];
 
     // Wheel order for each family, clockwise from the top. Single and multi-file lists differ.
-    private static readonly ToolId[] ImageSingle = [Compress, Metadata, EditPhoto, AnnotatePhoto, RemoveBackground, EraseObject, TranslatePicture, IdPhoto, TraceToSvg, AddBackground, CropImage, ResizeImage, Watermark, CopyText, RedactPhoto, DescribePicture, TableFromImage, ExtractColours];
-    private static readonly ToolId[] ImageMulti = [Compress, Metadata, ResizeImage, CropImage, Watermark, RemoveBackground, TranslatePicture, TraceToSvg, CreatePdf, MakeSearchable, CreateCollage, TableFromImage];
+    private static readonly ToolId[] ImageSingle = [Compress, Metadata, CheckBeforeSending, EditPhoto, AnnotatePhoto, RemoveBackground, EraseObject, TranslatePicture, IdPhoto, TraceToSvg, AddBackground, CropImage, ResizeImage, Watermark, CopyText, RedactPhoto, DescribePicture, TableFromImage, ExtractColours];
+    private static readonly ToolId[] ImageMulti = [Compress, Metadata, CheckBeforeSending, ResizeImage, CropImage, Watermark, RemoveBackground, TranslatePicture, TraceToSvg, CreatePdf, MakeSearchable, CreateCollage, TableFromImage];
     private static readonly ToolId[] VectorMulti = [CreatePdf, CreateCollage];
-    private static readonly ToolId[] AudioSingle = [Compress, Metadata, Transcribe, EditByText, AskFile, StudyNotes, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, AudioVisualizer, TrimAudio, AudioChannels, BleepAudio, StudyFile];
-    private static readonly ToolId[] AudioMulti = [Compress, Metadata, Transcribe, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals];
-    private static readonly ToolId[] VideoSingle = [Compress, Metadata, MakeShorts, Dub, EditByText, RecordingStudio, AskFile, StudyNotes, Transcribe, AnimatedCaptions, TrimVideo, CropVideo, Reframe, RemovePauses, RemoveNoise, ChangeSpeed, VideoSnapshots, RemoveAudio, SplitVideo, RedactVideo, AutoBlur, Watermark, StudyFile];
-    private static readonly ToolId[] VideoMulti = [Compress, Metadata, Transcribe, AnimatedCaptions, Reframe, RemoveNoise, RemovePauses, RemoveAudio, JoinVideos, Watermark];
+    private static readonly ToolId[] AudioSingle = [Compress, Metadata, Transcribe, EditByText, AskFile, StudyNotes, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, AudioVisualizer, TrimAudio, AudioChannels, BleepAudio, StudyFile, CheckBeforeSending];
+    private static readonly ToolId[] AudioMulti = [Compress, Metadata, Transcribe, NormalizeAudio, RemoveNoise, RemovePauses, SeparateVocals, CheckBeforeSending];
+    private static readonly ToolId[] VideoSingle = [Compress, Metadata, MakeShorts, Dub, EditByText, RecordingStudio, AskFile, StudyNotes, Transcribe, AnimatedCaptions, TrimVideo, CropVideo, Reframe, RemovePauses, RemoveNoise, ChangeSpeed, VideoSnapshots, RemoveAudio, SplitVideo, RedactVideo, AutoBlur, Watermark, StudyFile, CheckBeforeSending];
+    private static readonly ToolId[] VideoMulti = [Compress, Metadata, Transcribe, AnimatedCaptions, Reframe, RemoveNoise, RemovePauses, RemoveAudio, JoinVideos, Watermark, CheckBeforeSending];
     private static readonly ToolId[] SubtitleTools = [TranslateSubtitles];
     private static readonly ToolId[] GifTools = [Compress, Metadata, TrimVideo, CropVideo, ChangeSpeed];
-    private static readonly ToolId[] PdfSingle = [EditPdf, Compress, Metadata, AskFile, StudyNotes, StudyFile, TranslateDocument, SplitPdf, OrganizePdf, ProtectPdf, NumberPages, Watermark, SignPdf, MakeSearchable, ReadAloud, ExtractImages];
+    private static readonly ToolId[] PdfSingle = [EditPdf, Compress, Metadata, CheckBeforeSending, AskFile, StudyNotes, StudyFile, TranslateDocument, SplitPdf, OrganizePdf, ProtectPdf, NumberPages, Watermark, SignPdf, MakeSearchable, ReadAloud, ExtractImages];
     private static readonly ToolId[] DocumentTools = [AskFile, StudyFile, ReadAloud];
     private static readonly ToolId[] TranslatedDocumentTools = [AskFile, StudyNotes, StudyFile, TranslateDocument, ReadAloud];
     private static readonly ToolId[] TranslatedSheetTools = [AskFile, TranslateDocument];
     private static readonly ToolId[] SlideTools = [AskFile, StudyFile];
     private static readonly ToolId[] TranslatedSlideTools = [AskFile, StudyFile, TranslateDocument];
-    private static readonly ToolId[] PdfMulti = [Compress, Metadata, TranslateDocument, SplitPdf, MergePdfs, ProtectPdf, NumberPages, Watermark, MakeSearchable, ExtractImages];
+    private static readonly ToolId[] PdfMulti = [Compress, Metadata, CheckBeforeSending, TranslateDocument, SplitPdf, MergePdfs, ProtectPdf, NumberPages, Watermark, MakeSearchable, ExtractImages];
     private static readonly ToolId[] ArchiveTools = [ExtractArchive];
     private static readonly ToolId[] PhotoshopSingle = [ExportLayers, FileDetails, ExtractColours, SlimPhotoshop];
     private static readonly ToolId[] PhotoshopMulti = [ExportLayers, SlimPhotoshop, CreatePdf, CreateCollage];
@@ -232,6 +235,8 @@ public static class ToolRegistry
             _ => [],
         };
         var tools = ids.Select(Get).ToList();
+        if (families[0] is FormatFamily.Document or FormatFamily.Text or FormatFamily.Slides or FormatFamily.Spreadsheet && formats.All(Checkable))
+            tools.Add(Get(CheckBeforeSending));
         if (Comparable(formats))
             tools.Add(Get(CompareFiles));
         return tools;
@@ -244,6 +249,11 @@ public static class ToolRegistry
     /// <summary>The tools for files that can all be translated, of which several files together get only the translation; otherwise the others.</summary>
     private static ToolId[] Translated(IReadOnlyCollection<FileFormat> formats, ToolId[] offered, ToolId[] others) =>
         !formats.All(Translatable) ? others : formats.Count > 1 ? [TranslateDocument] : offered;
+
+    /// <summary>Office files Check Before Sending cleans, and text it looks through.</summary>
+    private static bool Checkable(FileFormat f) =>
+        f == Formats.Formats.Docx || f == Formats.Formats.Docm || f == Formats.Formats.Xlsx || f == Formats.Formats.Xlsm || f == Formats.Formats.Pptx
+        || f == Formats.Formats.Pptm || f == Formats.Formats.Txt || f == Formats.Formats.Md || f == Formats.Formats.Csv || f == Formats.Formats.Html;
 
     /// <summary>Two documents with words in them, or two pictures (not drawings): what Compare Files takes.</summary>
     public static bool Comparable(IReadOnlyCollection<FileFormat> formats)

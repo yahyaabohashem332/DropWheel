@@ -316,6 +316,35 @@ internal static partial class DesignSnapshots
         _ = window.FindPrivateAsync();
     }
 
+    /// <summary>What Check Before Sending finds in a photo, a PDF, a letter and a list of customers.</summary>
+    private static IReadOnlyList<Petal.Recipes.SharingReport> SampleSharingReports(Func<string, string> file)
+    {
+        var folder = Path.GetDirectoryName(file("landscape.jpg"))!;
+        return
+        [
+            new(file("landscape.jpg"), [
+                new(Petal.Recipes.SharingKind.Location, "41.0082, 28.9784"),
+                new(Petal.Recipes.SharingKind.Device, "iPhone 15 Pro"),
+                new(Petal.Recipes.SharingKind.Date, "2026:07:14 18:32:05"),
+            ], true, true),
+            new(file("album.pdf"), [
+                new(Petal.Recipes.SharingKind.Person, "Layla Haddad"),
+                new(Petal.Recipes.SharingKind.Software, "Microsoft Word for Microsoft 365"),
+                new(Petal.Recipes.SharingKind.Private, "la•••@example.com", 2, Petal.Core.Text.PrivateKind.Email),
+            ], true, true),
+            new(Path.Combine(folder, "Offer.docx"), [
+                new(Petal.Recipes.SharingKind.Person, "Layla Haddad"),
+                new(Petal.Recipes.SharingKind.Person, "Haddad Trading"),
+                new(Petal.Recipes.SharingKind.Comments, "", 3),
+                new(Petal.Recipes.SharingKind.Changes, "", 14),
+                new(Petal.Recipes.SharingKind.Hidden, "", 1),
+            ], true, false),
+            new(Path.Combine(folder, "Customers.csv"), [
+                new(Petal.Recipes.SharingKind.Private, "41••••••11", 28, Petal.Core.Text.PrivateKind.Card),
+            ], false, false),
+        ];
+    }
+
     /// <summary>A textbook as read for a study file: its contents, two chapters of sections, and its index.</summary>
     private static Petal.Engines.Documents.DocumentReading SampleStudyReading()
     {
@@ -429,6 +458,7 @@ internal static partial class DesignSnapshots
             ("erase", () => new Tools.Windows.EraseObjectWindow(T(Petal.Core.Tools.ToolId.EraseObject), file("landscape.jpg"), jobs, at)),
             ("translate", () => new Tools.Windows.TranslateSubtitlesWindow(T(Petal.Core.Tools.ToolId.TranslateSubtitles), [file("weekend.srt")], jobs, at)),
             ("translatedocument", () => new Tools.Windows.TranslateDocumentWindow(T(Petal.Core.Tools.ToolId.TranslateDocument), [file("album.pdf")], jobs, at)),
+            ("checkbeforesending", () => new Tools.Windows.CheckBeforeSendingWindow(T(Petal.Core.Tools.ToolId.CheckBeforeSending), SampleSharingReports(file), jobs, at)),
             ("autoblur", () => new Tools.Windows.AutoBlurWindow(T(Petal.Core.Tools.ToolId.AutoBlur), file("weekend.mp4"), jobs, at)),
             ("studynotes", () => new Tools.Windows.StudyNotesWindow(T(Petal.Core.Tools.ToolId.StudyNotes), file("album.pdf"), jobs, at)),
             ("studynotesdone", () => new Tools.Windows.StudyNotesWindow(T(Petal.Core.Tools.ToolId.StudyNotes), file("album.pdf"), jobs, at, new Petal.Recipes.Study.StudyPack(Localization.L.T("Summary"), [new Petal.Recipes.Study.StudyCard("Photosynthesis", "Making food from light.", "Page 1")], [new Petal.Recipes.Study.StudyQuestion("Where does it happen?", ["Leaves", "Roots", "Soil", "Air"], 0, "The text says so.", "Page 1")]))),

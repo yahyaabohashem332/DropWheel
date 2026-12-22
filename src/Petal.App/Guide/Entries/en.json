@@ -4677,5 +4677,31 @@
    "ai agent",
    "ai tools"
   ]
+ },
+ "tool:CheckBeforeSending": {
+  "category": "files",
+  "summary": "Shows what files tell about who made them, or hold that shouldn't go further, then makes clean copies with what you choose taken out.",
+  "details": "Check Before Sending first looks through each file on this PC and lists what it found, file by file: where a photo or video was taken, the camera or phone, the names of authors and companies, dates, the programs that made it, comments in Word, Excel and PowerPoint with who wrote them, Word's tracked changes (what was deleted is still in the file), hidden text, and e-mail addresses, phone and card numbers, IBANs and passwords in the words, read from pictures and scanned pages too. Then you choose: remove the hidden details; remove comments, accept tracked changes and remove hidden text; cover the private details in PDFs and pictures (in a PDF the words themselves are taken out, not just covered); and, for several files, put the clean copies in one ZIP. Each copy is saved beside the original as 'name Clean' and looked through again, and the finished card says whether anything you chose is still there. The originals aren't changed. Text files are only looked through, and e-mail addresses and numbers in Office files are only reported: change them in Word, Excel or PowerPoint. For a quick clean with no window, Clean for Sharing on the actions wheel takes out the hidden details only.",
+  "how": "Drag the files, tap Ctrl and drop on CHECK; read what was found, choose what comes out, then choose Make Clean Copies.",
+  "examples": [
+   "A contract going to the other side: its comments and tracked changes go, so they see only the final text.",
+   "Photos for a sale ad, without the GPS place and the phone's name.",
+   "A scanned invoice with your card number covered before it goes to a support team."
+  ],
+  "worksOn": "Photos and pictures, videos, audio, PDFs, and Word, Excel and PowerPoint files; text, CSV, Markdown and HTML files are only looked through. One file or many.",
+  "keywords": [
+   "remove metadata",
+   "before sending",
+   "privacy check",
+   "tracked changes",
+   "remove comments",
+   "hidden text",
+   "gps location",
+   "personal information",
+   "document inspector",
+   "cover email",
+   "clean file",
+   "exif"
+  ]
  }
 }

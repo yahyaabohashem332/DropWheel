@@ -4823,5 +4823,31 @@
    "agen ai",
    "alat ai"
   ]
+ },
+ "tool:CheckBeforeSending": {
+  "category": "files",
+  "summary": "Menunjukkan apa yang diungkap file tentang pembuatnya, atau isi yang tidak boleh ikut terkirim, lalu membuat salinan bersih tanpa hal yang Anda pilih.",
+  "details": "Periksa Sebelum Mengirim lebih dulu memeriksa setiap file di PC ini dan mencantumkan temuannya per file: tempat foto atau video diambil, kamera atau ponsel, nama penulis dan perusahaan, tanggal, program yang membuatnya, komentar di Word, Excel, dan PowerPoint beserta penulisnya, perubahan terlacak Word (yang dihapus masih ada di file), teks tersembunyi, serta alamat email, nomor telepon dan kartu, IBAN, dan kata sandi di dalam teks, juga dibaca dari gambar dan halaman pindaian. Lalu Anda memilih: menghapus detail tersembunyi; menghapus komentar, menerima perubahan terlacak, dan menghapus teks tersembunyi; menutup detail pribadi di PDF dan gambar (di PDF kata-katanya benar-benar dihapus, bukan sekadar ditutup); dan, untuk beberapa file, memasukkan salinan bersih ke satu ZIP. Setiap salinan disimpan di samping aslinya sebagai 'nama Clean' lalu diperiksa ulang, dan kartu selesai memberi tahu apakah masih ada yang Anda pilih tersisa. File asli tidak diubah. File teks hanya diperiksa, dan alamat email serta nomor di file Office hanya dilaporkan: ubah di Word, Excel, atau PowerPoint. Untuk pembersihan cepat tanpa jendela, Bersihkan untuk Dibagikan di roda tindakan hanya menghapus detail tersembunyi.",
+  "how": "Seret file, ketuk Ctrl dan lepas di PERIKSA; baca temuannya, pilih apa yang dihapus, lalu pilih Buat Salinan Bersih.",
+  "worksOn": "Foto dan gambar, video, audio, PDF, serta file Word, Excel, dan PowerPoint; file teks, CSV, Markdown, dan HTML hanya diperiksa. Satu file atau banyak.",
+  "examples": [
+   "Kontrak untuk pihak lain: komentar dan perubahan terlacaknya dihapus, jadi mereka hanya melihat teks akhir.",
+   "Foto untuk iklan jual tanpa lokasi GPS dan nama ponsel.",
+   "Faktur pindaian dengan nomor kartu Anda ditutup sebelum dikirim ke tim dukungan."
+  ],
+  "keywords": [
+   "hapus metadata",
+   "sebelum mengirim",
+   "cek privasi",
+   "perubahan terlacak",
+   "hapus komentar",
+   "teks tersembunyi",
+   "lokasi gps",
+   "informasi pribadi",
+   "pemeriksa dokumen",
+   "tutup email",
+   "bersihkan file",
+   "exif"
+  ]
  }
 }

@@ -4844,5 +4844,31 @@
    "yapay zekâ ajanı",
    "yapay zekâ araçları"
   ]
+ },
+ "tool:CheckBeforeSending": {
+  "category": "files",
+  "summary": "Dosyaların onları kimin yaptığına dair söylediklerini ya da dışarı çıkmaması gereken içeriklerini gösterir, sonra seçtikleriniz çıkarılmış temiz kopyalar oluşturur.",
+  "details": "Göndermeden Önce Denetle önce her dosyayı bu bilgisayarda inceler ve bulduklarını dosya dosya listeler: bir fotoğrafın ya da videonun çekildiği yer, kamera ya da telefon, yazar ve şirket adları, tarihler, onu yapan programlar, Word, Excel ve PowerPoint'teki yorumlar ve yazanları, Word'ün izlenen değişiklikleri (silinenler hâlâ dosyadadır), gizli metin ve metindeki e-posta adresleri, telefon ve kart numaraları, IBAN'lar ve parolalar; resimlerden ve taranmış sayfalardan da okunur. Sonra siz seçersiniz: gizli ayrıntıları kaldırmak; yorumları kaldırmak, izlenen değişiklikleri kabul etmek ve gizli metni kaldırmak; PDF'lerde ve resimlerde özel ayrıntıları kapatmak (PDF'de sözcüklerin kendisi çıkarılır, yalnızca üstü örtülmez); birden çok dosyada temiz kopyaları tek bir ZIP'e koymak. Her kopya aslının yanına 'ad Clean' olarak kaydedilir ve yeniden incelenir; bitiş kartı seçtiklerinizden bir şey kalıp kalmadığını söyler. Asıllar değiştirilmez. Metin dosyaları yalnızca incelenir, Office dosyalarındaki e-posta adresleri ve numaralar yalnızca bildirilir: onları Word, Excel ya da PowerPoint'te değiştirin. Pencere olmadan hızlı temizlik için eylemler çarkındaki Paylaşım İçin Temizle yalnızca gizli ayrıntıları çıkarır.",
+  "how": "Dosyaları sürükleyin, Ctrl'ye dokunun ve DOĞRULA'ya bırakın; bulunanları okuyun, neyin çıkacağını seçin, sonra Temiz Kopyalar Oluştur'u seçin.",
+  "worksOn": "Fotoğraflar ve resimler, videolar, ses, PDF'ler ve Word, Excel, PowerPoint dosyaları; metin, CSV, Markdown ve HTML dosyaları yalnızca incelenir. Bir ya da birçok dosya.",
+  "examples": [
+   "Karşı tarafa giden bir sözleşme: yorumları ve izlenen değişiklikleri çıkar, yalnızca son metni görürler.",
+   "Bir satış ilanı için GPS konumu ve telefonun adı olmadan fotoğraflar.",
+   "Destek ekibine gitmeden önce kart numaranızın kapatıldığı taranmış bir fatura."
+  ],
+  "keywords": [
+   "meta verileri kaldır",
+   "göndermeden önce",
+   "gizlilik denetimi",
+   "izlenen değişiklikler",
+   "yorumları kaldır",
+   "gizli metin",
+   "gps konumu",
+   "kişisel bilgiler",
+   "belge denetçisi",
+   "e-postayı kapat",
+   "dosyayı temizle",
+   "exif"
+  ]
  }
 }
