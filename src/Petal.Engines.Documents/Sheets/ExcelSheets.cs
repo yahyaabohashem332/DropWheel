@@ -103,8 +103,10 @@ internal static class ExcelSheets
         return value;
     }
 
-    public static void WriteXlsx(WorkbookModel model, string path)
+    /// <returns>How many texts were cut to the 32,767 characters a cell holds.</returns>
+    public static int WriteXlsx(WorkbookModel model, string path)
     {
+        var cut = 0;
         using var wb = new XLWorkbook();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in model.Sheets.Count > 0 ? model.Sheets : [new SheetModel("Sheet1")])
@@ -142,7 +144,12 @@ internal static class ExcelSheets
                             if (text.StartsWith('\''))
                                 text = "'" + text;
                             // Text that looks like a formula stays text: CSV is data, not code.
-                            target.Value = text.Length > MaxCellText ? text[..MaxCellText] : text;
+                            if (text.Length > MaxCellText)
+                            {
+                                text = text[..MaxCellText];
+                                cut++;
+                            }
+                            target.Value = text;
                             if (text.Contains('\n'))
                                 target.Style.Alignment.WrapText = true;
                             break;
@@ -171,6 +178,7 @@ internal static class ExcelSheets
         // ClosedXML checks the file extension, and outputs are written under a temporary name.
         using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite))
             wb.SaveAs(stream);
+        return cut;
     }
 
     /// <summary>Excel sheet names: at most 31 characters, none of : \ / ? * [ ], unique.</summary>

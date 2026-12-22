@@ -78,8 +78,14 @@ public sealed class SpreadsheetConverter(DocumentEngineOptions? options = null) 
         switch (job.To.Id)
         {
             case "xlsx":
-                SafeOutput.Write(job.OutputPath, temp => ExcelSheets.WriteXlsx(workbook, temp));
-                return JobResult.Single(job.OutputPath);
+            {
+                var cut = 0;
+                SafeOutput.Write(job.OutputPath, temp => cut = ExcelSheets.WriteXlsx(workbook, temp));
+                return JobResult.Single(job.OutputPath) with
+                {
+                    Notes = cut > 0 ? [new JobNote(cut, "{0} text was cut to the 32,767 characters an Excel cell holds", "{0} texts were cut to the 32,767 characters an Excel cell holds")] : [],
+                };
+            }
             case "ods":
                 SafeOutput.Write(job.OutputPath, temp => OdsSheets.Write(workbook, temp));
                 return JobResult.Single(job.OutputPath);

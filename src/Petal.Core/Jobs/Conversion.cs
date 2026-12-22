@@ -58,8 +58,17 @@ public sealed record JobResult(IReadOnlyList<string> OutputPaths)
 {
     public static JobResult Single(string path) => new([path]);
 
+    /// <summary>What the result couldn't keep (values the format has no place for, text cut to fit): said on the finished card.</summary>
+    public IReadOnlyList<JobNote> Notes { get; init; } = [];
+
     public string Primary => OutputPaths[0];
 }
+
+/// <summary>
+/// Something a result couldn't keep, said with how many: <paramref name="One"/> and <paramref name="Many"/> are English
+/// with {0} for the count, translated by the interface.
+/// </summary>
+public sealed record JobNote(int Count, string One, string Many);
 
 /// <summary>
 /// A converter that can also save a file again in its own format with other settings (smaller,

@@ -55,7 +55,7 @@ public sealed class DataConverter : IConverter
                 "json" => WriteText(job.OutputPath, DataTree.WriteJson(tree)),
                 "jsonl" => WriteText(job.OutputPath, DataTree.WriteJsonLines(tree)),
                 "yaml" => WriteText(job.OutputPath, DataTree.WriteYaml(tree)),
-                "toml" => WriteText(job.OutputPath, DataTree.WriteToml(tree, out _)),
+                "toml" => WriteToml(job.OutputPath, tree),
                 "xml" => WriteText(job.OutputPath, DataTree.WriteXml(tree)),
                 "csv" or "xlsx" => WriteTable(DataTables.ToWorkbook(Records(tree, job.From), title), job),
                 _ => throw new NotSupportedException($"Cannot write {job.To.Label} from {job.From.Label}."),
@@ -96,6 +96,16 @@ public sealed class DataConverter : IConverter
     {
         SafeOutput.Write(path, temp => File.WriteAllText(temp, text, new UTF8Encoding(false)));
         return JobResult.Single(path);
+    }
+
+    /// <summary>TOML has no null: the values left out are said on the card.</summary>
+    private static JobResult WriteToml(string path, JsonNode? tree)
+    {
+        var text = DataTree.WriteToml(tree, out var nulls);
+        return WriteText(path, text) with
+        {
+            Notes = nulls > 0 ? [new JobNote(nulls, "{0} empty value was left out: TOML has none", "{0} empty values were left out: TOML has none")] : [],
+        };
     }
 
     private static JobResult WriteTable(WorkbookModel workbook, ConversionJob job) =>

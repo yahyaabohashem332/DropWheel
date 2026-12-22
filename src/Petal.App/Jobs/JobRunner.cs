@@ -79,6 +79,7 @@ public sealed class JobRunner(ConverterRegistry converters)
         var settings = SettingsStore.Current;
         var work = new List<WorkItem>();
         var names = new List<Lazy<string>>();
+        var notes = new ConcurrentQueue<JobNote>();
         foreach (var file in files)
         {
             var from = Formats.FromPath(file);
@@ -94,10 +95,12 @@ public sealed class JobRunner(ConverterRegistry converters)
                 var output = InOrder(names, index);
                 var job = new ConversionJob(file, from, target, output, settings.Conversion);
                 var result = await converter.ConvertAsync(job, progress, ct);
+                foreach (var note in result.Notes)
+                    notes.Enqueue(note);
                 return result.OutputPaths;
             }, ConvertedOriginal.Of(file, MayRecycle(file, outputDirectory))));
         }
-        return RunAsync(L.F("Converting to {0}", target.Label), L.F("Converted to {0}", target.Label), work, at, describe, BatchWidth(files, target));
+        return RunAsync(L.F("Converting to {0}", target.Label), L.F("Converted to {0}", target.Label), work, at, WithNotes(describe, notes), BatchWidth(files, target));
     }
 
     /// <summary>A starred conversion: the favourite's format, size and quality.</summary>
@@ -110,6 +113,7 @@ public sealed class JobRunner(ConverterRegistry converters)
         var conversion = favourite.Apply(settings.Conversion);
         var work = new List<WorkItem>();
         var names = new List<Lazy<string>>();
+        var notes = new ConcurrentQueue<JobNote>();
         foreach (var file in files)
         {
             var from = Formats.FromPath(file);
@@ -122,11 +126,13 @@ public sealed class JobRunner(ConverterRegistry converters)
                 var output = InOrder(names, index);
                 var job = new ConversionJob(file, from, target, output, conversion);
                 var result = await converter.ConvertAsync(job, progress, ct);
+                foreach (var note in result.Notes)
+                    notes.Enqueue(note);
                 return result.OutputPaths;
             }, ConvertedOriginal.Of(file, MayRecycle(file, outputDirectory))));
         }
         var label = FavouriteText.Label(favourite);
-        return RunAsync(L.F("Converting to {0}", label), L.F("Converted to {0}", label), work, at, describe, BatchWidth(files, target));
+        return RunAsync(L.F("Converting to {0}", label), L.F("Converted to {0}", label), work, at, WithNotes(describe, notes), BatchWidth(files, target));
     }
 
     /// <summary>
@@ -169,6 +175,25 @@ public sealed class JobRunner(ConverterRegistry converters)
         await RunAsync(L.F("Running {0}", recipe.Name), L.F("{0}: done", recipe.Name), [work], at);
         return made;
     }
+
+    /// <summary>
+    /// The finished card's subtitle with what the results couldn't keep (empty TOML values, text cut in Excel), each
+    /// kind once with its count over all the files.
+    /// </summary>
+    internal static Func<IReadOnlyList<string>, string?>? WithNotes(Func<IReadOnlyList<string>, string?>? describe, IReadOnlyCollection<JobNote> notes) =>
+        results =>
+        {
+            var parts = new List<string>();
+            if (describe?.Invoke(results) is { Length: > 0 } detail)
+                parts.Add(detail);
+            foreach (var kind in notes.GroupBy(n => n.Many))
+            {
+                var first = kind.First();
+                parts.Add(L.P(kind.Sum(n => n.Count), first.One, first.Many));
+                Log.Info($"Converted with a note: {string.Format(System.Globalization.CultureInfo.InvariantCulture, first.Many, kind.Sum(n => n.Count))}");
+            }
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        };
 
     /// <summary>
     /// Runs work items on a single card: one after another, or <paramref name="width"/> at a time for

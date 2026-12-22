@@ -115,6 +115,32 @@ public sealed class DataConversionTests
 
     private static readonly DataConverter Converter = new();
 
+    [Fact]
+    public async Task What_the_result_cannot_keep_is_said_with_how_many()
+    {
+        // TOML has no null: two left out, and said.
+        var dir = Fixtures.Instance.NewOutputDir("data-notes");
+        var json = Path.Combine(dir, "nulls.json");
+        File.WriteAllText(json, "{\"a\":1,\"b\":null,\"c\":{\"d\":null,\"e\":\"x\"}}");
+        var toml = await Converter.ConvertAsync(new ConversionJob(json, F.Json, F.Toml, Path.Combine(dir, "nulls.toml"), ConversionSettings.Default), null, CancellationToken.None);
+        var note = Assert.Single(toml.Notes);
+        Assert.Equal(2, note.Count);
+        Assert.Contains("TOML", note.Many);
+        Assert.Equal("{0} empty values were left out: TOML has none", note.Many);
+
+        // Nothing left out, nothing said.
+        File.WriteAllText(json, "{\"a\":1}");
+        var plain = await Converter.ConvertAsync(new ConversionJob(json, F.Json, F.Toml, Path.Combine(dir, "plain.toml"), ConversionSettings.Default), null, CancellationToken.None);
+        Assert.Empty(plain.Notes);
+
+        // A cell's text past Excel's 32,767 characters is cut, and said.
+        var csv = Path.Combine(dir, "long.csv");
+        File.WriteAllText(csv, "name,text\nshort,hello\nlong," + new string('a', 40000) + "\n");
+        var xlsx = await new SpreadsheetConverter().ConvertAsync(new ConversionJob(csv, F.Csv, F.Xlsx, Path.Combine(dir, "long.xlsx"), ConversionSettings.Default), null, CancellationToken.None);
+        Assert.Equal(1, Assert.Single(xlsx.Notes).Count);
+        Assert.Equal(32767, Petal.Engines.Documents.Sheets.ExcelSheets.ReadXlsx(xlsx.Primary).Sheets[0].Rows[2][1].RawText.Length);
+    }
+
     private static async Task<string> Convert(string text, FileFormat from, FileFormat to, string name = "sample")
     {
         var dir = Fixtures.Instance.NewOutputDir($"data-{from.Id}-{to.Id}");
