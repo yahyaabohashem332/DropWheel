@@ -2,6 +2,10 @@ using Petal.Core.Models;
 
 namespace Petal.Tests;
 
+// Alone: other tests point the shared models folder elsewhere while they run.
+[CollectionDefinition(nameof(ModelFolderTests), DisableParallelization = true)]
+public sealed class ModelFolderCollection;
+
 /// <summary>Keeping the downloaded AI models in a folder the user chooses, and moving them there.</summary>
 [Collection(nameof(ModelFolderTests))]
 public sealed class ModelFolderTests : IDisposable
