@@ -36,6 +36,9 @@ public sealed class StudyFileWords(IReadOnlyDictionary<string, string> words, Fu
         "badChoice", "partly", "otherChoices", "goodChoices", "yourGuess", "reveal", "spotOn", "nearly", "farOff", "theAnswer", "nearScore",
         "inFormula", "forExam", "signalWords", "traps", "writeLikeThis", "showOriginal", "hideOriginal", "mistakes2", "noMistakes",
         "youSaid", "designedKind", "sceneFailed",
+        "games", "gamesIntro", "gameRace", "gameRaceAbout", "gameMatch", "gameMatchAbout", "gameTf", "gameTfAbout", "gameNeedsQuestions",
+        "gameNeedsCards", "bestPoints", "bestTime", "time", "points", "inARow", "pairsLeft", "raceHint", "tfHint", "matchHint", "allGames",
+        "timeUp", "allAnswered", "allMatched", "seconds", "missed", "newBest", "isItsAnswer", "timeBonus", "startGame",
     ];
 
     /// <summary>The counted phrases the page uses: parts, terms, cards, questions and activities.</summary>
@@ -146,6 +149,8 @@ public static partial class StudyFileWriter
             sb.Append("<li class=\"needs-js\"><a href=\"#cards\">").Append(Svg("cards")).Append(E(words["cards"])).Append("<span class=\"n\">").Append(cardCount).Append("</span></a></li>");
         if (questionCount > 0)
             sb.Append("<li class=\"needs-js\"><a href=\"#test\">").Append(Svg("test")).Append(E(words["test"])).Append("</a></li>");
+        if (Games(questionCount, cardCount))
+            sb.Append("<li class=\"needs-js\"><a href=\"#games\">").Append(Svg("gamepad")).Append(E(words["games"])).Append("</a></li>");
         if (questionCount > 0)
             sb.Append("<li class=\"needs-js\"><a href=\"#mistakes\">").Append(Svg("redo")).Append(E(words["mistakes2"])).Append("<span class=\"n wrongs\"></span></a></li>");
         if (sceneCount > 0)
@@ -399,6 +404,8 @@ public static partial class StudyFileWriter
                         .Append(E(scene.Title.Length > 0 ? scene.Title : partLabel(part))).Append("</bdi></strong><span class=\"small\"><bdi>").Append(E(partLabel(part))).Append("</bdi></span></a></li>");
             sb.Append("</ol></section>\n");
         }
+        if (Games(questionCount, cardCount))
+            sb.Append("<section class=\"view games needs-js\" id=\"games\" aria-labelledby=\"h-games\"><h1 id=\"h-games\" tabindex=\"-1\">").Append(E(words["games"])).Append("</h1><div class=\"slot\"></div></section>\n");
         if (questionCount > 0)
             sb.Append("<section class=\"view mistakes needs-js\" id=\"mistakes\" aria-labelledby=\"h-mistakes\"><h1 id=\"h-mistakes\" tabindex=\"-1\">").Append(E(words["mistakes2"])).Append("</h1><div class=\"slot\"></div></section>\n");
         if (studies)
@@ -1093,6 +1100,9 @@ public static partial class StudyFileWriter
     }
 
     /// <summary>The page's few pictures, drawn inline (Lucide's lines, ISC).</summary>
+    /// <summary>Whether there is enough to play with: three questions for the race, three cards for the pairs.</summary>
+    internal static bool Games(int questions, int cards) => questions >= 3 || cards >= 3;
+
     private static string Svg(string name)
     {
         var path = name switch
@@ -1115,6 +1125,7 @@ public static partial class StudyFileWriter
             "puzzle" => "<path d=\"M19.4 13.8a2.4 2.4 0 1 0 0-3.6V7a1 1 0 0 0-1-1h-3.2a2.4 2.4 0 1 0-3.6 0H8.4a1 1 0 0 0-1 1v3.2a2.4 2.4 0 1 1 0 3.6V17a1 1 0 0 0 1 1h3.2a2.4 2.4 0 1 1 3.6 0h3.2a1 1 0 0 0 1-1z\"/>",
             "sparkles" => "<path d=\"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z\"/><path d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/>",
             "columns" => "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M12 4v16\"/>",
+            "gamepad" => "<path d=\"M6 11h4M8 9v4\"/><path d=\"M15 12h.01M18 10h.01\"/><path d=\"M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5z\"/>",
             "redo" => "<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8\"/><path d=\"M3 3v5h5\"/>",
             "hand" => "<path d=\"M18 11V6a2 2 0 0 0-4 0v5\"/><path d=\"M14 10V4a2 2 0 0 0-4 0v2\"/><path d=\"M10 10.5V6a2 2 0 0 0-4 0v8\"/><path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\"/>",
             "flask" => "<path d=\"M14 2v6a2 2 0 0 0 .25.96l5.5 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.75-2.96l5.5-10.08A2 2 0 0 0 10 8V2\"/><path d=\"M6.5 15h11\"/><path d=\"M8.5 2h7\"/>",

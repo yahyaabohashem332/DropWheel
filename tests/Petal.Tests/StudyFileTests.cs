@@ -663,6 +663,70 @@ public sealed partial class StudyFileTests(ITestOutputHelper output) : IDisposab
         Assert.Contains("id=\"terms\"", html);
     }
 
+    /// <summary>A book with questions and cards enough to play with.</summary>
+    internal static StudyBook GameBook(string language)
+    {
+        var sample = SampleBook(language);
+        var parts = sample.Parts.ToList();
+        parts[1] = parts[1] with
+        {
+            Cards =
+            [
+                new StudyCard("What holds a cell?", "Its membrane", "Page 4"),
+                new StudyCard("Where is DNA kept?", "In the nucleus", "Page 4"),
+                new StudyCard("What makes energy?", "The mitochondria", "Page 5"),
+                new StudyCard("What makes proteins?", "Ribosomes", "Page 5"),
+                new StudyCard("What does a plant cell have that an animal cell doesn't?", "A cell wall", "Page 5"),
+            ],
+            Quiz =
+            [
+                new StudyQuestion("What does a membrane do?", ["Holds the cell", "Makes light", "Stores sand", "Nothing"], 0, "It says so.", "Page 4"),
+                new StudyQuestion("Where is DNA kept?", ["In the wall", "In the nucleus", "In the water", "Outside"], 1, "The nucleus holds it.", "Page 4"),
+                new StudyQuestion("Which part makes energy?", ["Ribosome", "Wall", "Mitochondria", "Vacuole"], 2, "Mitochondria release energy.", "Page 5"),
+                new StudyQuestion("What do ribosomes make?", ["Sugar", "Fat", "Water", "Proteins"], 3, "They build proteins.", "Page 5"),
+            ],
+        };
+        parts[0] = parts[0] with { Cards = [new StudyCard("What is the smallest living unit?", "The cell", "Page 3")] };
+        return sample with { Parts = parts };
+    }
+
+    [Fact]
+    public void Questions_and_cards_become_games_against_the_clock_when_there_are_enough()
+    {
+        // Pages to play by hand, where they are asked for.
+        var folder = Environment.GetEnvironmentVariable("PETAL_STUDYFILE_PAGE");
+        if (!string.IsNullOrEmpty(folder))
+        {
+            Directory.CreateDirectory(folder);
+            foreach (var language in new[] { "en", "ar" })
+                StudyFileWriter.Write(Path.Combine(folder, $"games-{language}.html"), GameBook(language), StudyFileWindow.Words(language));
+        }
+        // Three questions for the race, or three cards for the pairs.
+        Assert.False(StudyFileWriter.Games(2, 2));
+        Assert.True(StudyFileWriter.Games(3, 0));
+        Assert.True(StudyFileWriter.Games(0, 3));
+        var html = StudyFileWriter.Html(GameBook("en"), StudyFileWindow.Words("en"));
+        Assert.Contains("<a href=\"#games\">", html);
+        Assert.Contains("<section class=\"view games needs-js\" id=\"games\" aria-labelledby=\"h-games\"><h1 id=\"h-games\" tabindex=\"-1\">Games</h1>", html);
+        var data = Regex.Match(html, "<script type=\"application/json\" id=\"data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+        using var json = JsonDocument.Parse(data);
+        Assert.Equal(6, json.RootElement.GetProperty("cards").GetArrayLength());
+        Assert.Equal(4, json.RootElement.GetProperty("quiz").GetArrayLength());
+        var w = json.RootElement.GetProperty("w");
+        Assert.Equal("Question race", w.GetProperty("gameRace").GetString());
+        Assert.Contains("{0}", w.GetProperty("gameRaceAbout").GetString());
+        // The script plays them: the view, its three games and the keys.
+        var script = File.ReadAllText(Path.Combine(RecipesFolder, "StudyFile.js"));
+        foreach (var piece in new[] { "var Games = {", "name === 'games'", "W.gameRace", "W.gameMatch", "W.gameTf", "state.g[kind]" })
+            Assert.Contains(piece, script);
+        // Not enough to play with in the sample: no games, and nothing that leads to them.
+        var plain = StudyFileWriter.Html(SampleBook("en"), StudyFileWindow.Words("en"));
+        Assert.DoesNotContain("href=\"#games\"", plain);
+        Assert.DoesNotContain("id=\"games\"", plain);
+        // In Arabic, the games are named in Arabic.
+        Assert.Contains(">ألعاب</h1>", StudyFileWriter.Html(GameBook("ar"), StudyFileWindow.Words("ar")));
+    }
+
     [Theory]
     [InlineData("en")]
     [InlineData("ar")]
@@ -683,7 +747,7 @@ public sealed partial class StudyFileTests(ITestOutputHelper output) : IDisposab
         {
             // Translated: the page's own words are in the file's language, whatever the interface speaks.
             var english = StudyFileWindow.Words("en");
-            var same = StudyFileWords.Keys.Where(k => words[k] == english[k] && k is not ("letters" or "intro" or "test")).ToList();
+            var same = StudyFileWords.Keys.Where(k => words[k] == english[k] && k is not ("letters" or "intro" or "test" or "points" or "seconds")).ToList();
             Assert.True(same.Count <= 2, $"{language}: still English: " + string.Join(", ", same));
         }
     }

@@ -18,9 +18,9 @@
     try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* a page that may keep nothing still works */ }
   }
   var KEY = 'dropwheel-study:' + body.getAttribute('data-id'), UI = 'dropwheel-study:ui';
-  function fresh() { return { read: {}, q: {}, c: {}, a: {}, s: {}, best: {}, last: 0 }; }
+  function fresh() { return { read: {}, q: {}, c: {}, a: {}, s: {}, best: {}, g: {}, last: 0 }; }
   var state = load(KEY) || fresh();
-  ['read', 'q', 'c', 'a', 'best'].forEach(function (k) { if (!state[k] || typeof state[k] !== 'object') state[k] = {}; });
+  ['read', 'q', 'c', 'a', 'best', 'g'].forEach(function (k) { if (!state[k] || typeof state[k] !== 'object') state[k] = {}; });
   var ui = load(UI) || {};
   if (ui.answers === undefined) ui.answers = true;
   function keep() { save(KEY, state); }
@@ -137,6 +137,7 @@
     if (name === 'practice') Practice.render(scope);
     if (name === 'progress') Stand.render();
     if (name === 'mistakes') Mistakes.render();
+    if (name === 'games') Games.render(); else Games.stop();
     if (name === 'home') resume();
     if (/^p\d+$/.test(name)) { state.last = +name.slice(1); keep(); }
     var target = anchor && doc.getElementById(anchor);
@@ -1674,6 +1675,276 @@
       } })]));
     },
   };
+
+  // ───── games: the file's own questions and cards against the clock, for points ─────
+  var Games = {
+    scope: 'all', play: null, tick: null,
+    RACE: 60, TF: 45, PAIRS: 6,
+    questions: function () { var self = this; return data.quiz.filter(function (x) { return inScope(x.p, self.scope) && x.o.length > 1; }); },
+    // Cards short enough to stand on a tile, each front and back once.
+    cards: function () {
+      var self = this, seen = {};
+      return data.cards.filter(function (c) {
+        if (!inScope(c.p, self.scope) || !c.f || !c.b || c.f.length > 110 || c.b.length > 110) return false;
+        var f = 'f' + bare(c.f), b = 'b' + bare(c.b);
+        if (seen[f] || seen[b]) return false;
+        seen[f] = seen[b] = 1;
+        return true;
+      });
+    },
+    best: function (kind) { var g = state.g[kind]; return g ? g[this.scope] : undefined; },
+    stop: function () { if (this.tick) { clearInterval(this.tick); this.tick = null; } this.play = null; },
+    slot: function () { var slot = $('#games .slot'); slot.textContent = ''; return slot; },
+    render: function () {
+      var self = this;
+      this.stop();
+      var slot = this.slot();
+      slot.appendChild(h('div', { class: 'tools' }, [scopeChoice(this.scope, function (v) { self.scope = v; self.render(); })]));
+      slot.appendChild(h('p', { class: 'lead', text: W.gamesIntro }));
+      var qs = this.questions().length, cs = this.cards().length;
+      var list = h('div', { class: 'games' });
+      function game(kind, title, about, enough, need, best) {
+        var box = h('div', { class: 'game', 'data-g': kind }, [h('h2', { text: title }), h('p', { text: about })]);
+        if (best !== undefined) box.appendChild(h('p', { class: 'label', text: best }));
+        if (enough) box.appendChild(h('p', null, [h('button', { type: 'button', class: 'btn primary', text: W.startGame, onclick: function () { self.start(kind); } })]));
+        else box.appendChild(h('p', { class: 'note', text: need }));
+        list.appendChild(box);
+      }
+      var race = this.best('race'), match = this.best('match'), tf = this.best('tf');
+      if (data.quiz.length) game('race', W.gameRace, fmt(W.gameRaceAbout, this.RACE), qs >= 3, W.gameNeedsQuestions, race === undefined ? undefined : fmt(W.bestPoints, race));
+      if (data.cards.length) {
+        game('match', W.gameMatch, W.gameMatchAbout, cs >= 3, W.gameNeedsCards, match === undefined ? undefined : fmt(W.bestTime, seconds(match)));
+        game('tf', W.gameTf, fmt(W.gameTfAbout, this.TF), cs >= 4, W.gameNeedsCards, tf === undefined ? undefined : fmt(W.bestPoints, tf));
+      }
+      slot.appendChild(list);
+    },
+    start: function (kind) {
+      var self = this;
+      this.stop();
+      var p = this.play = { kind: kind, points: 0, streak: 0, right: 0, wrong: 0, asked: 0, penalty: 0, began: Date.now(), busy: false, over: false };
+      if (kind === 'race') { p.limit = this.RACE; p.pool = shuffle(this.questions().slice()); }
+      if (kind === 'tf') { p.limit = this.TF; p.all = this.cards(); p.pool = shuffle(p.all.slice()); }
+      if (kind === 'match') p.pool = shuffle(this.cards()).slice(0, this.PAIRS);
+      var slot = this.slot();
+      p.hud = h('div', { class: 'hud', 'aria-hidden': 'true' });
+      p.clock = h('strong', { class: 'n' }); p.score = h('strong', { class: 'n' }); p.row = h('strong', { class: 'n' });
+      p.hud.appendChild(h('div', null, [h('span', { class: 'label', text: W.time }), p.clock]));
+      if (kind !== 'match') {
+        p.hud.appendChild(h('div', null, [h('span', { class: 'label', text: W.points }), p.score]));
+        p.hud.appendChild(h('div', null, [h('span', { class: 'label', text: W.inARow }), p.row]));
+      } else {
+        p.hud.appendChild(h('div', null, [h('span', { class: 'label', text: W.pairsLeft }), p.score]));
+      }
+      slot.appendChild(p.hud);
+      p.bar = h('div', { class: 'meterbar clockbar' }, [h('span')]);
+      slot.appendChild(p.bar);
+      p.stage = h('div', { class: 'gamestage' });
+      slot.appendChild(p.stage);
+      slot.appendChild(h('p', { class: 'row' }, [
+        p.hint = h('span', { class: 'hint', text: kind === 'race' ? W.raceHint : kind === 'tf' ? W.tfHint : W.matchHint }),
+        h('span', { class: 'grow' }),
+        h('button', { type: 'button', class: 'btn quiet', text: W.allGames, onclick: function () { self.render(); } }),
+      ]));
+      this.next();
+      this.show();
+      this.tick = setInterval(function () { self.show(); }, 100);
+    },
+    // Seconds gone (counting penalties), and for a race against the clock, seconds left.
+    gone: function () { var p = this.play; return (Date.now() - p.began) / 1000 + p.penalty; },
+    show: function () {
+      var p = this.play;
+      if (!p || p.over) return;
+      var gone = this.gone();
+      if (p.limit) {
+        var left = Math.max(0, p.limit - gone);
+        p.clock.textContent = Math.ceil(left) + '';
+        p.bar.firstChild.style.width = (100 * left / p.limit) + '%';
+        p.bar.classList.toggle('low', left <= 10);
+        p.score.textContent = p.points + '';
+        p.row.textContent = p.streak + (this.times() > 1 ? ' ×' + this.times() : '');
+        if (left <= 0) this.end(W.timeUp);
+      } else {
+        p.clock.textContent = seconds(gone);
+        p.score.textContent = String(p.pool.filter(function (c) { return !c.done; }).length);
+        p.bar.firstChild.style.width = (100 * p.pool.filter(function (c) { return c.done; }).length / p.pool.length) + '%';
+      }
+    },
+    // Right answers in a row are worth more: double from the fourth, triple from the seventh.
+    times: function () { return Math.min(3, 1 + Math.floor(this.play.streak / 3)); },
+    scored: function (good, cost) {
+      var p = this.play;
+      p.asked++;
+      if (good) { p.right++; p.points += 10 * this.times(); p.streak++; }
+      else { p.wrong++; p.streak = 0; p.penalty += cost; }
+      flash(good ? p.score : p.clock);
+      this.show();
+    },
+    next: function () {
+      var p = this.play;
+      if (!p || p.over) return;
+      if (p.kind === 'race') this.question();
+      else if (p.kind === 'tf') this.statement();
+      else this.pairs();
+    },
+    question: function () {
+      var self = this, p = this.play, x = p.pool[p.asked];
+      if (!x) return this.end(W.allAnswered);
+      p.stage.textContent = '';
+      var box = h('div', { class: 'q' }, [h('p', { class: 'ask', dir: 'auto', text: x.q })]);
+      var opts = h('ol', { class: 'opts' });
+      x.o.forEach(function (o, i) {
+        var b = h('button', { type: 'button', class: 'opt' }, [h('span', { class: 'l', text: letter(i) }), h('span', { class: 't', dir: 'auto', text: o })]);
+        b.addEventListener('click', function () { self.answer(i); });
+        opts.appendChild(h('li', null, [b]));
+      });
+      box.appendChild(opts);
+      p.stage.appendChild(box);
+      p.current = { x: x, opts: opts };
+      p.busy = false;
+      var first = $('.opt', box);
+      if (first) first.focus();
+    },
+    answer: function (i) {
+      var self = this, p = this.play;
+      if (!p || p.busy || p.over || p.kind !== 'race') return;
+      var x = p.current.x, good = i === x.a;
+      if (i >= x.o.length) return;
+      p.busy = true;
+      $$('.opt', p.current.opts).forEach(function (b, k) { b.disabled = true; b.classList.toggle('right', k === x.a); b.classList.toggle('wrong', k === i && !good); });
+      // A question missed in a game is one to go over, as in a test.
+      state.q[x.id] = { c: i, r: good ? 1 : 0 };
+      keep(); countWrongs();
+      this.scored(good, 5);
+      announce(good ? W.right : W.wrong);
+      setTimeout(function () { if (self.play === p && !p.over) self.next(); }, good ? 350 : 1100);
+    },
+    statement: function () {
+      var self = this, p = this.play;
+      if (!p.pool.length) p.pool = shuffle(p.all.slice());
+      var card = p.pool.shift(), shown = card.b, truth = Math.random() < 0.5;
+      if (!truth) {
+        // Another card's answer, never one that says the same as this card's.
+        var others = p.all.filter(function (c) { return c !== card && !same(c.b, card.b) && !same(c.f, card.f); });
+        if (others.length) shown = others[Math.floor(Math.random() * others.length)].b; else truth = true;
+      }
+      p.stage.textContent = '';
+      p.current = { truth: truth };
+      var yes = h('button', { type: 'button', class: 'btn knew', text: W.true + ' (1)', onclick: function () { self.call(true); } });
+      var no = h('button', { type: 'button', class: 'btn again', text: W.false + ' (2)', onclick: function () { self.call(false); } });
+      p.current.buttons = [yes, no];
+      p.stage.appendChild(h('div', { class: 'claim' }, [
+        h('p', { class: 'front', dir: 'auto', text: card.f }),
+        h('p', { class: 'label', text: W.isItsAnswer }),
+        h('p', { class: 'back', dir: 'auto', text: shown }),
+        p.current.verdict = h('p', { class: 'verdict' }),
+      ]));
+      p.stage.appendChild(h('div', { class: 'grade' }, [no, yes]));
+      p.busy = false;
+      yes.focus();
+    },
+    call: function (said) {
+      var self = this, p = this.play;
+      if (!p || p.busy || p.over || p.kind !== 'tf') return;
+      p.busy = true;
+      var good = said === p.current.truth;
+      p.current.buttons.forEach(function (b) { b.disabled = true; });
+      p.current.verdict.className = 'verdict ' + (good ? 'good' : 'bad');
+      p.current.verdict.textContent = (good ? W.right : W.wrong) + ' — ' + (p.current.truth ? W.true : W.false);
+      this.scored(good, 3);
+      announce(p.current.verdict.textContent);
+      setTimeout(function () { if (self.play === p && !p.over) self.next(); }, good ? 450 : 1300);
+    },
+    pairs: function () {
+      var self = this, p = this.play;
+      p.stage.textContent = '';
+      p.picked = null;
+      var fronts = h('ul', { class: 'pairs fronts' }), backs = h('ul', { class: 'pairs backs' });
+      function tile(card, side) {
+        var b = h('button', { type: 'button', class: 'pair', dir: 'auto', 'aria-pressed': 'false', text: side === 'f' ? card.f : card.b });
+        b.addEventListener('click', function () { self.pick(card, side, b); });
+        return h('li', null, [b]);
+      }
+      p.pool.forEach(function (c) { fronts.appendChild(tile(c, 'f')); });
+      shuffle(p.pool.slice()).forEach(function (c) { backs.appendChild(tile(c, 'b')); });
+      p.stage.appendChild(h('div', { class: 'match' }, [fronts, backs]));
+      var first = $('.pair', fronts);
+      if (first) first.focus();
+    },
+    pick: function (card, side, button) {
+      var p = this.play;
+      if (!p || p.over || p.kind !== 'match' || button.disabled) return;
+      var was = p.picked;
+      if (!was || was.side === side) {
+        if (was) was.button.setAttribute('aria-pressed', 'false');
+        if (was && was.button === button) { p.picked = null; return; }
+        p.picked = { card: card, side: side, button: button };
+        button.setAttribute('aria-pressed', 'true');
+        return;
+      }
+      p.picked = null;
+      was.button.setAttribute('aria-pressed', 'false');
+      if (was.card === card) {
+        card.done = true;
+        [was.button, button].forEach(function (b) { b.disabled = true; b.classList.add('right'); });
+        p.right++;
+        announce(W.right);
+        if (p.pool.every(function (c) { return c.done; })) { this.show(); return this.end(W.allMatched); }
+        var open = $('.pair:not([disabled])', p.stage);
+        if (open) open.focus();
+      } else {
+        p.wrong++;
+        p.penalty += 3;
+        [was.button, button].forEach(function (b) { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); });
+        flash(p.clock);
+        announce(W.wrong);
+      }
+      this.show();
+    },
+    end: function (why) {
+      var self = this, p = this.play;
+      if (!p || p.over) return;
+      p.over = true;
+      if (this.tick) { clearInterval(this.tick); this.tick = null; }
+      var kind = p.kind, result, better;
+      var g = state.g[kind] || (state.g[kind] = {}), before = g[this.scope];
+      if (kind === 'match') {
+        result = Math.round(this.gone() * 10) / 10;
+        better = before === undefined || result < before;
+      } else {
+        // Time to spare when every question was answered counts too.
+        if (kind === 'race') { p.spare = Math.max(0, Math.floor(p.limit - this.gone())); p.points += p.spare; }
+        result = p.points;
+        better = before === undefined || result > before;
+      }
+      if (better) { g[this.scope] = result; keep(); }
+      p.pool.forEach(function (c) { delete c.done; });
+      var slot = this.slot();
+      var big = kind === 'match' ? fmt(W.seconds, seconds(result)) : String(result);
+      var box = h('div', { class: 'stat score' }, [
+        h('p', { class: 'label', text: why }),
+        h('div', { class: 'big', text: big }),
+        h('div', { text: kind === 'match' ? fmt(W.missed, p.wrong) : fmt(W.score, p.right, p.asked) }),
+      ]);
+      if (p.spare) box.appendChild(h('p', { class: 'label', text: fmt(W.timeBonus, p.spare) }));
+      if (better && before !== undefined) box.appendChild(h('p', { class: 'verdict good', text: W.newBest }));
+      else if (before !== undefined) box.appendChild(h('p', { class: 'label', text: kind === 'match' ? fmt(W.bestTime, seconds(before)) : fmt(W.bestPoints, before) }));
+      slot.appendChild(box);
+      var again = h('button', { type: 'button', class: 'btn primary', text: W.tryAgain, onclick: function () { self.start(kind); } });
+      slot.appendChild(h('p', { class: 'row' }, [again, h('button', { type: 'button', class: 'btn quiet', text: W.allGames, onclick: function () { self.render(); } })]));
+      if (kind === 'race' && p.wrong) slot.appendChild(h('p', null, [h('a', { href: '#mistakes', text: W.mistakes2 })]));
+      announce(why + ' ' + big);
+      again.focus();
+    },
+  };
+  function seconds(s) { return (Math.round(s * 10) / 10).toFixed(1); }
+  doc.addEventListener('keydown', function (e) {
+    var p = Games.play;
+    if (!p || p.over || !current || current.id !== 'games' || (e.target.closest && e.target.closest('input, select, textarea'))) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    var n = +e.key;
+    if (p.kind === 'race' && n >= 1 && n <= 9) { e.preventDefault(); Games.answer(n - 1); }
+    else if (p.kind === 'tf' && (n === 1 || n === 2)) { e.preventDefault(); Games.call(n === 1); }
+  });
 
   // ───── printing: the answers open when they are wanted ─────
   var opened = [];
