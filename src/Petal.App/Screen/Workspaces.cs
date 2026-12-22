@@ -17,6 +17,10 @@ public sealed class WorkspaceWindow
 {
     public string Program { get; set; } = "";
     public string? ExePath { get; set; }
+
+    /// <summary>The app as Windows names it, to start a Store or packaged app that can't be started by its program's path.</summary>
+    public string? AppId { get; set; }
+
     public string Title { get; set; } = "";
     public int Left { get; set; }
     public int Top { get; set; }
@@ -53,6 +57,7 @@ internal static class Workspaces
             {
                 Program = w.Program,
                 ExePath = w.ExePath,
+                AppId = AppIdentity.Of(w.Handle),
                 Title = w.Title,
                 Left = rect.Left,
                 Top = rect.Top,
@@ -72,15 +77,24 @@ internal static class Workspaces
         foreach (var place in workspace.Windows)
         {
             var window = Find(place, used);
-            if (window == IntPtr.Zero && !IsFrameHost(place) && place.ExePath is { } saved && Installed(saved) is { } exe)
+            if (window == IntPtr.Zero && HowToStart(place, Installed) is { How: not StartWith.Nothing } start)
             {
-                try
+                if (start.How == StartWith.App)
                 {
-                    Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+                    AppIdentity.Launch(start.What);
                 }
-                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                else
                 {
-                    Log.Error(ex, $"Opening {place.Program} for a workspace");
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(start.What) { UseShellExecute = true });
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                    {
+                        Log.Error(ex, $"Opening {place.Program} for a workspace");
+                        if (AppIdentity.Plausible(place.AppId))
+                            AppIdentity.Launch(place.AppId!);
+                    }
                 }
                 // Wait for its window.
                 for (int i = 0; i < 40 && window == IntPtr.Zero; i++)
@@ -101,6 +115,22 @@ internal static class Workspaces
         }
         if (missing > 0)
             Hud.HudCard.ShowAt(Hud.HudCard.CornerPoint(), "", "").Succeed(L.F("{0} is ready", workspace.Name), L.P(missing, "{0} app couldn't be opened", "{0} apps couldn't be opened"), null);
+    }
+
+    internal enum StartWith { Nothing, Program, App }
+
+    /// <summary>
+    /// How an app that isn't running is started: by its program where it is installed now, or, for a Store app, a
+    /// program only Windows may start (in WindowsApps) or one no longer there, by its app id as the Start menu does.
+    /// </summary>
+    internal static (StartWith How, string What) HowToStart(WorkspaceWindow place, Func<string, string?> installed)
+    {
+        bool windowsOnly = IsFrameHost(place) || AppIdentity.StartedByWindowsOnly(place.ExePath);
+        if (!windowsOnly && place.ExePath is { } saved && installed(saved) is { } exe)
+            return (StartWith.Program, exe);
+        if (AppIdentity.Plausible(place.AppId))
+            return (StartWith.App, place.AppId!);
+        return (StartWith.Nothing, "");
     }
 
     /// <summary>
@@ -148,9 +178,17 @@ internal static class Workspaces
     {
         var candidates = RunningApps.List().Where(w => !used.Contains(w.Handle) &&
             (place.ExePath is not null && string.Equals(w.ExePath, place.ExePath, StringComparison.OrdinalIgnoreCase) || string.Equals(w.Program, place.Program, StringComparison.OrdinalIgnoreCase))).ToList();
-        // Store apps all share the frame's name: another one's window would be taken.
+        // Store apps all share the frame's name: another one's window would be taken, so the app's own id decides,
+        // and without one (a workspace saved before ids were kept), the title.
         if (IsFrameHost(place))
+        {
+            if (AppIdentity.Plausible(place.AppId))
+            {
+                var same = candidates.Where(w => string.Equals(AppIdentity.Of(w.Handle), place.AppId, StringComparison.OrdinalIgnoreCase)).ToList();
+                return (same.FirstOrDefault(w => w.Title == place.Title) ?? same.FirstOrDefault())?.Handle ?? IntPtr.Zero;
+            }
             return candidates.FirstOrDefault(w => w.Title == place.Title)?.Handle ?? IntPtr.Zero;
+        }
         return (candidates.FirstOrDefault(w => w.Title == place.Title) ?? candidates.FirstOrDefault())?.Handle ?? IntPtr.Zero;
     }
 
