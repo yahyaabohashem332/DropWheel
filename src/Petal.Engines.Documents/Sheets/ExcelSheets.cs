@@ -12,7 +12,8 @@ internal static class ExcelSheets
     /// <summary>Cells a sheet may come to once the gaps in its rows are filled: a stray value at XFD1048576 would make billions.</summary>
     private const long MostCells = 20_000_000;
 
-    public static WorkbookModel ReadXlsx(string path)
+    /// <param name="ct">Looked at every few thousand cells: Cancel stops a big sheet while it is read.</param>
+    public static WorkbookModel ReadXlsx(string path, CancellationToken ct = default)
     {
         using var wb = new XLWorkbook(path);
         var model = new WorkbookModel { Title = NullIfBlank(wb.Properties.Title) };
@@ -21,8 +22,11 @@ internal static class ExcelSheets
             var sheet = new SheetModel(ws.Name) { RightToLeft = ws.RightToLeft };
             // Only the cells that hold something, each row as far as its own last one.
             var rows = new SortedDictionary<int, SortedDictionary<int, SheetCell>>();
+            var seen = 0;
             foreach (var cell in ws.CellsUsed(XLCellsUsedOptions.Contents))
             {
+                if (++seen % 4096 == 0)
+                    ct.ThrowIfCancellationRequested();
                 var at = cell.Address;
                 if (!rows.TryGetValue(at.RowNumber, out var row))
                     rows[at.RowNumber] = row = [];
@@ -31,8 +35,11 @@ internal static class ExcelSheets
             if (rows.Values.Sum(r => (long)r.Keys.Max()) + rows.Keys.LastOrDefault() > MostCells)
                 throw new InvalidDataException("This sheet is too large to convert.");
             var lastCol = 0;
+            ct.ThrowIfCancellationRequested();
             foreach (var (number, cells) in rows)
             {
+                if (sheet.Rows.Count % 1024 == 0)
+                    ct.ThrowIfCancellationRequested();
                 while (sheet.Rows.Count < number - 1)
                     sheet.Rows.Add([]);
                 var row = new List<SheetCell>(cells.Keys.Max());
@@ -183,7 +190,7 @@ internal static class ExcelSheets
         return candidate;
     }
 
-    public static WorkbookModel ReadXls(string path)
+    public static WorkbookModel ReadXls(string path, CancellationToken ct = default)
     {
         Text.TextFile.EnsureCodePages();
         using var stream = File.OpenRead(path);
@@ -194,6 +201,8 @@ internal static class ExcelSheets
             var sheet = new SheetModel(reader.Name ?? $"Sheet{model.Sheets.Count + 1}");
             while (reader.Read())
             {
+                if (sheet.Rows.Count % 1024 == 0)
+                    ct.ThrowIfCancellationRequested();
                 var row = new List<SheetCell>(reader.FieldCount);
                 for (var i = 0; i < reader.FieldCount; i++)
                 {

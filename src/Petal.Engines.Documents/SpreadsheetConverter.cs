@@ -46,7 +46,7 @@ public sealed class SpreadsheetConverter(DocumentEngineOptions? options = null) 
                 }
             }
 
-            var workbook = Read(input, from);
+            var workbook = Read(input, from, ct);
             ct.ThrowIfCancellationRequested();
             progress?.Report(0.4);
             var result = Write(workbook, job, ScaledProgress.Of(progress, 0.4, 1), ct);
@@ -54,22 +54,22 @@ public sealed class SpreadsheetConverter(DocumentEngineOptions? options = null) 
             return result;
         }, cancellationToken);
 
-    internal static WorkbookModel Read(string path, FileFormat format) => format.Id switch
+    internal static WorkbookModel Read(string path, FileFormat format, CancellationToken ct = default) => format.Id switch
     {
-        "xlsx" => ExcelSheets.ReadXlsx(path),
-        "xls" => ExcelSheets.ReadXls(path),
-        "xlsm" or "xltx" => ReadPlain(path, format),
-        "ods" => OdsSheets.Read(path),
-        "csv" => DelimitedText.Read(path, ','),
-        "tsv" => DelimitedText.Read(path, '\t'),
+        "xlsx" => ExcelSheets.ReadXlsx(path, ct),
+        "xls" => ExcelSheets.ReadXls(path, ct),
+        "xlsm" or "xltx" => ReadPlain(path, format, ct),
+        "ods" => OdsSheets.Read(path, ct),
+        "csv" => DelimitedText.Read(path, ',', ct),
+        "tsv" => DelimitedText.Read(path, '\t', ct),
         _ => throw new NotSupportedException($"Cannot read {format.Label} spreadsheets."),
     };
 
-    private static WorkbookModel ReadPlain(string path, FileFormat format)
+    private static WorkbookModel ReadPlain(string path, FileFormat format, CancellationToken ct)
     {
         using var scratch = SafeOutput.CreateScratch();
         var (plain, _) = OfficePackages.AsPlain(path, format, scratch);
-        return ExcelSheets.ReadXlsx(plain);
+        return ExcelSheets.ReadXlsx(plain, ct);
     }
 
     internal static JobResult Write(WorkbookModel workbook, ConversionJob job, IProgress<double>? progress, CancellationToken ct)

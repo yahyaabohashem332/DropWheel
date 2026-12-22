@@ -45,7 +45,7 @@ public sealed class DataConverter : IConverter
             }
 
             JsonNode? tree = IsSheet(job.From)
-                ? DataTables.ToJson(SpreadsheetConverter.Read(job.InputPath, job.From))
+                ? DataTables.ToJson(SpreadsheetConverter.Read(job.InputPath, job.From, cancellationToken))
                 : ReadTree(job.InputPath, job.From);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.5);

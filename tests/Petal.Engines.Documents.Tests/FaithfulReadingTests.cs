@@ -146,6 +146,34 @@ public sealed class FaithfulReadingTests
     }
 
     [Fact]
+    public void Cancel_stops_a_big_sheet_while_it_is_read()
+    {
+        var dir = Fixtures.Instance.NewOutputDir("sheet-cancel");
+        var model = new WorkbookModel();
+        var big = new SheetModel("Big");
+        for (var r = 0; r < 6000; r++)
+            big.Rows.Add([new SheetCell("row " + r), new SheetCell((double)r)]);
+        model.Sheets.Add(big);
+        var xlsx = Path.Combine(dir, "big.xlsx");
+        var ods = Path.Combine(dir, "big.ods");
+        var csv = Path.Combine(dir, "big.csv");
+        ExcelSheets.WriteXlsx(model, xlsx);
+        OdsSheets.Write(model, ods);
+        DelimitedText.Write(model.Sheets[0], csv, ',');
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => ExcelSheets.ReadXlsx(xlsx, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => OdsSheets.Read(ods, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => DelimitedText.Read(csv, ',', cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => SpreadsheetConverter.Read(xlsx, Petal.Core.Formats.Formats.Xlsx, cancelled.Token));
+
+        // Not cancelled, every row is there.
+        Assert.Equal(6000, ExcelSheets.ReadXlsx(xlsx, CancellationToken.None).Sheets[0].Rows.Count);
+        Assert.Equal(6000, DelimitedText.Read(csv, ',', CancellationToken.None).Sheets[0].Rows.Count);
+    }
+
+    [Fact]
     public void Markdown_tasks_keep_their_ticks()
     {
         var doc = MarkdownReader.Parse("- [x] done\n- [ ] to do\n");

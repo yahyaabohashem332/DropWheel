@@ -5,7 +5,7 @@ namespace Petal.Engines.Documents.Sheets;
 /// <summary>CSV and TSV per RFC 4180: quoted fields, doubled quotes, embedded delimiters and newlines, any encoding in, UTF-8 with BOM out.</summary>
 internal static partial class DelimitedText
 {
-    public static WorkbookModel Read(string path, char delimiter)
+    public static WorkbookModel Read(string path, char delimiter, CancellationToken ct = default)
     {
         var text = Text.TextFile.ReadAllText(path);
         // Excel's own first line "sep=;" names the delimiter and is not a row.
@@ -18,7 +18,11 @@ internal static partial class DelimitedText
             delimiter = ';';
         var sheet = new SheetModel(Petal.Core.Formats.Formats.BaseName(path));
         foreach (var record in Parse(text, delimiter))
+        {
+            if (sheet.Rows.Count % 4096 == 0)
+                ct.ThrowIfCancellationRequested();
             sheet.Rows.Add(record.Select(SheetCell.FromText).ToList());
+        }
         sheet.Trim();
         var wb = new WorkbookModel();
         wb.Sheets.Add(sheet);

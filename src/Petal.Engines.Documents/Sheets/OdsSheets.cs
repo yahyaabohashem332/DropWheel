@@ -16,7 +16,7 @@ internal static class OdsSheets
     private const int MostColumns = 16_384, MostRows = 1_048_576;
     private const long MostCells = 20_000_000;
 
-    public static WorkbookModel Read(string path)
+    public static WorkbookModel Read(string path, CancellationToken ct = default)
     {
         using var zip = ZipFile.OpenRead(path);
         var content = LoadPart(zip, "content.xml") ?? throw new InvalidDataException("The spreadsheet has no content.xml.");
@@ -39,6 +39,8 @@ internal static class OdsSheets
             var pendingEmptyRows = 0;
             foreach (var row in Rows(table))
             {
+                if (sheet.Rows.Count % 1024 == 0)
+                    ct.ThrowIfCancellationRequested();
                 var repeat = Math.Max(1, (int?)row.Attribute(TableNs + "number-rows-repeated") ?? 1);
                 var cells = ReadRow(row);
                 if (cells.All(c => c.IsEmpty))
