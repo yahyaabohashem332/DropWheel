@@ -4677,5 +4677,29 @@
    "déposer dans un dossier",
    "ranger des fichiers"
   ]
+ },
+ "kind:assistant": {
+  "category": "general",
+  "summary": "Permet à Claude et à d'autres assistants IA d'utiliser les outils de DropWheel sur vos fichiers, sur ce PC.",
+  "details": "Les assistants qui parlent le Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code et d'autres) peuvent lancer les outils de DropWheel quand vous le leur demandez avec vos mots : convertir, redimensionner et compresser des fichiers, les mettre dans un ZIP, lire le texte ou les codes des images, rendre des numérisations consultables, lire des documents à voix haute, enlever le bruit de la parole, séparer la voix, traduire des sous-titres, décrire un fichier, lancer vos recettes et chercher dans vos fichiers par le sens. L'assistant démarre le programme en ligne de commande de DropWheel (petal mcp) et lui donne les chemins complets des fichiers ; les résultats sont de nouveaux fichiers à côté des originaux, ou dans un dossier que l'assistant indique, et rien n'est jamais écrasé ni supprimé. Le travail se fait sur ce PC, comme quand vous déposez des fichiers sur une roue ; ce que l'assistant lui-même fait de vos mots dépend de cet assistant. Paramètres › Travail et partage › Assistants IA copie les lignes à ajouter : Copier pour Claude Desktop donne les lignes pour claude_desktop_config.json, que Cursor et d'autres lisent aussi, et Copier pour Claude Code donne une commande pour un terminal.",
+  "how": "Dans les Paramètres de DropWheel › Travail et partage, sous Assistants IA, choisissez Copier pour Claude Desktop et collez les lignes dans claude_desktop_config.json (dans Claude : Settings › Developer › Edit Config), ou choisissez Copier pour Claude Code et lancez la commande dans un terminal. Redémarrez l'assistant, puis demandez-lui avec vos mots, en donnant les chemins complets des fichiers.",
+  "examples": [
+   "Demandez à Claude de transformer chaque photo HEIC du dossier Pictures\\Trip en JPG d'au plus 2000 pixels.",
+   "Dans Claude Code, demandez que les captures d'écran du dossier docs d'un projet soient converties en WEBP et compressées.",
+   "Demandez à un assistant de lire le texte de tickets de caisse photographiés, puis de les mettre dans un ZIP pour votre comptable."
+  ],
+  "worksOn": "Les fichiers et dossiers que l'assistant indique par leur chemin complet.",
+  "keywords": [
+   "mcp",
+   "model context protocol",
+   "claude",
+   "claude desktop",
+   "claude code",
+   "assistant ia",
+   "cursor",
+   "connecter l'ia",
+   "agent ia",
+   "outils ia"
+  ]
  }
 }

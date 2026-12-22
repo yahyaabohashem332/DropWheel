@@ -166,6 +166,7 @@ public static class GuideBook
                     "clips" => "Recent Clips",
                     "workspaces" => "Workspaces",
                     "destination" => "A Folder for Dropped Files",
+                    "assistant" => "AI assistants",
                     _ => id,
                 });
             default:
@@ -210,6 +211,7 @@ public static class GuideBook
                 "windows" => "grid",
                 "clips" => "clipboard",
                 "workspaces" => "layoutGrid",
+                "assistant" => "sparkles",
                 _ => "info",
             },
             _ => "info",

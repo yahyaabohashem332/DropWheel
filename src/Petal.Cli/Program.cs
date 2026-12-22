@@ -18,7 +18,11 @@ internal static class Program
             e.Cancel = true;
             cancel.Cancel();
         };
-        if (!await StoreLicence.AllowsAsync())
+        bool allowed = await StoreLicence.AllowsAsync();
+        // An assistant runs "petal mcp" for its tools: it always starts, and says in each answer if the trial is over.
+        if (args.Length > 0 && args[0].Equals("mcp", StringComparison.OrdinalIgnoreCase))
+            return await McpHost.RunAsync(allowed, cancel.Token);
+        if (!allowed)
         {
             Console.Error.WriteLine("DropWheel's trial is over. Buy DropWheel in the Microsoft Store to keep using it, the command line included.");
             return Cli.TrialOver;

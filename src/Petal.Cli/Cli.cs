@@ -82,6 +82,27 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
         static List<string> Split(string text) => text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToList();
     }
 
+    /// <summary>
+    /// A command run for another program ("petal mcp"): what it did, as --json gives it, with each step of a long job
+    /// told to <paramref name="progress"/>. Nothing is written to the console.
+    /// </summary>
+    internal static async Task<Report> ReportAsync(IReadOnlyList<string> args, Action<string, double>? progress, CancellationToken ct)
+    {
+        var lines = new StringWriter();
+        var messages = new StringWriter();
+        var report = new Report { Command = args.Count > 0 ? args[0].ToLowerInvariant() : "help" };
+        var inner = new Cli(lines, messages, showProgress: false) { _report = report, Progressed = progress };
+        report.ExitCode = await inner.RunCommandAsync(args, ct);
+        report.Lines = Split(lines.ToString());
+        report.Messages = Split(messages.ToString());
+        return report;
+
+        static List<string> Split(string text) => text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
+    /// <summary>Told each step of a long job, whether or not it is shown in the console.</summary>
+    internal Action<string, double>? Progressed { get; init; }
+
     internal static readonly JsonSerializerOptions JsonOut = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -240,6 +261,9 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
           petal recipes             The recipes made in DropWheel's Settings
           petal run <recipe> <files> [--out <folder>]   Runs a recipe on the files
           petal version
+          petal mcp                 DropWheel's tools for AI assistants (Claude and others), over the
+                                    Model Context Protocol on standard input and output. The assistant
+                                    runs it; DropWheel's Settings › Work & Sharing gives the lines to add.
 
         The running DropWheel (turn on "Let other programs run petals" in Settings):
           petal actions             The petals that "petal do" can run, and the wheels
@@ -1455,6 +1479,7 @@ internal sealed class Cli(TextWriter output, TextWriter error, bool showProgress
 
     private void ShowProgress(string name, double fraction)
     {
+        Progressed?.Invoke(name, fraction);
         if (!showProgress)
             return;
         lock (_progressGate)

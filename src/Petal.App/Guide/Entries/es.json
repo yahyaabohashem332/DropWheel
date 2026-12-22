@@ -4717,5 +4717,29 @@
    "carpeta rápida",
    "soltar en carpeta"
   ]
+ },
+ "kind:assistant": {
+  "category": "general",
+  "summary": "Permite que Claude y otros asistentes de IA usen las herramientas de DropWheel con tus archivos, en este PC.",
+  "details": "Los asistentes que hablan el Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code y otros) pueden usar las herramientas de DropWheel cuando se lo pides con tus palabras: convertir, cambiar el tamaño y comprimir archivos, meterlos en un ZIP, leer el texto o los códigos de las imágenes, hacer que los escaneos se puedan buscar, leer documentos en voz alta, quitar el ruido de la voz, separar la voz de la música, traducir subtítulos, describir un archivo, ejecutar tus recetas y buscar en tus archivos por su significado. El asistente inicia el programa de línea de comandos de DropWheel (petal mcp) y le da las rutas completas de los archivos; los resultados son archivos nuevos junto a los originales, o en una carpeta que el asistente indica, y nunca se sobrescribe ni se borra nada. El trabajo se hace en este PC, como cuando sueltas archivos en una rueda; lo que el propio asistente haga con tus palabras depende de ese asistente. Configuración › Trabajo y uso compartido › Asistentes de IA copia las líneas que hay que añadir: Copiar para Claude Desktop da las líneas para claude_desktop_config.json, que también leen Cursor y otros, y Copiar para Claude Code da un comando para una terminal.",
+  "how": "En la Configuración de DropWheel › Trabajo y uso compartido, en Asistentes de IA, elige Copiar para Claude Desktop y pega las líneas en claude_desktop_config.json (en Claude: Settings › Developer › Edit Config), o elige Copiar para Claude Code y ejecuta el comando en una terminal. Reinicia el asistente y luego pídeselo con tus palabras, dando las rutas completas de los archivos.",
+  "examples": [
+   "Pide a Claude que convierta cada foto HEIC de la carpeta Pictures\\Trip en un JPG de no más de 2000 píxeles.",
+   "En Claude Code, pide que las capturas de pantalla de la carpeta docs de un proyecto se conviertan a WEBP y se compriman.",
+   "Pide a un asistente que lea el texto de unos tiques fotografiados y luego los meta en un ZIP para tu gestor."
+  ],
+  "worksOn": "Los archivos y carpetas que el asistente indica con su ruta completa.",
+  "keywords": [
+   "mcp",
+   "model context protocol",
+   "claude",
+   "claude desktop",
+   "claude code",
+   "asistente de ia",
+   "cursor",
+   "conectar ia",
+   "agente de ia",
+   "herramientas de ia"
+  ]
  }
 }

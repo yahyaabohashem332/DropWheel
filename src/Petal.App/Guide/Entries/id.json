@@ -4799,5 +4799,29 @@
    "lepas ke folder",
    "folder tujuan"
   ]
+ },
+ "kind:assistant": {
+  "category": "general",
+  "summary": "Memungkinkan Claude dan asisten AI lainnya memakai alat DropWheel pada file Anda, di PC ini.",
+  "details": "Asisten yang memakai Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code, dan lainnya) dapat menjalankan alat DropWheel saat Anda memintanya dengan kata-kata sendiri: mengonversi, mengubah ukuran, dan mengompres file, memasukkannya ke ZIP, membaca teks atau kode dalam gambar, membuat hasil pindaian bisa dicari, membacakan dokumen, menghilangkan derau dari ucapan, memisahkan vokal, menerjemahkan subtitle, menjelaskan sebuah file, menjalankan resep Anda, dan mencari file Anda berdasarkan makna. Asisten menjalankan program baris perintah DropWheel (petal mcp) dan memberinya jalur lengkap file; hasilnya file baru di samping aslinya, atau di folder yang disebut asisten, dan tidak ada yang ditimpa atau dihapus. Pekerjaan dilakukan di PC ini, sama seperti saat Anda melepas file di roda; apa yang dilakukan asisten itu sendiri dengan kata-kata Anda bergantung pada asisten tersebut. Pengaturan › Kerja & Berbagi › Asisten AI menyalin baris yang perlu ditambahkan: Salin untuk Claude Desktop memberi baris untuk claude_desktop_config.json, yang juga dibaca Cursor dan lainnya, dan Salin untuk Claude Code memberi perintah untuk terminal.",
+  "how": "Di Pengaturan DropWheel › Kerja & Berbagi, di bawah Asisten AI, pilih Salin untuk Claude Desktop dan tempelkan barisnya ke claude_desktop_config.json (di Claude: Settings › Developer › Edit Config), atau pilih Salin untuk Claude Code dan jalankan perintahnya di terminal. Mulai ulang asisten, lalu mintalah dengan kata-kata Anda sendiri, sebutkan file dengan jalur lengkapnya.",
+  "examples": [
+   "Minta Claude mengubah setiap foto HEIC di folder Pictures\\Trip menjadi JPG yang tidak lebih dari 2000 piksel.",
+   "Di Claude Code, minta tangkapan layar di folder docs sebuah proyek diubah ke WEBP dan dikompres.",
+   "Minta asisten membaca teks pada foto struk, lalu memasukkannya ke ZIP untuk akuntan Anda."
+  ],
+  "worksOn": "File dan folder yang disebut asisten dengan jalur lengkapnya.",
+  "keywords": [
+   "mcp",
+   "model context protocol",
+   "claude",
+   "claude desktop",
+   "claude code",
+   "asisten ai",
+   "cursor",
+   "hubungkan ai",
+   "agen ai",
+   "alat ai"
+  ]
  }
 }

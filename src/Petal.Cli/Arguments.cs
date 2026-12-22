@@ -11,7 +11,7 @@ internal sealed record Input(string File, string? Root);
 
 /// <summary>
 /// "--to png", "--to=png", "-o out.zip" and plain values, in any order. Options listed as flags
-/// take no value.
+/// take no value. After "--" everything is a value, even what looks like an option.
 /// </summary>
 internal sealed class Arguments
 {
@@ -25,6 +25,11 @@ internal sealed class Arguments
         for (int i = 0; i < args.Count; i++)
         {
             var arg = args[i];
+            if (arg == "--")
+            {
+                parsed.Values.AddRange(args.Skip(i + 1));
+                break;
+            }
             bool isOption = arg.StartsWith("--", StringComparison.Ordinal) && arg.Length > 2
                             || arg.Length == 2 && arg[0] == '-' && char.IsLetter(arg[1]);
             if (!isOption)

@@ -267,6 +267,7 @@ public sealed partial class SettingsWindow
             };
             panel.Children.Add(add);
         }
+        panel.Children.Add(AssistantCard());
         panel.Children.Add(Text("Other PCs", "Petal.Label").WithMargin(0, 18, 0, 0));
         panel.Children.Add(Switch("Let other PCs send me files", "PCs with DropWheel on the same network can send files with Send to PC. DropWheel asks every time, and saves them in Downloads\\DropWheel.", _s.ReceiveFromPcs, v =>
         {
@@ -275,6 +276,45 @@ public sealed partial class SettingsWindow
         }, top: 6));
         panel.Children.Add(Text(L.F("Other PCs see this one as “{0}”.", Actions.PcDrop.Name), "Petal.Caption").WithMargin(0, 6, 0, 0));
         return panel;
+    }
+
+    /// <summary>
+    /// AI assistants: the lines that let Claude and others use DropWheel's tools ("petal mcp"), copied for the user to
+    /// paste into the assistant's own settings. Nothing is changed in another program from here.
+    /// </summary>
+    private static StackPanel AssistantCard()
+    {
+        var card = new StackPanel();
+        card.Children.Add(Text("AI assistants", "Petal.Label").WithMargin(0, 18, 0, 0));
+        var about = Text("Claude and other AI assistants can use DropWheel's tools on your files: converting, resizing, compressing, reading the text in pictures, translating subtitles and more, all on this PC. Paste one of these into the assistant's settings, then start it again.", "Petal.Caption");
+        about.TextWrapping = TextWrapping.Wrap;
+        card.Children.Add(about.WithMargin(0, 4, 0, 0));
+        var done = Text("", "Petal.Caption");
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        void Add(string label, string tip, Func<string, string> text)
+        {
+            var button = new Button { Content = L.T(label), ToolTip = L.T(tip), Margin = new Thickness(0, 0, 8, 6) };
+            button.Click += (_, _) =>
+            {
+                try
+                {
+                    Clipboard.SetText(text(Shell.AssistantSetup.Command()));
+                    done.Text = L.T("Copied");
+                }
+                catch (System.Runtime.InteropServices.ExternalException ex)
+                {
+                    Log.Error(ex, "Copying the assistant's setup");
+                    done.Text = "";
+                }
+            };
+            buttons.Children.Add(button);
+        }
+        Add("Copy for Claude Desktop", "The lines for claude_desktop_config.json (in Claude: Settings › Developer › Edit Config). Other assistants take the same lines.", Shell.AssistantSetup.Json);
+        Add("Copy for Claude Code", "A command to type in a terminal.", Shell.AssistantSetup.ClaudeCode);
+        buttons.Children.Add(done);
+        done.VerticalAlignment = VerticalAlignment.Center;
+        card.Children.Add(buttons);
+        return card;
     }
 
     private static List<(string, string)> Languages()

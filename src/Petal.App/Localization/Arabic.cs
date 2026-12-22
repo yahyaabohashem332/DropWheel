@@ -4228,5 +4228,11 @@ internal static class Arabic
         ["It may be damaged, or not really a PDF. Open it in a PDF reader to see."] = "ربما هو تالف، أو ليس PDF حقًّا. افتحه في قارئ PDF لترى.",
         ["{0} files couldn't be read and are skipped."] = "ملف واحد تعذّرت قراءته وسيُتخطّى.|ملفان تعذّرت قراءتهما وسيُتخطّيان.|{0} ملفات تعذّرت قراءتها وستُتخطّى.|{0} ملفًا تعذّرت قراءتها وستُتخطّى.|{0} ملف تعذّرت قراءتها وستُتخطّى.",
         ["The sound changed to another device on the way, with a moment of silence there."] = "انتقل الصوت إلى جهاز آخر في أثناء التسجيل، وفي موضع الانتقال لحظة صمت.",
+        ["AI assistants"] = "مساعدات الذكاء الاصطناعي",
+        ["Claude and other AI assistants can use DropWheel's tools on your files: converting, resizing, compressing, reading the text in pictures, translating subtitles and more, all on this PC. Paste one of these into the assistant's settings, then start it again."] = "يستطيع Claude وغيره من مساعدات الذكاء الاصطناعي استخدام أدوات DropWheel على ملفاتك: التحويل وتغيير الحجم والضغط وقراءة النص في الصور وترجمة ملفات الترجمة وغير ذلك، وكل ذلك على هذا الجهاز. الصق أحد هذين في إعدادات المساعد، ثم أعد تشغيله.",
+        ["Copy for Claude Desktop"] = "نسخ لـ Claude Desktop",
+        ["The lines for claude_desktop_config.json (in Claude: Settings › Developer › Edit Config). Other assistants take the same lines."] = "الأسطر التي توضع في claude_desktop_config.json (في Claude: Settings › Developer › Edit Config). وتقبل المساعدات الأخرى الأسطر نفسها.",
+        ["Copy for Claude Code"] = "نسخ لـ Claude Code",
+        ["A command to type in a terminal."] = "أمر يُكتب في الطرفية.",
     };
 }

@@ -4820,5 +4820,29 @@
    "hedef klasör",
    "kısayol klasör"
   ]
+ },
+ "kind:assistant": {
+  "category": "general",
+  "summary": "Claude'un ve diğer yapay zekâ asistanlarının DropWheel'in araçlarını dosyalarında bu bilgisayarda kullanmasını sağlar.",
+  "details": "Model Context Protocol'ü konuşan asistanlar (Claude Desktop, Claude Code, Cursor, VS Code ve diğerleri), kendi sözlerinle istediğinde DropWheel'in araçlarını çalıştırabilir: dosyaları dönüştürme, yeniden boyutlandırma ve sıkıştırma, ZIP'e koyma, resimlerdeki metni ya da kodları okuma, taramaları aranabilir yapma, belgeleri sesli okuma, konuşmadaki gürültüyü giderme, vokali ayırma, altyazı çevirme, bir dosyayı tanımlama, tariflerini çalıştırma ve dosyalarını anlamına göre arama. Asistan DropWheel'in komut satırı programını (petal mcp) başlatır ve ona dosyaların tam yollarını verir; sonuçlar orijinallerin yanında ya da asistanın söylediği bir klasörde yeni dosyalardır ve hiçbir şeyin üzerine yazılmaz, hiçbir şey silinmez. İş, dosyaları bir çarka bıraktığında olduğu gibi bu bilgisayarda yapılır; asistanın kendisinin sözlerinle ne yaptığı o asistana bağlıdır. Ayarlar › Çalışma ve Paylaşım › Yapay zekâ asistanları eklenecek satırları kopyalar: Claude Desktop için kopyala, Cursor ve diğerlerinin de okuduğu claude_desktop_config.json satırlarını verir; Claude Code için kopyala, terminal için bir komut verir.",
+  "how": "DropWheel'in Ayarlar › Çalışma ve Paylaşım bölümünde, Yapay zekâ asistanları altında Claude Desktop için kopyala'yı seç ve satırları claude_desktop_config.json dosyasına yapıştır (Claude'da: Settings › Developer › Edit Config) ya da Claude Code için kopyala'yı seç ve komutu bir terminalde çalıştır. Asistanı yeniden başlat, sonra dosyaları tam yollarıyla belirterek kendi sözlerinle iste.",
+  "examples": [
+   "Claude'dan Pictures\\Trip klasöründeki her HEIC fotoğrafı en fazla 2000 piksel olan bir JPG'ye çevirmesini iste.",
+   "Claude Code'da bir projenin docs klasöründeki ekran görüntülerinin WEBP'ye çevrilip sıkıştırılmasını iste.",
+   "Bir asistandan fotoğrafı çekilmiş fişlerdeki metni okumasını, sonra fişleri muhasebecin için bir ZIP'e koymasını iste."
+  ],
+  "worksOn": "Asistanın tam yollarıyla belirttiği dosyalar ve klasörler.",
+  "keywords": [
+   "mcp",
+   "model context protocol",
+   "claude",
+   "claude desktop",
+   "claude code",
+   "yapay zekâ asistanı",
+   "cursor",
+   "yapay zekâ bağlama",
+   "yapay zekâ ajanı",
+   "yapay zekâ araçları"
+  ]
  }
 }

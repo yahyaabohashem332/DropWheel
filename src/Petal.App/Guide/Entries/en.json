@@ -4653,5 +4653,29 @@
    "quick folder",
    "drop into folder"
   ]
+ },
+ "kind:assistant": {
+  "category": "general",
+  "summary": "Lets Claude and other AI assistants use DropWheel's tools on your files, on this PC.",
+  "details": "Assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code and others) can run DropWheel's tools when you ask them in your own words: convert, resize and compress files, put them in a ZIP, read the text or the codes in pictures, make scans searchable, read documents aloud, take noise out of speech, separate vocals, translate subtitles, describe a file, run your recipes and search your files by meaning. The assistant starts DropWheel's command line program (petal mcp) and gives it the files' full paths; results are new files beside the originals, or in a folder the assistant names, and nothing is ever written over or deleted. The work is done on this PC, as when you drop files on a wheel; what the assistant itself does with your words depends on that assistant. Settings › Work & Sharing › AI assistants copies the lines to add: Copy for Claude Desktop gives the lines for claude_desktop_config.json, which Cursor and others read too, and Copy for Claude Code gives a command for a terminal.",
+  "how": "In DropWheel's Settings › Work & Sharing, under AI assistants, choose Copy for Claude Desktop and paste the lines into claude_desktop_config.json (in Claude: Settings › Developer › Edit Config), or choose Copy for Claude Code and run the command in a terminal. Start the assistant again, then ask it in your own words, naming the files by their full paths.",
+  "examples": [
+   "Ask Claude to turn every HEIC photo in your Pictures\\Trip folder into a JPG no larger than 2000 pixels.",
+   "In Claude Code, ask for the screenshots in a project's docs folder to be converted to WEBP and compressed.",
+   "Ask an assistant to read the text in photographed receipts, then put them in a ZIP for your accountant."
+  ],
+  "worksOn": "The files and folders the assistant names by their full paths.",
+  "keywords": [
+   "mcp",
+   "model context protocol",
+   "claude",
+   "claude desktop",
+   "claude code",
+   "ai assistant",
+   "cursor",
+   "connect ai",
+   "ai agent",
+   "ai tools"
+  ]
  }
 }
