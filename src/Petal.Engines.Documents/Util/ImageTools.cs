@@ -15,7 +15,10 @@ internal static class ImageTools
     private static bool IsTiff(ReadOnlySpan<byte> b) =>
         b.Length > 4 && ((b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A) || (b[0] == 0x4D && b[1] == 0x4D && b[3] == 0x2A));
 
-    /// <summary>Keeps PNG and JPEG as they are (only reading their size); converts anything else Skia or WIC can decode to PNG.</summary>
+    /// <summary>
+    /// Keeps PNG and JPEG as they are (only reading their size); converts anything else Skia or WIC can decode, and
+    /// Windows metafiles (EMF, placeable WMF), to PNG.
+    /// </summary>
     public static NormalizedImage? Normalize(byte[] bytes)
     {
         if (bytes.Length < 8)
@@ -32,10 +35,18 @@ internal static class ImageTools
                 }
             }
 
-            using (var bitmap = SKBitmap.Decode(bytes))
+            // Skia doesn't know metafiles: Windows draws them.
+            if (Metafiles.IsEmf(bytes) || Metafiles.IsPlaceableWmf(bytes))
+                return Metafiles.Render(bytes);
+
+            // SKBitmap.Decode throws on a format Skia doesn't know (TIFF among them): ask for its codec first.
+            using (var codec = SKCodec.Create(new SKMemoryStream(bytes)))
             {
-                if (bitmap is not null)
-                    return new NormalizedImage(EncodePng(bitmap), "image/png", bitmap.Width, bitmap.Height);
+                if (codec is not null && SKBitmap.Decode(codec) is { } bitmap)
+                {
+                    using (bitmap)
+                        return new NormalizedImage(EncodePng(bitmap), "image/png", bitmap.Width, bitmap.Height);
+                }
             }
 
             if (IsTiff(bytes))

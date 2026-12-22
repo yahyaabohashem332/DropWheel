@@ -89,6 +89,9 @@ internal sealed class RtfReader
     private readonly StringBuilder _pictHex = new();
     private string _pictType = "";
     private int _pictWidthGoal, _pictHeightGoal, _pictScaleX = 100, _pictScaleY = 100;
+
+    /// <summary>\picw and \pich: a metafile's size in hundredths of a millimetre.</summary>
+    private int _pictWidth, _pictHeight;
     private int _styleDefIndex;
     private bool _styleDefIsParagraph;
     private int? _styleDefOutline;
@@ -112,7 +115,22 @@ internal sealed class RtfReader
     private readonly List<(int Column, Model.TableCell Cell)> _openVerticalMerges = [];
     private int _cellIndex;
 
+    /// <summary>The footnotes and endnotes met so far, in the order of their marks: each one's own RTF.</summary>
+    private readonly List<string> _notes = [];
+
     private RtfReader(string rtf) => _rtf = rtf;
+
+    /// <summary>A reader for a note's own text, knowing the fonts, styles and lists of the file it is in.</summary>
+    private RtfReader(string rtf, RtfReader file)
+        : this(rtf)
+    {
+        foreach (var (k, v) in file._fonts) _fonts[k] = v;
+        foreach (var (k, v) in file._styleNames) _styleNames[k] = v;
+        foreach (var (k, v) in file._styleOutline) _styleOutline[k] = v;
+        foreach (var (k, v) in file._lists) _lists[k] = v;
+        foreach (var (k, v) in file._overrides) _overrides[k] = v;
+        _defaultCodePage = file._defaultCodePage;
+    }
 
     public static DocModel Read(string path)
     {
@@ -160,6 +178,76 @@ internal sealed class RtfReader
         CloseTable();
         FlushList();
         _doc.Blocks.AddRange(_body);
+        AddNotes();
+    }
+
+    /// <summary>
+    /// A footnote or endnote (\footnote, \ftnalt for an endnote): "[n]" where its mark is, and its text after the
+    /// document's, "[n] …", as Word files' notes are read. Its group is set aside whole and read once the text is.
+    /// </summary>
+    private void ReadNote()
+    {
+        var end = GroupEnd(_pos);
+        var note = _rtf[_pos..end];
+        _pos = end;
+        if (_state.Dest != Dest.Normal || _state.Hidden || _state.Deleted || _stack.Any(s => s.Dest != Dest.Normal))
+            return;
+        _notes.Add(note);
+        FlushText();
+        _inlines.Add(new TextRun($"[{_notes.Count}]", _state.Style & ~(TextStyle.Superscript | TextStyle.Subscript), CurrentLink()));
+    }
+
+    /// <summary>Where the group the reader is in closes: the position of its '}' (escapes and \bin data stepped over).</summary>
+    private int GroupEnd(int p)
+    {
+        var depth = 0;
+        while (p < _rtf.Length)
+        {
+            var c = _rtf[p];
+            if (c == '\\')
+            {
+                if (p + 1 < _rtf.Length && char.IsAsciiLetter(_rtf[p + 1]))
+                {
+                    var s = ++p;
+                    while (p < _rtf.Length && char.IsAsciiLetter(_rtf[p])) p++;
+                    var word = _rtf[s..p];
+                    var ps = p;
+                    if (p < _rtf.Length && _rtf[p] == '-') p++;
+                    while (p < _rtf.Length && char.IsAsciiDigit(_rtf[p])) p++;
+                    if (p < _rtf.Length && _rtf[p] == ' ') p++;
+                    if (word == "bin" && int.TryParse(_rtf.AsSpan(ps, p - ps).Trim(), out var n) && n > 0)
+                        p = (int)Math.Min(_rtf.Length, (long)p + n);
+                }
+                else
+                    p += 2;
+                continue;
+            }
+            if (c == '{')
+                depth++;
+            else if (c == '}' && depth-- == 0)
+                return p;
+            p++;
+        }
+        return _rtf.Length;
+    }
+
+    private void AddNotes()
+    {
+        if (_notes.Count == 0)
+            return;
+        _doc.Blocks.Add(new HorizontalRule());
+        for (var i = 0; i < _notes.Count; i++)
+        {
+            var reader = new RtfReader(_notes[i], this);
+            reader.Run();
+            var blocks = reader._doc.Blocks;
+            if (blocks.FirstOrDefault() is not Paragraph first)
+                blocks.Insert(0, first = new Paragraph());
+            if (first.Inlines.FirstOrDefault() is TextRun text)
+                text.Text = text.Text.TrimStart();
+            first.Inlines.Insert(0, new TextRun($"[{i + 1}] "));
+            _doc.Blocks.AddRange(blocks);
+        }
     }
 
     private void EndGroup()
@@ -276,7 +364,7 @@ internal sealed class RtfReader
         var s = p;
         while (p < _rtf.Length && char.IsAsciiLetter(_rtf[p])) p++;
         var word = _rtf[s..p];
-        return word is "shppict" or "fldinst" or "listtable" or "listoverridetable" or "cs" or "pn";
+        return word is "shppict" or "fldinst" or "listtable" or "listoverridetable" or "cs" or "pn" or "footnote";
     }
 
     private void Control(string word, int? param)
@@ -301,7 +389,7 @@ internal sealed class RtfReader
                 _state.InfoKey = word;
                 return;
             case "colortbl" or "header" or "headerl" or "headerr" or "headerf" or "footer" or "footerl" or "footerr" or "footerf"
-                or "footnote" or "annotation" or "object" or "xmlnstbl" or "rsidtbl" or "generator" or "themedata" or "colorschememapping"
+                or "annotation" or "object" or "xmlnstbl" or "rsidtbl" or "generator" or "themedata" or "colorschememapping"
                 or "latentstyles" or "datastore" or "mmathPr" or "nonshppict" or "pntext" or "listtext" or "bkmkstart" or "bkmkend"
                 or "comment" or "operator" or "creatim" or "revtim" or "printim" or "buptim" or "doccomm" or "company" or "manager"
                 or "category" or "hlinkbase" or "userprops" or "template" or "txe" or "fldtype" or "atnid" or "atnauthor" or "pgdsctbl" or "wgrffmtfilter"
@@ -312,8 +400,11 @@ internal sealed class RtfReader
                 _state.Dest = Dest.Picture;
                 _pictHex.Clear();
                 _pictType = "";
-                _pictWidthGoal = _pictHeightGoal = 0;
+                _pictWidthGoal = _pictHeightGoal = _pictWidth = _pictHeight = 0;
                 _pictScaleX = _pictScaleY = 100;
+                return;
+            case "footnote":
+                ReadNote();
                 return;
             case "shppict" or "shp" or "shpinst" or "sp" or "sn" or "sv" or "shptxt":
                 if (word is "sn" or "sv") _state.Dest = Dest.Skip;
@@ -347,6 +438,10 @@ internal sealed class RtfReader
                 {
                     case "pngblip": _pictType = "png"; break;
                     case "jpegblip": _pictType = "jpeg"; break;
+                    case "emfblip": _pictType = "emf"; break;
+                    case "wmetafile": _pictType = "wmf"; break;
+                    case "picw": _pictWidth = param ?? 0; break;
+                    case "pich": _pictHeight = param ?? 0; break;
                     case "picwgoal": _pictWidthGoal = param ?? 0; break;
                     case "pichgoal": _pictHeightGoal = param ?? 0; break;
                     case "picscalex": _pictScaleX = param ?? 100; break;
@@ -802,6 +897,16 @@ internal sealed class RtfReader
         catch (FormatException)
         {
             return;
+        }
+        if (_pictType == "wmf")
+        {
+            // RTF holds the WMF without the header that gives its size: the goal size (twips), else \picw/\pich.
+            var (w, h) = _pictWidthGoal > 0 && _pictHeightGoal > 0
+                ? (_pictWidthGoal, _pictHeightGoal)
+                : ((int)(_pictWidth * 1440L / 2540), (int)(_pictHeight * 1440L / 2540));
+            if (w <= 0 || h <= 0)
+                (w, h) = (2880, 2160);
+            bytes = Util.Metafiles.Placeable(bytes, w, h);
         }
         var image = ImageData.Create(bytes);
         if (image is null)
