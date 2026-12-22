@@ -3108,6 +3108,30 @@
    "ekranı çevir"
   ]
  },
+ "do:screen.translate": {
+  "category": "screen",
+  "summary": "Ekranın bir bölümünü metni her değiştiğinde yerinde çevirir: bir oyunun diyalogu, altyazıları veya menüleri, bu bilgisayarda.",
+  "details": "Ctrl+Win+T tuşlarına basın (veya Ekran çarkında ÇEVİRMEN'i ya da tepsi menüsünde Canlı Çeviri'yi seçin) ve ekranın metin bulunan bölümünün, örneğin bir oyunun diyalog kutusunun veya altyazılarının üzerine sürükleyin; Enter tüm ekranı alır. Bundan sonra DropWheel o bölüme saniyede birkaç kez bakar ve metni değiştiğinde yeni kelimeleri Windows'un yerleşik metin okuyucusuyla okur, bu bilgisayarda çevirir ve çeviriyi her paragrafı kendi renkleriyle kelimelerin üzerine koyar; Her Şeyi Daire İçine Al'ın bir durağan görüntüde yaptığı gibi. Harf harf yazılan metin durana kadar beklenir ve daha önce görülen bir satır yeniden çevrilmeden hemen gösterilir. Çeviri her tıklamayı oyuna geçirir ve ekran görüntülerinde, kayıtlarda ve DropWheel'in okuduklarında yer almaz; böylece oyun her zaman olduğu gibi okunur. Alanın üstündeki küçük şerit dili gösterir, değiştirir, açık tuttuğunuz sürece aslını gösterir ve durdurur; kısayola yeniden basmak da durdurur. İlk seferde iki dilin çeviri modeli bir kez indirilmek üzere önerilir; kendi yapay zekâ anahtarınızla bulut modeli çevirir. Pencerede veya kenarlıksız tam ekranda çalışan oyunlarda çalışır; ekranı tümüyle alan bir oyun diğer tüm pencereleri gizler, bu yüzden ayarlarında kenarlıksızı seçin.",
+  "how": "Ctrl+Win+T tuşlarına basın veya Ekran çarkında ÇEVİRMEN'i seçin, sonra metnin üzerine sürükleyin; durdurmak için yeniden basın.",
+  "worksOn": "",
+  "examples": [
+   "İngilizce diyaloglu bir Japon rol yapma oyunu: diyalog kutusunun üzerine sürükleyin ve her satırı belirdiği anda Türkçe okuyun.",
+   "Okuyamadığınız bir dildeki oyun altyazıları: siz oynamaya devam ederken çeviri onları satır satır izler.",
+   "Ayarlarla dolu Arapça bir menü: doğru seçeneği bulmak için yerinde çevirin."
+  ],
+  "keywords": [
+   "canlı çeviri",
+   "oyun çevirisi",
+   "oyun çevirmeni",
+   "altyazı çevir",
+   "diyalog çevir",
+   "ekran çevirmeni",
+   "anlık çeviri",
+   "menü çevir",
+   "live translation",
+   "translate game"
+  ]
+ },
  "do:screen.pin": {
   "category": "screen",
   "summary": "Ekranın bir parçasını her pencerenin üstünde yüzer hâlde tutar; karşılaştırmak ya da bakarak yazmak için.",

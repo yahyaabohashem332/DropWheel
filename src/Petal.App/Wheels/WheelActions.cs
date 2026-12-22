@@ -222,6 +222,11 @@ public static class WheelActions
         {
             Run = async c => { await Task.Delay(180); Screen.ScreenTextWindow.Start(c.At); },
         },
+        new("screen.translate", "TRANSLATOR", "Live Translation", "languages", "Part of the screen (a game's dialogue, its subtitles, a menu) translated in place as its text changes, on this PC. Clicks still go to the game.", "Screen")
+        {
+            State = () => Screen.LiveTranslation.IsOn,
+            Run = async _ => { await Task.Delay(180); Screen.LiveTranslation.Toggle(); },
+        },
         new("screen.pin", "PIN", "Pin a Screenshot", "pinPicture", "Keep a piece of the screen on top of every window, to compare or copy from.", "Screen")
         {
             Run = async c => { await Task.Delay(180); Screen.PinnedShot.Start(Open(c)); },

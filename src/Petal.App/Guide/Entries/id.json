@@ -3127,6 +3127,30 @@
    "terjemahkan layar"
   ]
  },
+ "do:screen.translate": {
+  "category": "screen",
+  "summary": "Menerjemahkan bagian layar di tempatnya setiap kali teksnya berubah: dialog game, subtitle, atau menunya, di PC ini.",
+  "details": "Tekan Ctrl+Win+T (atau pilih PENERJEMAH di roda Layar, atau Terjemahan Langsung di menu tray) lalu seret di atas bagian layar yang berisi teks, seperti kotak dialog atau subtitle game; Enter mengambil seluruh layar. Sejak itu DropWheel melihat bagian tersebut beberapa kali per detik, dan saat teksnya berubah, kata-kata baru dibaca dengan pembaca teks bawaan Windows, diterjemahkan di PC ini, dan terjemahannya diletakkan di atas kata-kata itu, tiap paragraf dengan warnanya sendiri, seperti yang dilakukan Lingkari Apa Saja pada gambar diam. Teks yang ditulis huruf demi huruf ditunggu sampai berhenti, dan baris yang pernah terlihat langsung ditampilkan tanpa diterjemahkan lagi. Terjemahan meneruskan setiap klik ke game dan tidak ikut dalam tangkapan layar, rekaman, maupun apa yang dibaca DropWheel, jadi game selalu terbaca apa adanya. Strip kecil di atas area menampilkan bahasa, menggantinya, menampilkan teks asli selama Anda menyalakannya, dan menghentikan; menekan pintasan lagi juga menghentikan. Pertama kali, model terjemahan untuk kedua bahasa ditawarkan untuk diunduh sekali; dengan kunci AI Anda sendiri, model cloud yang menerjemahkan. Berfungsi pada game dalam jendela atau layar penuh tanpa bingkai; game yang mengambil layar untuk dirinya sendiri menyembunyikan semua jendela lain, jadi pilih tanpa bingkai di pengaturannya.",
+  "how": "Tekan Ctrl+Win+T atau pilih PENERJEMAH di roda Layar, lalu seret di atas teks; tekan lagi untuk berhenti.",
+  "worksOn": "",
+  "examples": [
+   "Game RPG Jepang dengan dialog bahasa Inggris: seret di atas kotak dialognya dan baca tiap baris dalam bahasa Indonesia saat muncul.",
+   "Subtitle game dalam bahasa yang tidak Anda baca: terjemahan mengikutinya baris demi baris sementara Anda terus bermain.",
+   "Menu penuh pengaturan dalam bahasa Turki: terjemahkan di tempatnya untuk menemukan opsi yang tepat."
+  ],
+  "keywords": [
+   "terjemahan langsung",
+   "terjemahkan game",
+   "penerjemah game",
+   "terjemahkan subtitle",
+   "terjemahkan dialog",
+   "penerjemah layar",
+   "terjemahan real-time",
+   "terjemahkan menu",
+   "live translation",
+   "translate game"
+  ]
+ },
  "do:screen.pin": {
   "category": "screen",
   "summary": "Menjaga sepotong layar tetap mengapung di atas setiap jendela, untuk dibandingkan atau disalin.",

@@ -207,6 +207,9 @@ public sealed class AppSettings
     public int ReplayScreen { get; set; }
     public string ReplayShortcut { get; set; } = "Ctrl+Alt+F10";
 
+    /// <summary>Turns Live Translation (a game's text translated over it as it changes) on and off.</summary>
+    public string LiveTranslateShortcut { get; set; } = "Ctrl+Win+T";
+
     /// <summary>What Make Shorts last cut: "talk" (a talk, an interview, a lesson) or "game" (a gameplay recording).</summary>
     public string ShortsKind { get; set; } = "talk";
 

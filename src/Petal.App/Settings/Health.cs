@@ -100,12 +100,13 @@ public static class Health
         Check(s.VoiceShortcut, Words.VoiceCommand.ShortcutHeld);
         Check(s.CircleShortcut, Screen.CircleWindow.ShortcutHeld);
         Check(s.ReplayShortcut, Screen.InstantReplay.ShortcutHeld);
+        Check(s.LiveTranslateShortcut, Screen.LiveTranslation.ShortcutHeld);
         // The wheels' own shortcuts too.
         if ((System.Windows.Application.Current as App)?.WheelKeys?.Refused is { Count: > 0 } refused)
             foreach (var wheel in s.Wheels.Where(w => w.Enabled && refused.Contains(w.Id)))
                 Check(wheel.Shortcut, false);
         return taken.Count == 0
-            ? new HealthCheck("Shortcuts", HealthState.Good, L.T("Every shortcut works"), string.Join(" · ", new[] { s.QuickShortcut, s.PaletteShortcut, s.DictationShortcut, s.VoiceShortcut, s.CircleShortcut, s.ReplayShortcut }.Where(k => !string.IsNullOrWhiteSpace(k))))
+            ? new HealthCheck("Shortcuts", HealthState.Good, L.T("Every shortcut works"), string.Join(" · ", new[] { s.QuickShortcut, s.PaletteShortcut, s.DictationShortcut, s.VoiceShortcut, s.CircleShortcut, s.ReplayShortcut, s.LiveTranslateShortcut }.Where(k => !string.IsNullOrWhiteSpace(k))))
             : new HealthCheck("Shortcuts", HealthState.Problem, L.F("Another program has {0}", string.Join(", ", taken)),
                 L.T("Choose another shortcut in Settings, or close the program that uses it."), L.T("Open Settings"), () => App.Current.ShowSettings());
     }
@@ -348,7 +349,7 @@ public static class Health
     /// <summary>Texts of the user's own that say nothing about them, kept for support.</summary>
     private static readonly HashSet<string> PlainTexts = new(StringComparer.OrdinalIgnoreCase)
     {
-        "QuickShortcut", "DictationShortcut", "PaletteShortcut", "CircleShortcut", "VoiceShortcut", "ReplayShortcut",
+        "QuickShortcut", "DictationShortcut", "PaletteShortcut", "CircleShortcut", "VoiceShortcut", "ReplayShortcut", "LiveTranslateShortcut",
         "DictationLanguage", "DictationAccuracy", "CaptionsSource", "CaptionsShow", "CaptionsLanguage", "CaptionsInto", "TranslateInto",
     };
 

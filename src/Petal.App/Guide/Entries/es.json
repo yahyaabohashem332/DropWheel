@@ -3073,6 +3073,30 @@
    "traducir pantalla"
   ]
  },
+ "do:screen.translate": {
+  "category": "screen",
+  "summary": "Traduce una parte de la pantalla en su sitio cada vez que cambia su texto: los diálogos de un juego, sus subtítulos o menús, en este PC.",
+  "details": "Pulsa Ctrl+Win+T (o elige TRADUCTOR en la rueda Pantalla, o Traducción en vivo en el menú de la bandeja) y arrastra sobre la parte de la pantalla que tiene el texto, como el cuadro de diálogo de un juego o sus subtítulos; Intro toma toda la pantalla. Desde entonces DropWheel mira esa parte varias veces por segundo y, cuando su texto cambia, lee las palabras nuevas con el lector de texto integrado en Windows, las traduce en este PC y coloca la traducción sobre las palabras, cada párrafo con sus propios colores, como hace Rodea lo que sea con una imagen fija. El texto que se escribe letra a letra se espera hasta que se detiene, y una línea ya vista se muestra al instante sin traducirla otra vez. La traducción deja pasar cada clic al juego y no aparece en capturas, grabaciones ni en lo que lee DropWheel, así que el juego siempre se lee tal como es. Una pequeña barra sobre la zona muestra el idioma, lo cambia, muestra el original mientras lo mantienes activado y detiene; pulsar el atajo otra vez también detiene. La primera vez se ofrece descargar, una sola vez, el modelo de traducción de los dos idiomas; con tu propia clave de IA traduce el modelo en la nube. Funciona con juegos en ventana o en pantalla completa sin bordes; un juego que toma la pantalla para sí oculta cualquier otra ventana, así que elige sin bordes en sus ajustes.",
+  "how": "Pulsa Ctrl+Win+T o elige TRADUCTOR en la rueda Pantalla y arrastra sobre el texto; púlsalo de nuevo para parar.",
+  "worksOn": "",
+  "examples": [
+   "Un juego de rol japonés con diálogos en inglés: arrastra sobre su cuadro de diálogo y lee cada línea en español en cuanto aparece.",
+   "Los subtítulos de un juego en un idioma que no lees: la traducción los sigue línea a línea mientras sigues jugando.",
+   "Un menú lleno de ajustes en turco: tradúcelo en su sitio para encontrar la opción correcta."
+  ],
+  "keywords": [
+   "traducción en vivo",
+   "traducir juego",
+   "traductor de juegos",
+   "traducir subtítulos",
+   "traducir diálogos",
+   "traductor de pantalla",
+   "traducción en tiempo real",
+   "traducir menú",
+   "live translation",
+   "translate game"
+  ]
+ },
  "do:screen.pin": {
   "category": "screen",
   "summary": "Mantiene un trozo de la pantalla flotando encima de todas las ventanas, para comparar o copiar de él.",

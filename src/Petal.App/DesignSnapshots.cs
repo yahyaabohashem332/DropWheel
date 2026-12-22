@@ -1059,6 +1059,9 @@ internal static partial class DesignSnapshots
         ("guidecard", () => Guide.GuideCard.ForSnapshot("tool:Compress")),
         ("fixarabiccard", () => Hud.HudCard.DoneForSnapshot("Nothing looks broken", "It reads right, or can't be told for sure.")),
         ("fixarabicguide", () => Guide.GuideCard.ForSnapshot("do:text.fixarabic")),
+        ("livetranslate", () => Screen.LiveTranslation.ForSnapshot(Localization.L.IsArabic
+            ? ["العجوز مارا", "سقط الجسر المؤدي إلى الشمال في العاصفة. عليك أن تجد طريقاً آخر لعبور النهر قبل حلول الليل."]
+            : ["La vieja Mara", "El puente hacia el norte cayó en la tormenta. Debes encontrar otro camino para cruzar el río antes del anochecer."])),
         ("savedreplay", () => Hud.HudCard.SavedForSnapshot("Replay saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Screen Recordings", "Replay 2026-12-22 21.40.05.mp4"), Localization.L.F("The last {0}", Screen.InstantReplay.Length(30)))),
         ("savedrecording", () => Hud.HudCard.SavedForSnapshot("Recording saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Recording 2026-10-23 09.42.30.mp4"), Localization.L.T("The camera couldn't be added; the recording is saved without it."))),
         ("timer", Private<Screen.TimerWindow>),

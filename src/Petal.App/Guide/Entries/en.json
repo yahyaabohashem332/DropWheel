@@ -3028,6 +3028,30 @@
    "translate screen"
   ]
  },
+ "do:screen.translate": {
+  "category": "screen",
+  "summary": "Translates part of the screen in place each time its text changes: a game's dialogue, its subtitles or menus, on this PC.",
+  "details": "Press Ctrl+Win+T (or choose TRANSLATOR on the Screen wheel, or Live Translation in the tray menu) and drag over the part of the screen with the text, such as a game's dialogue box or subtitles; Enter takes the whole screen. From then on DropWheel looks at that part a few times a second, and when its text changes it reads the new words with the text reading built into Windows, translates them on this PC and lays the translation over the words, each paragraph in its own colours, as Circle Anything does for a still. Text written out letter by letter is waited for until it stops, and a line seen before is shown at once without translating it again. The translation lets every click through to the game and is left out of screenshots, recordings and what DropWheel reads, so the game is always read as it is. A small strip above the area shows the language, changes it, shows the original while you hold it on, and stops; pressing the shortcut again stops too. The first time, the translation model for the two languages is offered as a download, once; with your own AI key the cloud model translates instead. It works on games in a window or borderless full screen; a game that takes the screen for itself hides every other window, so choose borderless in its settings.",
+  "how": "Press Ctrl+Win+T or choose TRANSLATOR on the Screen wheel, then drag over the text; press it again to stop.",
+  "worksOn": "",
+  "examples": [
+   "A Japanese role-playing game with English dialogue: drag over its dialogue box and read each line in Arabic as it appears.",
+   "A game's subtitles in a language you don't read: the translation follows them, line by line, while you keep playing.",
+   "A menu full of settings in Turkish: translate it in place to find the right option."
+  ],
+  "keywords": [
+   "live translation",
+   "translate game",
+   "game translator",
+   "translate subtitles",
+   "translate dialogue",
+   "screen translator",
+   "overlay translation",
+   "translate menu",
+   "real-time translation",
+   "ocr translate"
+  ]
+ },
  "do:screen.pin": {
   "category": "screen",
   "summary": "Keeps a piece of the screen floating on top of every window, to compare or copy from.",

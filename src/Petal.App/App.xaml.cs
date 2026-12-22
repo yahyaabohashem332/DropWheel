@@ -279,6 +279,8 @@ public partial class App : Application
                 Log.Info($"{settings.CircleShortcut} is already used by another program");
             if (!Screen.InstantReplay.RegisterShortcut())
                 Log.Info($"{settings.ReplayShortcut} is already used by another program");
+            if (!Screen.LiveTranslation.RegisterShortcut())
+                Log.Info($"{settings.LiveTranslateShortcut} is already used by another program");
         });
         if (settings.ReplayOn)
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => StartupParts.Run("Instant Replay", () => _ = Screen.InstantReplay.StartAsync(quiet: true)));
@@ -559,6 +561,8 @@ public partial class App : Application
         replayItem.Click += (_, _) => { if (Screen.InstantReplay.IsOn || !Shell.Packaged.Refuse()) Screen.InstantReplay.Toggle(); };
         var saveReplayItem = new MenuItem { Header = L.F("Save the Last {0}", Screen.InstantReplay.Length(Screen.InstantReplay.Seconds)), IsEnabled = Screen.InstantReplay.IsOn };
         saveReplayItem.Click += (_, _) => _ = Screen.InstantReplay.SaveAsync();
+        var liveTranslateItem = new MenuItem { Header = L.T("Live Translation"), IsCheckable = true, IsChecked = Screen.LiveTranslation.IsOn };
+        liveTranslateItem.Click += (_, _) => { if (Screen.LiveTranslation.IsOn || !Shell.Packaged.Refuse()) Screen.LiveTranslation.Toggle(); };
         var textItem = new MenuItem { Header = L.T("Text from the Screen…") };
         textItem.Click += (_, _) => { if (!Shell.Packaged.Refuse()) Screen.ScreenTextWindow.Start(new Input.ScreenPoint(0, 0)); };
         var clipsItem = new MenuItem { Header = L.T("Clipboard History…") };
@@ -576,7 +580,7 @@ public partial class App : Application
         var focusItem = new MenuItem { Header = L.T(Screen.FocusMode.IsOn ? "End the Focus Session" : "Focus…") };
         focusItem.Click += (_, _) => { if (Screen.FocusMode.IsOn || !Shell.Packaged.Refuse()) Screen.FocusMode.Toggle(); };
         var screenMenu = new MenuItem { Header = L.T("Screen & Text") };
-        foreach (var item in new[] { snipItem, recordItem, replayItem, saveReplayItem, drawItem, textItem, clipsItem, noteItem, timerItem })
+        foreach (var item in new[] { snipItem, recordItem, replayItem, saveReplayItem, drawItem, textItem, liveTranslateItem, clipsItem, noteItem, timerItem })
             screenMenu.Items.Add(item);
         var workMenu = new MenuItem { Header = L.T("Work") };
         foreach (var item in new[] { captionsItem, meetingItem, stepsItem, focusItem })

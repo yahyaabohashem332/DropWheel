@@ -4450,5 +4450,15 @@ internal static class Arabic
         ["Big moment"] = "لحظة كبيرة",
         ["Your reaction"] = "ردّة فعلك",
         ["Add a title (optional)"] = "أضف عنواناً (اختياري)",
+        ["Live Translation"] = "الترجمة الحية",
+        ["TRANSLATOR"] = "مترجم",
+        ["Drag over the text to translate as it changes (a game's dialogue, subtitles) · Enter for the whole screen · Esc cancels"] = "اسحب فوق النص الذي تُترجم كلما تغيّر (حوار لعبة، ترجمة مرئية) · Enter للشاشة كلها · Esc للإلغاء",
+        ["Stop translating"] = "إيقاف الترجمة",
+        ["Windows can't read text on this PC."] = "لا يستطيع Windows قراءة النص على هذا الحاسوب.",
+        ["Waiting for text…"] = "بانتظار نص…",
+        ["A translation model is needed."] = "يلزم نموذج ترجمة.",
+        ["Live Translation translates on this PC with a translation model, downloaded once."] = "تترجم الترجمة الحية على هذا الحاسوب بنموذج ترجمة يُنزَّل مرة واحدة.",
+        ["Press the shortcut and drag over the text of a game (its dialogue, subtitles or menus): the translation is laid over it, on this PC, each time the text changes. Press it again to stop."] = "اضغط الاختصار واسحب فوق نص لعبة (حوارها أو ترجمتها المرئية أو قوائمها): توضع الترجمة فوقه، على هذا الحاسوب، كلما تغيّر النص. اضغطه مرة أخرى للإيقاف.",
+        ["Part of the screen (a game's dialogue, its subtitles, a menu) translated in place as its text changes, on this PC. Clicks still go to the game."] = "جزء من الشاشة (حوار لعبة، ترجمتها المرئية، قائمة) يُترجم في مكانه كلما تغيّر نصه، على هذا الحاسوب. وتبقى النقرات تصل إلى اللعبة.",
     };
 }

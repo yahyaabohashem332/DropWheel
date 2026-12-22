@@ -3039,6 +3039,30 @@
    "traduire l'écran"
   ]
  },
+ "do:screen.translate": {
+  "category": "screen",
+  "summary": "Traduit une partie de l'écran sur place à chaque changement de son texte : les dialogues d'un jeu, ses sous-titres ou ses menus, sur ce PC.",
+  "details": "Appuyez sur Ctrl+Win+T (ou choisissez TRADUCTEUR sur la roue Écran, ou Traduction en direct dans le menu de la zone de notification) et faites glisser sur la partie de l'écran qui porte le texte, comme la boîte de dialogue d'un jeu ou ses sous-titres ; Entrée prend tout l'écran. Dès lors, DropWheel regarde cette partie plusieurs fois par seconde et, quand son texte change, lit les nouveaux mots avec la lecture de texte intégrée à Windows, les traduit sur ce PC et pose la traduction sur les mots, chaque paragraphe dans ses propres couleurs, comme le fait « Entourer n'importe quoi » pour une image fixe. Un texte écrit lettre par lettre est attendu jusqu'à ce qu'il s'arrête, et une ligne déjà vue s'affiche aussitôt sans être traduite de nouveau. La traduction laisse passer chaque clic vers le jeu et n'apparaît ni dans les captures, ni dans les enregistrements, ni dans ce que lit DropWheel : le jeu est donc toujours lu tel qu'il est. Une petite barre au-dessus de la zone montre la langue, la change, affiche l'original tant que vous le gardez activé, et arrête ; appuyer de nouveau sur le raccourci arrête aussi. La première fois, le modèle de traduction des deux langues est proposé en téléchargement, une seule fois ; avec votre propre clé d'IA, c'est le modèle en ligne qui traduit. Cela fonctionne avec les jeux en fenêtre ou en plein écran sans bordure ; un jeu qui prend l'écran pour lui seul masque toute autre fenêtre : choisissez alors le mode sans bordure dans ses réglages.",
+  "how": "Appuyez sur Ctrl+Win+T ou choisissez TRADUCTEUR sur la roue Écran, puis faites glisser sur le texte ; appuyez de nouveau pour arrêter.",
+  "worksOn": "",
+  "examples": [
+   "Un jeu de rôle japonais aux dialogues en anglais : faites glisser sur sa boîte de dialogue et lisez chaque ligne en français dès qu'elle apparaît.",
+   "Les sous-titres d'un jeu dans une langue que vous ne lisez pas : la traduction les suit, ligne après ligne, pendant que vous jouez.",
+   "Un menu plein de réglages en turc : traduisez-le sur place pour trouver la bonne option."
+  ],
+  "keywords": [
+   "traduction en direct",
+   "traduire un jeu",
+   "traducteur de jeu",
+   "traduire les sous-titres",
+   "traduire les dialogues",
+   "traducteur d'écran",
+   "traduction en temps réel",
+   "traduire un menu",
+   "live translation",
+   "translate game"
+  ]
+ },
  "do:screen.pin": {
   "category": "screen",
   "summary": "Garde un morceau de l'écran flottant au-dessus de toutes les fenêtres, pour comparer ou recopier.",

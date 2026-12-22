@@ -20,6 +20,10 @@ public sealed partial class SettingsWindow
         panel.Children.Add(Text("Press the shortcut, then circle anything on the screen (a sentence, a number, a picture, a QR code): the wheel opens with what can be done with it. Everything happens on this PC.", "Petal.Caption").WithMargin(0, 4, 0, 0));
         panel.Children.Add(ShortcutRow(() => _s.CircleShortcut, v => _s.CircleShortcut = v, Screen.CircleWindow.RegisterShortcut, "Ctrl+Win+C"));
 
+        panel.Children.Add(Text("Live Translation", "Petal.Label").WithMargin(0, 18, 0, 0));
+        panel.Children.Add(Text("Press the shortcut and drag over the text of a game (its dialogue, subtitles or menus): the translation is laid over it, on this PC, each time the text changes. Press it again to stop.", "Petal.Caption").WithMargin(0, 4, 0, 0));
+        panel.Children.Add(ShortcutRow(() => _s.LiveTranslateShortcut, v => _s.LiveTranslateShortcut = v, Screen.LiveTranslation.RegisterShortcut, "Ctrl+Win+T"));
+
         panel.Children.Add(Text("Dictation", "Petal.Label").WithMargin(0, 18, 0, 0));
         panel.Children.Add(ShortcutRow(() => _s.DictationShortcut, v => _s.DictationShortcut = v, Words.Dictation.RegisterShortcut, "Ctrl+Win+J"));
         var accuracy = Segments([("Fast", "Fast"), ("Balanced", "Balanced"), ("Accurate", "Accurate")], _s.DictationAccuracy);
