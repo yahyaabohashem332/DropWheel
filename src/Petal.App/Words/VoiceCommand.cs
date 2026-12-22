@@ -37,7 +37,7 @@ internal static class VoiceCommand
 
     public static bool RegisterShortcut()
     {
-        _hotkey ??= new Shell.GlobalHotkey();
+        _hotkey ??= new Shell.GlobalHotkey { Stops = () => IsListening };
         _hotkey.Pressed -= OnShortcut;
         _hotkey.Pressed += OnShortcut;
         var text = SettingsStore.Current.VoiceShortcut;

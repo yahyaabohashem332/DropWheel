@@ -106,6 +106,8 @@ internal sealed class CommandPalette : Window
             _open.Close();
             return;
         }
+        if (Shell.Packaged.Refuse())
+            return;
         // A second press while File Explorer is asked for its selection would open a second palette.
         if (_opening)
             return;

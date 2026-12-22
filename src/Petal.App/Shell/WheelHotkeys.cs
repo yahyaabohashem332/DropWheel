@@ -71,7 +71,8 @@ public sealed class WheelHotkeys : IDisposable
         if (msg == WM_HOTKEY && _wheels.TryGetValue(wParam.ToInt32(), out var wheel))
         {
             handled = true;
-            Pressed?.Invoke(wheel);
+            if (!Packaged.Refuse())
+                Pressed?.Invoke(wheel);
         }
         return IntPtr.Zero;
     }

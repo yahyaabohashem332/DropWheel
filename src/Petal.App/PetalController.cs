@@ -111,6 +111,8 @@ public sealed class PetalController : IDisposable, IWheelHost
     /// <summary>Opens the keyboard-driven wheel at once, for files chosen with the shortcut.</summary>
     public void OpenWheelNow(IReadOnlyList<string> files, ScreenPoint at)
     {
+        if (Shell.Packaged.Refuse())
+            return;
         var mode = files.Any(Directory.Exists) ? WheelMode.Actions : WheelMode.Conversions;
         // Back on the wheel used last for files, when it has something for these.
         if (SettingsStore.Current.RememberLastPetal && WheelMemory.LastFileMode is { } last && !files.Any(Directory.Exists) && !BuildContent(last, files).IsEmpty)
@@ -124,6 +126,8 @@ public sealed class PetalController : IDisposable, IWheelHost
     /// </summary>
     public async Task OpenRingsAsync(IntPtr front, ScreenPoint at, string? onlyWheel = null)
     {
+        if (Shell.Packaged.Refuse())
+            return;
         await WheelActions.RefreshAsync();
         var (pages, start) = Rings.For(SettingsStore.Current, front, onlyWheel);
         if (pages.Count == 0)
@@ -140,6 +144,11 @@ public sealed class PetalController : IDisposable, IWheelHost
     /// </summary>
     public void OpenCircleWheel(RingPage page, ScreenPoint at, Action dismissed)
     {
+        if (Shell.Packaged.Refuse())
+        {
+            dismissed();
+            return;
+        }
         _wheel.OpenRings([page], 0, at);
         bool chosen = false;
         void OnChose(string key, WheelItem item)
@@ -169,6 +178,8 @@ public sealed class PetalController : IDisposable, IWheelHost
     /// </summary>
     public void ShowWheelFor(IReadOnlyList<string> files, ScreenPoint at)
     {
+        if (Shell.Packaged.Refuse())
+            return;
         foreach (var f in files)
             if (!_pendingFiles.Contains(f, StringComparer.OrdinalIgnoreCase))
                 _pendingFiles.Add(f);
@@ -453,6 +464,8 @@ public sealed class PetalController : IDisposable, IWheelHost
 
     private async void OnItemDropped(WheelItem item, IReadOnlyList<string> files, ScreenPoint at)
     {
+        if (Shell.Packaged.Refuse())
+            return;
         try
         {
             if (_wheel.PageKey.StartsWith("files:", StringComparison.Ordinal) && Enum.TryParse<WheelMode>(_wheel.PageKey["files:".Length..], out var mode))
@@ -556,6 +569,9 @@ public sealed class PetalController : IDisposable, IWheelHost
     /// <summary>Petal's own windows and switches, for the quick wheel and the tray.</summary>
     public void Command(string id, ScreenPoint at)
     {
+        // Settings, the history (which undoes), the statistics and the pause switch stay open after the trial.
+        if (id is "search" or "scan" or "qr" or "clipboard" && Shell.Packaged.Refuse())
+            return;
         switch (id)
         {
             case "settings":

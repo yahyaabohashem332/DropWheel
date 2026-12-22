@@ -17,6 +17,12 @@ public sealed class GlobalHotkey : IDisposable
 
     public event Action? Pressed;
 
+    /// <summary>
+    /// True while pressing would only stop what is running (dictation, voice commands): allowed after the Store's trial
+    /// too, which refuses anything that starts work.
+    /// </summary>
+    public Func<bool>? Stops { get; set; }
+
     public GlobalHotkey()
     {
         // HWND_MESSAGE: a window that only receives messages.
@@ -83,7 +89,8 @@ public sealed class GlobalHotkey : IDisposable
         if (msg == WM_HOTKEY && wParam.ToInt32() == Id)
         {
             handled = true;
-            Pressed?.Invoke();
+            if (Stops?.Invoke() == true || !Packaged.Refuse())
+                Pressed?.Invoke();
         }
         return IntPtr.Zero;
     }

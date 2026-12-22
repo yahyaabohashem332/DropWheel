@@ -56,13 +56,26 @@ public static partial class Packaged
     /// <summary>What the Store says about this copy: bought, in its trial (with the time left), or the trial over.</summary>
     public sealed record Licence(bool Active, bool Trial, TimeSpan TrialLeft);
 
-    public static Licence? Current { get; private set; }
+    public static Licence? Current { get; internal set; }
 
     /// <summary>
     /// The Store says the trial is over and this copy isn't bought: nothing runs but the window that says so. Never
     /// saved, so a copy bought in the Store app (or while DropWheel runs) works at once.
     /// </summary>
     public static bool Locked => Current is { Active: false };
+
+    /// <summary>
+    /// Asked first by everything that does work (the wheels, the tools, the shortcuts, the palette, the tray's tools):
+    /// once the trial is over it shows the window that says so and answers true. What stops work already running,
+    /// Settings, and Quit don't ask.
+    /// </summary>
+    public static bool Refuse()
+    {
+        if (!Locked)
+            return false;
+        TrialEndedWindow.ShowSingle();
+        return true;
+    }
 
     public static event Action<Licence>? LicenceChanged;
 

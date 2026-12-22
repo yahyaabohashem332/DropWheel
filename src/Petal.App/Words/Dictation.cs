@@ -44,7 +44,7 @@ internal static class Dictation
     /// <summary>Registers the dictation shortcut from the settings; false when another app owns it.</summary>
     public static bool RegisterShortcut()
     {
-        _hotkey ??= new Shell.GlobalHotkey();
+        _hotkey ??= new Shell.GlobalHotkey { Stops = () => IsListening };
         _hotkey.Pressed -= OnShortcut;
         _hotkey.Pressed += OnShortcut;
         var text = SettingsStore.Current.DictationShortcut;

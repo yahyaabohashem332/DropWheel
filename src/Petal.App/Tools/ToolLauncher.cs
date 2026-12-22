@@ -79,6 +79,11 @@ public sealed class ToolLauncher(JobRunner jobs)
     /// <param name="lease">For files from a dropped folder: held until the window closes and its jobs end.</param>
     public async Task LaunchAsync(ToolInfo tool, IReadOnlyList<string> files, ScreenPoint at, FolderLease? lease = null)
     {
+        if (Shell.Packaged.Refuse())
+        {
+            lease?.Release();
+            return;
+        }
         if (Direct.TryGetValue(tool.Id, out var direct))
         {
             try
@@ -109,6 +114,8 @@ public sealed class ToolLauncher(JobRunner jobs)
 
     public Task LaunchFolderAsync(ToolInfo tool, Petal.Core.Jobs.FolderContents contents, ScreenPoint at)
     {
+        if (Shell.Packaged.Refuse())
+            return Task.CompletedTask;
         if (FolderFactories.TryGetValue(tool.Id, out var factory))
             factory(tool, contents, Jobs, at).ShowNear(at);
         else
