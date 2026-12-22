@@ -494,11 +494,17 @@ internal static partial class OfficeAutomation
 
     /// <summary>
     /// A presentation with a password to open would have PowerPoint wait on its own password box until the time runs out.
-    /// A new one is then a compound file and not a zip.
+    /// A new one is then a compound file and not a zip; an old one says so inside (<see cref="PptPassword"/>).
     /// </summary>
     internal static void RefuseEncrypted(string input)
     {
         var ext = Path.GetExtension(input).ToLowerInvariant();
+        if (ext is ".ppt" or ".pps" or ".pot")
+        {
+            if (PptPassword.NeedsOne(input))
+                throw new NotSupportedException("This presentation is protected by a password.");
+            return;
+        }
         if (ext is not (".pptx" or ".pptm" or ".ppsx" or ".ppsm" or ".potx" or ".potm"))
             return;
         Span<byte> head = stackalloc byte[8];
