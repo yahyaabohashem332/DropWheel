@@ -50,8 +50,8 @@
    لكل سوق تلقائيًا.
 3. **الفترة التجريبية.** البرنامج جاهز لأي مدة يختارها المتجر. الأنسب «15 يومًا» أو «30 يومًا»؛ أو «لا فترة
    تجريبية» إن أردت.
-4. **سياسة الخصوصية.** يلزم رابط عام لها (بريد الدعم فيها: supportdropwheel@gmail.com). انشر
-   `store\privacy-policy.html` على أي استضافة ثابتة مجانية (GitHub Pages أو Cloudflare Pages أو Netlify).
+4. **سياسة الخصوصية.** منشورة على https://yahyaabohashem332.github.io/DropWheel/privacy-policy.html (بريد الدعم فيها: supportdropwheel@gmail.com).
+   تنشرها GitHub Pages من `store\privacy-policy.html` كلما تغيّر الملف في master (`.github/workflows/pages.yml`).
 5. **نسخة برنامج التثبيت.** يمكن أن تبقى بجانب نسخة المتجر (تحديثاتها موقّعة)، أو تتوقف عنها. لا تثبّت
    النسختين على جهاز واحد معًا: تتشاركان الإعدادات، ولا يعمل إلا DropWheel واحد في المرة.
 
@@ -122,7 +122,7 @@ pwsh tools\scripts\build-store.ps1 -Version 1.32.0 `
 
 ### Properties
 - **Category:** Productivity (أو Utilities & tools).
-- **Privacy policy URL:** رابط الصفحة التي نشرتها.
+- **Privacy policy URL:** https://yahyaabohashem332.github.io/DropWheel/privacy-policy.html
 - **Website / Support contact:** موقعك وبريد الدعم.
 - **System requirements:** Windows 10 الإصدار 2004 فما بعد، x64. الموصى به: ذاكرة 8 غيغابايت، وبطاقة رسوميات
   تدعم DirectX 12 لتسريع أدوات الذكاء الاصطناعي.

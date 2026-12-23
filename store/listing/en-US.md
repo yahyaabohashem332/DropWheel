@@ -190,7 +190,7 @@ DropWheel
 
 ## Privacy policy URL
 
-The address where store/privacy-policy.html is published (see SUBMISSION.md).
+https://yahyaabohashem332.github.io/DropWheel/privacy-policy.html
 
 ## Support contact info
 
