@@ -114,14 +114,14 @@ New-Item -ItemType Directory -Force $env:PETAL_SETTINGS_DIR | Out-Null
 # Cut: the part of a picture that is the thing itself (x, y, width, height, corner), without the desktop drawn round it.
 $shots = @(
     @{ Image = 'dark-conversions-hover'; Title = 'Drag. Tap Shift. Drop.'; Text = 'Every format a file can become, right under your cursor. The result is saved beside the original.' },
-    @{ Image = 'dark-tools-hover'; Title = '72 tools on the Ctrl wheel'; Text = 'Compress, resize, watermark, remove backgrounds, transcribe and more, all on your PC.' },
+    @{ Image = 'dark-tools-hover'; Title = '76 tools on the Ctrl wheel'; Text = 'Compress, resize, watermark, remove backgrounds, transcribe and more, all on your PC.' },
     @{ Image = 'dark-actions-hover'; Title = 'Actions on the Alt wheel'; Text = 'Share, send to your phone, clean for sharing, rename, zip, or copy to folders of your own.' },
     @{ Image = 'study-page'; Window = $true; Title = 'Any book, ready to study'; Text = 'A book, slides or a recorded lecture becomes one interactive page: explained, with cards and questions.' },
     @{ Image = 'dark-studio'; Window = $true; Title = 'Recordings that look edited'; Text = 'The view zooms in where you click, the pointer glides, and you trim on a timeline.' },
     @{ Image = 'dark-captions'; Window = $true; Cut = @(69, 69, 1236, 242, 30); Title = 'Live captions, translated'; Text = 'Of any video, call or lesson, as it is said. Between eight languages, on your PC.' },
     @{ Image = 'dark-palettequery'; Window = $true; Cut = @(96, 96, 1280, 1091, 32); Title = 'A few letters away'; Text = 'The command palette runs any action and opens any app or file. Press Ctrl + Win + K.' },
     @{ Image = 'dark-ring-quick'; Title = 'Wheels without files'; Text = 'Dark mode, mute, the microphone, keep awake and screenshots. Press Ctrl + Win + Z with nothing selected.' },
-    @{ Image = 'dark-ring-browser'; Title = 'A wheel for the app in front'; Text = 'Ready-made shortcuts for browsers, Office, VS Code, Photoshop, Teams and more.' },
+    @{ Image = 'dark-ring-game-hover'; Title = 'A wheel for games'; Text = 'Instant Replay keeps the last moments to save with one key, beside game mode, a frame counter and Do Not Disturb.' },
     @{ Image = 'dark-stats'; Window = $true; Title = 'Your files stay yours'; Text = 'No account, no ads, no tracking. Even your statistics are counted on this PC only.' }
 )
 $logo = Open-Image (Join-Path $root 'src\Petal.App\Assets\Petal-1024.png')
@@ -134,7 +134,7 @@ $background = Join-Path $work 'background.png'
 Save-WheelBackground $wheelLeft $background
 $sample = Join-Path $work 'Sunset.jpg'
 Save-Sample $sample
-Invoke-Petal @('--snapshots', $folder, $background, $sample, '--lang', 'en') (Join-Path $folder 'dark-ring-browser.png')
+Invoke-Petal @('--snapshots', $folder, $background, $sample, '--lang', 'en') (Join-Path $folder 'dark-ring-game-hover.png')
 foreach ($case in 'studio', 'captions', 'palettequery', 'stats') {
     Invoke-Petal @('--snapshot-tools', $folder, (Join-Path $root 'testdata'), $case, '--lang', 'en') (Join-Path $folder "dark-$case.png")
 }

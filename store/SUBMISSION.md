@@ -85,17 +85,17 @@
 
 ```powershell
 # 1) نسخة الإصدار (إن لم تكن مبنية بعد)
-pwsh tools\scripts\build.ps1 -Version 1.27.1 -Notes "..."
+pwsh tools\scripts\build.ps1 -Version 1.32.0 -Notes "..."
 
 # 2) حزمة المتجر بقيم الهوية من الخطوة 4
-pwsh tools\scripts\build-store.ps1 -Version 1.27.1 `
+pwsh tools\scripts\build-store.ps1 -Version 1.32.0 `
     -IdentityName "12345Publisher.DropWheel" `
     -Publisher "CN=ABCD1234-5678-..." `
     -PublisherDisplayName "اسم الناشر" `
     -DisplayName "DropWheel"
 ```
 
-الناتج: `dist\store\DropWheel-1.27.1.msix` . لا يحتاج توقيعًا: المتجر يوقّع ما ينشره.
+الناتج: `dist\store\DropWheel-1.32.0.msix` . لا يحتاج توقيعًا: المتجر يوقّع ما ينشره.
 
 - السكربت يجلب أدوات Windows SDK (makeappx وmakepri) من NuGet إن لم تكن مثبتة.
 - ويتحقق من SHA-256 لكل برنامج يضمّه، بالقيم نفسها التي يتحقق بها DropWheel.
@@ -135,7 +135,7 @@ pwsh tools\scripts\build-store.ps1 -Version 1.27.1 `
 المتوقعة: مناسب للجميع (3+).
 
 ### Packages
-ارفع `dist\store\DropWheel-1.27.1.msix`. العائلة: Desktop.
+ارفع `dist\store\DropWheel-1.32.0.msix`. العائلة: Desktop.
 
 ### Store listings
 أضف **English (United States)** وحدها، وانسخ كل جزء من `store\listing\en-US.md`: الوصف، والوصف القصير،
