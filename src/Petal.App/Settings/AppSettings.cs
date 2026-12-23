@@ -20,6 +20,10 @@ public sealed class AppSettings
     public ModifierKey ToolsKey { get; set; } = ModifierKey.Control;
     public ModifierKey ActionsKey { get; set; } = ModifierKey.Alt;
 
+    /// <summary>Design apps keep the keys while a drag stays in their window (Input.DesignApps): the defaults taken out, and the programs added.</summary>
+    public List<string> DesignAppsRemoved { get; set; } = [];
+    public List<string> DesignAppsAdded { get; set; } = [];
+
     public bool Sounds { get; set; } = true;
     public bool ShowKeyHints { get; set; } = true;
     public string QuickShortcut { get; set; } = Input.Shortcut.Default.ToString();

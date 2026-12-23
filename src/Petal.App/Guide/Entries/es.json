@@ -5039,6 +5039,31 @@
    "soltar en carpeta"
   ]
  },
+ "kind:designapps": {
+  "category": "general",
+  "summary": "Deja Shift, Ctrl y Alt a Photoshop, Illustrator, Figma, Blender y otras apps de diseño mientras arrastras dentro de ellas.",
+  "details": "Las apps de diseño usan estas teclas mientras se arrastra algo: Shift mantiene recto un movimiento, Alt hace una copia, Ctrl ajusta o cambia la herramienta. En las apps de la lista, un arrastre que empieza en la ventana de la app no abre la rueda allí, sea cual sea la tecla que mantengas o pulses. En cuanto el puntero sale de la ventana con una tecla de rueda pulsada, o pulsas una fuera de ella, la rueda se abre como siempre, así que un archivo arrastrado fuera de la app la sigue teniendo. La lista viene lista con Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Animate, Lightroom, Figma, Blender, Affinity, CorelDRAW, GIMP, Krita, Inkscape, DaVinci Resolve, Paint.NET, Clip Studio Paint, Canva, SketchUp. En Configuración › Teclas y comportamiento, Añadir una app abierta… añade cualquier app que esté abierta, la × junto a una app la quita y Restablecer la lista devuelve la lista con la que empieza DropWheel. En las demás apps no cambia nada.",
+  "how": "Configuración › Teclas y comportamiento › Apps de diseño.",
+  "examples": [
+   "Mantén Shift en Photoshop y arrastra una capa recta hacia abajo: no aparece ninguna rueda.",
+   "Arrastra con Alt una copia de una forma en Illustrator sin la rueda de acciones.",
+   "Añade tu propia app de diseño de entre las que están abiertas."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "apps de diseño",
+   "Photoshop",
+   "Illustrator",
+   "Figma",
+   "Blender",
+   "arrastrar con Shift",
+   "línea recta",
+   "la rueda estorba",
+   "excluir app",
+   "copiar con Alt",
+   "Premiere"
+  ]
+ },
  "kind:assistant": {
   "category": "assistant",
   "summary": "Permite que Claude y otros asistentes de IA usen las herramientas de DropWheel con tus archivos, en este PC.",

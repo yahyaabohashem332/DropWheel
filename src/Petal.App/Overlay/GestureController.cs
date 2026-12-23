@@ -10,6 +10,8 @@ namespace Petal.App.Overlay;
 /// threshold". Tapping exactly one mapped modifier during that drag opens its wheel; tapping
 /// another switches wheels in place. Releasing the key does nothing: the wheel stays until the drop.
 /// Pressing the key just before the drag starts also counts.
+/// A drag that starts in a design app (<see cref="DesignApps"/>) leaves the keys to the app while it stays in its
+/// window: the wheel opens once the pointer is out of the window with a wheel's key down, or a key is tapped out there.
 /// </summary>
 public sealed class GestureController : IDisposable
 {
@@ -26,19 +28,27 @@ public sealed class GestureController : IDisposable
     private ScreenPoint _pressPoint;
     private ScreenPoint _cursor;
     private WheelMode? _pending;
-    private readonly HeldModifiers _held = new();
+    // The window of the design app the drag started in, while the pointer is still inside it.
+    private RECT? _guard;
+    private readonly HeldModifiers _held;
     // The side button press kept from the app below, whose release is kept too.
     private int _keptButton;
 
-    public GestureController(WheelWindow wheel, Dispatcher ui)
+    public GestureController(WheelWindow wheel, Dispatcher ui) : this(wheel, ui, null)
+    {
+    }
+
+    /// <summary>For tests: the keyboard as they say it is, and nothing put on screen.</summary>
+    internal GestureController(WheelWindow wheel, Dispatcher ui, Func<ModifierKey, bool>? isDown)
     {
         _wheel = wheel;
         _ui = ui;
+        _held = new HeldModifiers(isDown);
         _hook.LeftButtonDown += OnDown;
         _hook.LeftButtonUp += OnUp;
         _hook.MouseMoved += OnMove;
         _hook.ModifierDown += OnModifierDown;
-        _hook.ModifierUp += _held.Release;
+        _hook.ModifierUp += OnModifierUp;
         _hook.EscapePressed += OnEscape;
         _hook.SideButtonDown = OnSideButton;
         _hook.SideButtonUp = OnSideButtonUp;
@@ -120,6 +130,12 @@ public sealed class GestureController : IDisposable
 
     private static AppSettings Settings => SettingsStore.Current;
 
+    /// <summary>The design app's window under a press, if any (tests give their own).</summary>
+    internal Func<ScreenPoint, RECT?> DesignWindowAt { get; set; } = DesignApps.WindowAt;
+
+    /// <summary>The wheel was asked to open, or to change to this mode (for tests).</summary>
+    internal event Action<WheelMode>? OpenRequested;
+
     private WheelMode? ModeFor(ModifierKey key)
     {
         var s = Settings;
@@ -129,48 +145,58 @@ public sealed class GestureController : IDisposable
         return null;
     }
 
-    private void OnDown(ScreenPoint p)
+    internal void OnDown(ScreenPoint p)
     {
         _pressed = true;
         _dragging = false;
         _wheelRequested = false;
         _pressPoint = p;
         _cursor = p;
-        // A key already held when the press starts counts as a request, as if tapped now.
-        _pending = _held.Only() is { } only ? ModeFor(only) : null;
+        _guard = Settings.Paused ? null : DesignWindowAt(p);
+        // A key already held when the press starts counts as a request, as if tapped now; in a design app it is the app's.
+        _pending = _guard is null && _held.Only() is { } only ? ModeFor(only) : null;
         _ui.BeginInvoke(DispatcherPriority.Send, () => _wheel.BeginSession(p));
     }
 
-    private void OnMove(ScreenPoint p)
+    internal void OnMove(ScreenPoint p)
     {
         _cursor = p;
-        if (!_pressed || _dragging)
+        if (!_pressed)
             return;
-        if (Math.Abs(p.X - _pressPoint.X) > _thresholdX || Math.Abs(p.Y - _pressPoint.Y) > _thresholdY)
+        if (!_dragging && (Math.Abs(p.X - _pressPoint.X) > _thresholdX || Math.Abs(p.Y - _pressPoint.Y) > _thresholdY))
         {
             _dragging = true;
             if (_pending is { } mode)
                 RequestOpen(mode);
         }
+        // Out of the design app's window: from here the keys are DropWheel's, and one held down now opens the wheel.
+        if (_dragging && _guard is { } window && !DesignApps.Inside(window, p))
+        {
+            _guard = null;
+            if (!_wheelRequested && !Settings.Paused && !Shell.Packaged.Locked && _held.Only() is { } key && ModeFor(key) is { } held)
+                RequestOpen(held);
+        }
     }
 
-    private void OnUp(ScreenPoint p)
+    internal void OnUp(ScreenPoint p)
     {
         _pressed = false;
         _dragging = false;
         _pending = null;
+        _guard = null;
         if (_wheelRequested)
-            _ui.BeginInvoke(DispatcherPriority.Send, _wheel.PointerReleased);
+            _ui.BeginInvoke(DispatcherPriority.Send, () => _wheel.PointerReleased());
         _wheelRequested = false;
     }
 
-    private void OnModifierDown(ModifierKey key)
+    internal void OnModifierDown(ModifierKey key)
     {
         if (!_held.Press(key))
             return; // auto-repeat
         if (_held.Count != 1 || Settings.Paused || Shell.Packaged.Locked || ModeFor(key) is not { } mode)
             return;
-        if (!_pressed)
+        // Pressed, or held down, in a design app's window: the app's key (Shift for a straight line, Alt to copy).
+        if (!_pressed || _guard is not null)
             return;
         if (_dragging)
             RequestOpen(mode);
@@ -178,12 +204,15 @@ public sealed class GestureController : IDisposable
             _pending = mode;
     }
 
+    internal void OnModifierUp(ModifierKey key) => _held.Release(key);
+
     private void RequestOpen(WheelMode mode)
     {
         // Paused (or the trial over): a key held before the drag mustn't open it either.
         if (Settings.Paused)
             return;
         _wheelRequested = true;
+        OpenRequested?.Invoke(mode);
         var at = _cursor;
         _ui.BeginInvoke(DispatcherPriority.Send, () =>
         {

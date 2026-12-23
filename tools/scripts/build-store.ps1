@@ -15,7 +15,7 @@
   package only to try it on a PC before submitting (that PC must trust the certificate).
 
 .EXAMPLE
-  pwsh tools\scripts\build-store.ps1 -Version 1.32.0 -IdentityName 12345Publisher.DropWheel -Publisher "CN=ABCD1234-..." -PublisherDisplayName "Publisher"
+  pwsh tools\scripts\build-store.ps1 -Version 1.32.1 -IdentityName 12345Publisher.DropWheel -Publisher "CN=ABCD1234-..." -PublisherDisplayName "Publisher"
 #>
 param(
     [Parameter(Mandatory)][string]$Version,

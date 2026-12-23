@@ -231,6 +231,90 @@ public sealed partial class SettingsWindow
         return panel;
     }
 
+    // ---------- design apps ----------
+
+    /// <summary>
+    /// The apps that keep Shift, Ctrl and Alt while a drag stays in their window, each with a button to take it out,
+    /// then a menu of the apps open now to add one, and the list as DropWheel starts with it.
+    /// </summary>
+    private UIElement DesignAppsSection()
+    {
+        var panel = new StackPanel();
+        var apps = new WrapPanel();
+        panel.Children.Add(apps);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        var add = new Button { Content = L.T("Add an Open App…") };
+        var restore = new Button { Content = L.T("Restore the List"), Margin = new Thickness(8, 0, 0, 0) };
+        buttons.Children.Add(add);
+        buttons.Children.Add(restore);
+        panel.Children.Add(buttons);
+        add.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = add, Placement = PlacementMode.Bottom };
+            L.Apply(menu);
+            var listed = Input.DesignApps.Of(_s);
+            var open = Wheels.RunningApps.List()
+                .Where(w => w.Program.Length > 0 && !Input.DesignApps.Matches(listed, w.Program))
+                .GroupBy(w => w.Program, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Program: g.Key, Name: Input.DesignApps.NameOf(g.Key, g.First().ExePath)))
+                .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            foreach (var (program, name) in open)
+            {
+                var item = new MenuItem { Header = name };
+                item.Click += (_, _) =>
+                {
+                    Input.DesignApps.Add(_s, program);
+                    Save();
+                    Fill();
+                };
+                menu.Items.Add(item);
+            }
+            if (open.Count == 0)
+                menu.Items.Add(new MenuItem { Header = L.T("No other app is open"), IsEnabled = false });
+            menu.IsOpen = true;
+        };
+        restore.Click += (_, _) =>
+        {
+            Input.DesignApps.Restore(_s);
+            Save();
+            Fill();
+        };
+        Fill();
+        return panel;
+
+        void Fill()
+        {
+            apps.Children.Clear();
+            foreach (var program in Input.DesignApps.Of(_s).OrderBy(p => Input.DesignApps.NameOf(p), StringComparer.CurrentCultureIgnoreCase))
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                // A program's own name, never translated.
+                var name = Text("", "Petal.Body");
+                name.Text = Input.DesignApps.NameOf(program);
+                name.VerticalAlignment = VerticalAlignment.Center;
+                name.Margin = new Thickness(10, 0, 2, 0);
+                row.Children.Add(name);
+                var remove = IconButton("x", "Take Out of the List", 12);
+                System.Windows.Automation.AutomationProperties.SetName(remove, L.F("Take {0} out of the list", Input.DesignApps.NameOf(program)));
+                remove.Click += (_, _) =>
+                {
+                    Input.DesignApps.Remove(_s, program);
+                    Save();
+                    Fill();
+                };
+                row.Children.Add(remove);
+                var chip = new Border { Child = row, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(0, 1, 2, 1), Margin = new Thickness(0, 0, 6, 6) };
+                chip.SetResourceReference(Border.BackgroundProperty, "Petal.Control");
+                chip.SetResourceReference(Border.BorderBrushProperty, "Petal.ControlBorder");
+                apps.Children.Add(chip);
+            }
+            if (apps.Children.Count == 0)
+                apps.Children.Add(Text("No app is in the list: Shift, Ctrl and Alt open the wheel in every app.", "Petal.Caption"));
+            restore.Visibility = _s.DesignAppsAdded.Count + _s.DesignAppsRemoved.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
     /// <summary>The accent colours as swatches; the one in use has a ring.</summary>
     private UIElement AccentPicker()
     {

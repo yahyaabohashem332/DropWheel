@@ -5121,6 +5121,31 @@
    "folder tujuan"
   ]
  },
+ "kind:designapps": {
+  "category": "general",
+  "summary": "Menyerahkan Shift, Ctrl, dan Alt kepada Photoshop, Illustrator, Figma, Blender, dan aplikasi desain lain selama Anda menyeret di dalamnya.",
+  "details": "Aplikasi desain memakai tombol ini saat sesuatu diseret: Shift menjaga gerakan tetap lurus, Alt membuat salinan, Ctrl melakukan snapping atau mengganti alat. Di aplikasi dalam daftar, seretan yang dimulai di jendela aplikasi tidak membuka roda di sana, tombol apa pun yang Anda tahan atau ketuk. Begitu penunjuk keluar dari jendela dengan tombol roda ditekan, atau Anda mengetuk tombol di luarnya, roda terbuka seperti biasa, jadi file yang diseret keluar dari aplikasi tetap mendapatkannya. Daftar ini sudah berisi Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Animate, Lightroom, Figma, Blender, Affinity, CorelDRAW, GIMP, Krita, Inkscape, DaVinci Resolve, Paint.NET, Clip Studio Paint, Canva, SketchUp. Di Pengaturan › Tombol & Perilaku, Tambah Aplikasi yang Terbuka… menambahkan aplikasi apa pun yang terbuka, × di samping aplikasi mengeluarkannya, dan Pulihkan Daftar mengembalikan daftar awal DropWheel. Di aplikasi lain tidak ada yang berubah.",
+  "how": "Pengaturan › Tombol & Perilaku › Aplikasi Desain.",
+  "examples": [
+   "Tahan Shift di Photoshop dan seret layer lurus ke bawah: roda tidak muncul.",
+   "Seret salinan bentuk dengan Alt di Illustrator tanpa roda tindakan.",
+   "Tambahkan aplikasi desain Anda sendiri dari aplikasi yang terbuka."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "aplikasi desain",
+   "Photoshop",
+   "Illustrator",
+   "Figma",
+   "Blender",
+   "seret dengan Shift",
+   "garis lurus",
+   "roda menghalangi",
+   "kecualikan aplikasi",
+   "salin dengan Alt",
+   "Premiere"
+  ]
+ },
  "kind:assistant": {
   "category": "assistant",
   "summary": "Membuat Claude dan asisten AI lain bisa memakai alat DropWheel pada berkas Anda, di PC ini.",

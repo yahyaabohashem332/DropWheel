@@ -79,6 +79,7 @@ public sealed partial class SettingsWindow
         Group("The Wheel");
         AddPage("Keys & Behaviour", "keyboard", CardsPage("Keys & Behaviour", "What opens the wheel, and how it behaves.",
             Card("Keys", "Start dragging a file, then tap one of these keys. The wheel stays open until you drop.", KeysSection()),
+            Card("Design Apps", "In these apps Shift, Ctrl and Alt stay theirs while you drag inside them: a straight line, a copy, snapping. The wheel opens once the drag leaves the app's window with its key down.", DesignAppsSection()),
             Card("The Wheel", "How the wheel behaves under the pointer.", BehaviourSection())));
         AddPage("Wheels", "layers", CardsPage("Wheels", "Your wheels, and more to add from the gallery beside them.",
             Card("Wheels", "Wheels that need no files: quick actions, what's playing, shortcuts for the app in front, and your own. The quick shortcut opens them when nothing is selected; Tab or the mouse wheel goes to the next.", WheelsSection()),

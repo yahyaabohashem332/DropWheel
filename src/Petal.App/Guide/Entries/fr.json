@@ -4999,6 +4999,31 @@
    "ranger des fichiers"
   ]
  },
+ "kind:designapps": {
+  "category": "general",
+  "summary": "Laisse Shift, Ctrl et Alt à Photoshop, Illustrator, Figma, Blender et aux autres applications de design tant que vous faites glisser à l'intérieur.",
+  "details": "Les applications de design se servent de ces touches pendant un glissement : Shift garde un déplacement droit, Alt fait une copie, Ctrl aimante ou change d'outil. Dans les applications de la liste, un glissement qui commence dans la fenêtre de l'application n'y ouvre pas la roue, quelle que soit la touche que vous tenez ou touchez. Dès que le pointeur sort de la fenêtre avec une touche de roue enfoncée, ou que vous en touchez une à l'extérieur, la roue s'ouvre comme d'habitude : un fichier glissé hors de l'application l'obtient donc toujours. La liste est prête avec Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Animate, Lightroom, Figma, Blender, Affinity, CorelDRAW, GIMP, Krita, Inkscape, DaVinci Resolve, Paint.NET, Clip Studio Paint, Canva, SketchUp. Dans Paramètres › Touches et comportement, Ajouter une application ouverte… ajoute n'importe quelle application ouverte, le × à côté d'une application la retire, et Rétablir la liste remet la liste de départ de DropWheel. Dans toutes les autres applications, rien ne change.",
+  "how": "Paramètres › Touches et comportement › Applications de design.",
+  "examples": [
+   "Tenez Shift dans Photoshop et faites glisser un calque tout droit vers le bas : aucune roue n'apparaît.",
+   "Faites glisser une copie d'une forme avec Alt dans Illustrator sans la roue des actions.",
+   "Ajoutez votre propre application de design parmi celles qui sont ouvertes."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "applications de design",
+   "Photoshop",
+   "Illustrator",
+   "Figma",
+   "Blender",
+   "glisser avec Shift",
+   "ligne droite",
+   "la roue gêne",
+   "exclure une application",
+   "copie avec Alt",
+   "Premiere"
+  ]
+ },
  "kind:assistant": {
   "category": "assistant",
   "summary": "Permet à Claude et à d’autres assistants IA d’utiliser les outils de DropWheel sur vos fichiers, sur ce PC.",

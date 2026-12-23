@@ -27,6 +27,8 @@ public partial class LocalizationTests
         "Photos by year, documents and PDFs in one folder, and leave the rest as it is",
         "Nour - Summer Evenings", "Mountain lake at sunset", "Screenshot Quarterly sales by region", "Invoice 2041 Haddad Trading 2026-05-03", "Weekend trip to the coast",
         "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft Edge", "Firefox", "Visual Studio", "Google Chrome", "Visual Studio Code", "Telegram",
+        // The design apps (Input/DesignApps): program files and the names the programs give themselves.
+        "Adobe Premiere Pro", "Animate", "Lightroom", "Affinity", "Photo", "Designer", "Publisher", "gimp*", "Resolve", "CLIPStudioPaint", "Canva", "Adobe Photoshop", "Adobe Illustrator", "Adobe InDesign", "Adobe After Effects", "Adobe Animate", "Adobe Lightroom", "Affinity Photo", "Affinity Designer", "Affinity Publisher", "Corel PHOTO-PAINT", "Krita", "Inkscape", "DaVinci Resolve", "Clip Studio Paint",
         "text/x-moz-url", "image/", "video/", "audio/", ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=",
         // Answers to other programs through the local API, which are read by scripts in English.
         "DropWheel's trial is over: buy it in the Microsoft Store to go on.", "x.", "www.", "application/octet-stream", "binary/octet-stream",

@@ -4988,6 +4988,32 @@
    "drop into folder"
   ]
  },
+ "kind:designapps": {
+  "category": "general",
+  "summary": "Leaves Shift, Ctrl and Alt to Photoshop, Illustrator, Figma, Blender and other design apps while you drag inside them.",
+  "details": "Design apps use these keys while something is dragged: Shift keeps a move straight, Alt makes a copy, Ctrl snaps or changes the tool. In the apps in the list, a drag that starts in the app's window doesn't open the wheel there, whatever key you hold or tap. Once the pointer leaves the window with a wheel's key down, or you tap one outside it, the wheel opens as usual, so a file dragged out of the app still gets it. The list comes ready with Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Animate, Lightroom, Figma, Blender, Affinity, CorelDRAW, GIMP, Krita, Inkscape, DaVinci Resolve, Paint.NET, Clip Studio Paint, Canva, SketchUp. In Settings › Keys & Behaviour, Add an Open App… adds any app that is open, the × beside an app takes it out, and Restore the List brings back the list DropWheel starts with. In every other app nothing changes.",
+  "how": "Settings › Keys & Behaviour › Design Apps.",
+  "examples": [
+   "Hold Shift in Photoshop and drag a layer straight down: no wheel comes up.",
+   "Alt-drag a copy of a shape in Illustrator without the actions wheel.",
+   "Add a design app of your own from the apps that are open."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "design apps",
+   "Photoshop",
+   "Illustrator",
+   "Figma",
+   "Blender",
+   "Shift drag",
+   "straight line",
+   "wheel gets in the way",
+   "exclude app",
+   "ignore app",
+   "Alt copy",
+   "Premiere"
+  ]
+ },
  "kind:assistant": {
   "category": "assistant",
   "summary": "Lets Claude and other AI assistants use DropWheel's tools on your files, on this PC.",

@@ -4573,5 +4573,13 @@ internal static class Arabic
         ["Time to spare: +{0}"] = "وقت متبقٍّ: +{0}",
         ["Is this its answer?"] = "هل هذا جوابها؟",
         ["Start playing"] = "ابدأ اللعب",
+        ["Design Apps"] = "برامج التصميم",
+        ["In these apps Shift, Ctrl and Alt stay theirs while you drag inside them: a straight line, a copy, snapping. The wheel opens once the drag leaves the app's window with its key down."] = "في هذه البرامج تبقى Shift وCtrl وAlt لها ما دمت تسحب داخلها: خط مستقيم، أو نسخة، أو محاذاة. وتُفتح العجلة حين يخرج السحب من نافذة البرنامج ومفتاحها مضغوط.",
+        ["Add an Open App…"] = "أضف برنامجًا مفتوحًا…",
+        ["Restore the List"] = "أعد القائمة كما كانت",
+        ["No other app is open"] = "لا برنامج آخر مفتوح",
+        ["Take Out of the List"] = "أخرجه من القائمة",
+        ["Take {0} out of the list"] = "أخرج {0} من القائمة",
+        ["No app is in the list: Shift, Ctrl and Alt open the wheel in every app."] = "لا برنامج في القائمة: Shift وCtrl وAlt تفتح العجلة في كل البرامج.",
     };
 }

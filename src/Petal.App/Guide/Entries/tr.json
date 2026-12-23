@@ -5144,6 +5144,31 @@
    "kısayol klasör"
   ]
  },
+ "kind:designapps": {
+  "category": "general",
+  "summary": "Photoshop, Illustrator, Figma, Blender ve diğer tasarım uygulamalarının içinde sürüklerken Shift, Ctrl ve Alt'ı onlara bırakır.",
+  "details": "Tasarım uygulamaları sürükleme sırasında bu tuşları kullanır: Shift hareketi düz tutar, Alt bir kopya yapar, Ctrl hizalar ya da aracı değiştirir. Listedeki uygulamalarda, uygulamanın penceresinde başlayan bir sürükleme, hangi tuşu basılı tutarsanız ya da dokunursanız dokunun, orada çarkı açmaz. İşaretçi bir çarkın tuşu basılıyken pencereden çıktığında ya da dışarıda bir tuşa dokunduğunuzda çark her zamanki gibi açılır; böylece uygulamadan dışarı sürüklenen bir dosya yine çarkı alır. Liste hazır olarak şunlarla gelir: Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Animate, Lightroom, Figma, Blender, Affinity, CorelDRAW, GIMP, Krita, Inkscape, DaVinci Resolve, Paint.NET, Clip Studio Paint, Canva, SketchUp. Ayarlar › Tuşlar ve Davranış'ta Açık Bir Uygulama Ekle… açık olan herhangi bir uygulamayı ekler, bir uygulamanın yanındaki × onu çıkarır ve Listeyi Geri Yükle DropWheel'in başladığı listeyi geri getirir. Diğer tüm uygulamalarda hiçbir şey değişmez.",
+  "how": "Ayarlar › Tuşlar ve Davranış › Tasarım Uygulamaları.",
+  "examples": [
+   "Photoshop'ta Shift'i basılı tutup bir katmanı düz aşağı sürükleyin: çark açılmaz.",
+   "Illustrator'da bir şeklin kopyasını Alt ile eylemler çarkı olmadan sürükleyin.",
+   "Açık uygulamalardan kendi tasarım uygulamanızı ekleyin."
+  ],
+  "worksOn": "",
+  "keywords": [
+   "tasarım uygulamaları",
+   "Photoshop",
+   "Illustrator",
+   "Figma",
+   "Blender",
+   "Shift ile sürükleme",
+   "düz çizgi",
+   "çark engelliyor",
+   "uygulamayı hariç tut",
+   "Alt ile kopya",
+   "Premiere"
+  ]
+ },
  "kind:assistant": {
   "category": "assistant",
   "summary": "Claude'un ve diğer yapay zekâ asistanlarının DropWheel'in araçlarını dosyalarınızda, bu bilgisayarda kullanmasını sağlar.",

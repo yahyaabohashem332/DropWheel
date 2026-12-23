@@ -1068,6 +1068,8 @@ internal static partial class DesignSnapshots
         ("fps", Screen.FpsMeter.ForSnapshot),
         // Screen & Text all the way down (Instant Replay, game mode and the frame counter come last).
         ("settingsscreen", () => Settings.SettingsWindow.ForPage(8, 1680, 4400)),
+        // Keys & Behaviour, with the design apps that keep Shift, Ctrl and Alt.
+        ("settingskeys", () => Settings.SettingsWindow.ForPage(3, 1680, 2200)),
         ("savedreplay", () => Hud.HudCard.SavedForSnapshot("Replay saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Screen Recordings", "Replay 2026-12-22 21.40.05.mp4"), Localization.L.F("The last {0}", Screen.InstantReplay.Length(30)))),
         ("savedrecording", () => Hud.HudCard.SavedForSnapshot("Recording saved", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Recording 2026-10-23 09.42.30.mp4"), Localization.L.T("The camera couldn't be added; the recording is saved without it."))),
         ("timer", Private<Screen.TimerWindow>),

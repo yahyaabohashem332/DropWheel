@@ -120,7 +120,8 @@ Some tools (Study File, Ask a File, Ask DropWheel, Dub, summaries, rewriting and
 
 (Leave the field blank on the first submission, as Partner Center asks. For the next update:)
 
-DropWheel 1.32:
+DropWheel 1.32.1:
+• In Photoshop, Illustrator, Figma, Blender and other design apps, Shift, Ctrl and Alt stay theirs while you drag inside them; the wheel opens once the drag leaves the app.
 • Instant Replay saves the last moments of the screen with a shortcut, from 5 seconds to 10 minutes.
 • A game wheel, game mode, a frame counter, and live translation of a game's text.
 • Make Shorts from gameplay, and tools for game makers: game sounds, sprite sheets and textures.
